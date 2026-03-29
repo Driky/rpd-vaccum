@@ -29,6 +29,9 @@ reader/priv/plts/
 reader/assets/node_modules/
 npm-debug.log
 
+# Downloaded chapter content
+/chapters/
+
 # macOS
 .DS_Store
 **/.DS_Store
