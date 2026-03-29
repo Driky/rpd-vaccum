@@ -187,10 +187,7 @@ defmodule RpdReaderWeb.SeriesLive do
                   <span class="w-12 text-sm shrink-0" style="color: var(--reader-fg-muted)">
                     {chapter.number}
                   </span>
-                  <span style={[
-                    "color: var(--reader-fg)",
-                    MapSet.member?(@read_numbers, chapter.number) && "opacity: 0.5"
-                  ]}>
+                  <span style={"color: var(--reader-fg)#{if MapSet.member?(@read_numbers, chapter.number), do: "; opacity: 0.5", else: ""}"}>
                     {chapter.title}
                   </span>
                 </.link>
