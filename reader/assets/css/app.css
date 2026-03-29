@@ -162,6 +162,7 @@ html {
 }
 
 body {
+  min-height: 100vh;
   background-color: var(--reader-bg, #fff);
   color: var(--reader-fg, #1a1a1a);
   font-family: var(--reader-font, serif);
