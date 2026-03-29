@@ -80,6 +80,9 @@ jobs:
         run: mix dialyzer --format github
 
       # ── Tests ─────────────────────────────────────────────────────────────────
+      - name: Set up test database
+        run: mix ecto.create && mix ecto.migrate
+
       - name: Run tests
         run: mix test
 
