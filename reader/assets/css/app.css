@@ -15,16 +15,13 @@
 }
 
 /* ─── Reading themes ────────────────────────────────────────────────────────
-   Applied via data-theme on <html>. Each theme defines:
-   - daisyUI base tokens (--color-base-*) for UI components
-   - Reader-specific tokens (--reader-bg, --reader-fg, etc.)
+   Applied via data-theme on <html>. Plain CSS selectors so variables are
+   properly scoped per theme (daisyUI @plugin blocks don't scope custom vars).
 ──────────────────────────────────────────────────────────────────────────── */
 
-@plugin "../vendor/daisyui-theme" {
-  name: "light";
-  default: true;
-  prefersdark: false;
-  color-scheme: "light";
+:root,
+[data-theme="light"] {
+  color-scheme: light;
   --color-base-100: oklch(100% 0 0);
   --color-base-200: oklch(96% 0 0);
   --color-base-300: oklch(92% 0 0);
@@ -39,8 +36,6 @@
   --color-info-content: oklch(98% 0 0);
   --color-warning: oklch(70% 0.17 60);
   --color-warning-content: oklch(20% 0 0);
-
-  /* Reader tokens */
   --reader-bg: #ffffff;
   --reader-surface: #f8f8f8;
   --reader-fg: #1a1a1a;
@@ -50,11 +45,8 @@
   --reader-nav-bg: #f0f0f0;
 }
 
-@plugin "../vendor/daisyui-theme" {
-  name: "dark";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
+[data-theme="dark"] {
+  color-scheme: dark;
   --color-base-100: oklch(18% 0.01 252);
   --color-base-200: oklch(22% 0.01 252);
   --color-base-300: oklch(26% 0.01 252);
@@ -69,7 +61,6 @@
   --color-info-content: oklch(98% 0 0);
   --color-warning: oklch(68% 0.17 60);
   --color-warning-content: oklch(20% 0 0);
-
   --reader-bg: #121212;
   --reader-surface: #1e1e1e;
   --reader-fg: #e8e8e8;
@@ -79,11 +70,8 @@
   --reader-nav-bg: #1a1a1a;
 }
 
-@plugin "../vendor/daisyui-theme" {
-  name: "sepia";
-  default: false;
-  prefersdark: false;
-  color-scheme: "light";
+[data-theme="sepia"] {
+  color-scheme: light;
   --color-base-100: oklch(93% 0.04 80);
   --color-base-200: oklch(88% 0.05 80);
   --color-base-300: oklch(84% 0.06 80);
@@ -98,7 +86,6 @@
   --color-info-content: oklch(98% 0 0);
   --color-warning: oklch(65% 0.15 60);
   --color-warning-content: oklch(20% 0 0);
-
   --reader-bg: #f5e6c8;
   --reader-surface: #ede0be;
   --reader-fg: #3d2b1f;
@@ -108,11 +95,8 @@
   --reader-nav-bg: #e8d8b0;
 }
 
-@plugin "../vendor/daisyui-theme" {
-  name: "forest";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
+[data-theme="forest"] {
+  color-scheme: dark;
   --color-base-100: oklch(18% 0.02 145);
   --color-base-200: oklch(22% 0.03 145);
   --color-base-300: oklch(26% 0.03 145);
@@ -127,7 +111,6 @@
   --color-info-content: oklch(98% 0 0);
   --color-warning: oklch(65% 0.15 80);
   --color-warning-content: oklch(20% 0 0);
-
   --reader-bg: #1a2418;
   --reader-surface: #1e2d1b;
   --reader-fg: #c8d8c0;
@@ -137,11 +120,8 @@
   --reader-nav-bg: #162014;
 }
 
-@plugin "../vendor/daisyui-theme" {
-  name: "ocean";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
+[data-theme="ocean"] {
+  color-scheme: dark;
   --color-base-100: oklch(16% 0.025 230);
   --color-base-200: oklch(20% 0.03 230);
   --color-base-300: oklch(24% 0.03 230);
@@ -156,7 +136,6 @@
   --color-info-content: oklch(98% 0 0);
   --color-warning: oklch(68% 0.17 65);
   --color-warning-content: oklch(20% 0 0);
-
   --reader-bg: #0d1b2a;
   --reader-surface: #1b2e42;
   --reader-fg: #c8dff0;

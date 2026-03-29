@@ -123,106 +123,95 @@ defmodule RpdReaderWeb.ChapterLive do
 
       <%!-- Settings panel (slide-in overlay) --%>
       <%= if @show_settings do %>
+        <%!-- Backdrop: sits behind the panel, closes on click --%>
+        <div class="fixed inset-0 z-20" phx-click="toggle_settings"></div>
+        <%!-- Panel: sits in front of backdrop, clicks don't reach backdrop --%>
         <div
-          class="fixed inset-0 z-20 flex justify-end"
-          phx-click="toggle_settings"
+          class="fixed right-0 top-0 z-30 w-80 h-full overflow-y-auto p-6 shadow-xl"
+          style="background-color: var(--reader-surface); border-left: 1px solid var(--reader-border)"
         >
-          <div
-            class="w-80 h-full overflow-y-auto p-6 shadow-xl"
-            style="background-color: var(--reader-surface); border-left: 1px solid var(--reader-border)"
-            phx-click-away="toggle_settings"
-          >
-            <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">
-              Reading Settings
-            </h2>
+          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">
+            Reading Settings
+          </h2>
 
-            <%!-- Theme selection --%>
-            <.settings_section label="Theme">
-              <div class="grid grid-cols-5 gap-2">
-                <%= for {name, label, bg, fg} <- themes() do %>
-                  <button
-                    phx-click={
-                      JS.dispatch("reader:update-pref", detail: %{key: "theme", value: name})
-                    }
-                    class="flex flex-col items-center gap-1 p-2 rounded-lg border-2 transition-all hover:opacity-80"
-                    style={"background-color: #{bg}; border-color: #{fg}20"}
-                    title={label}
-                  >
-                    <span class="text-xs font-medium" style={"color: #{fg}"}>{label}</span>
-                  </button>
-                <% end %>
-              </div>
-            </.settings_section>
+          <%!-- Theme selection --%>
+          <.settings_section label="Theme">
+            <div class="grid grid-cols-5 gap-2">
+              <%= for {name, label, bg, fg} <- themes() do %>
+                <button
+                  phx-click={JS.dispatch("reader:update-pref", detail: %{key: "theme", value: name})}
+                  class="flex flex-col items-center gap-1 p-2 rounded-lg border-2 transition-all hover:opacity-80"
+                  style={"background-color: #{bg}; border-color: #{fg}20"}
+                  title={label}
+                >
+                  <span class="text-xs font-medium" style={"color: #{fg}"}>{label}</span>
+                </button>
+              <% end %>
+            </div>
+          </.settings_section>
 
-            <%!-- Font selection --%>
-            <.settings_section label="Font">
-              <div class="flex flex-col gap-1">
-                <%= for {key, label, style} <- fonts() do %>
-                  <button
-                    phx-click={JS.dispatch("reader:update-pref", detail: %{key: "font", value: key})}
-                    class="text-left px-3 py-2 rounded-md border transition-opacity hover:opacity-70"
-                    style={"#{style}; background-color: var(--reader-bg); border-color: var(--reader-border); color: var(--reader-fg)"}
-                  >
-                    {label}
-                  </button>
-                <% end %>
-              </div>
-            </.settings_section>
+          <%!-- Font selection --%>
+          <.settings_section label="Font">
+            <div class="flex flex-col gap-1">
+              <%= for {key, label, style} <- fonts() do %>
+                <button
+                  phx-click={JS.dispatch("reader:update-pref", detail: %{key: "font", value: key})}
+                  class="text-left px-3 py-2 rounded-md border transition-opacity hover:opacity-70"
+                  style={"#{style}; background-color: var(--reader-bg); border-color: var(--reader-border); color: var(--reader-fg)"}
+                >
+                  {label}
+                </button>
+              <% end %>
+            </div>
+          </.settings_section>
 
-            <%!-- Font size --%>
-            <.settings_section label="Font Size">
-              <div class="flex items-center gap-3">
+          <%!-- Font size --%>
+          <.settings_section label="Font Size">
+            <div class="flex items-center gap-3">
+              <button
+                phx-click={
+                  JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "dec"})
+                }
+                class="px-3 py-2 rounded border text-base font-bold leading-none hover:opacity-70"
+                style="border-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                −
+              </button>
+              <span
+                id="reader-font-size-display"
+                class="text-sm font-medium w-14 text-center"
+                style="color: var(--reader-fg)"
+              >
+                18px
+              </span>
+              <button
+                phx-click={
+                  JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "inc"})
+                }
+                class="px-3 py-2 rounded border text-base font-bold leading-none hover:opacity-70"
+                style="border-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                +
+              </button>
+            </div>
+          </.settings_section>
+
+          <%!-- Line height --%>
+          <.settings_section label="Line Spacing">
+            <div class="flex gap-2">
+              <%= for {value, label} <- [{"1.5", "Tight"}, {"1.8", "Normal"}, {"2.2", "Loose"}] do %>
                 <button
                   phx-click={
-                    JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "14"})
+                    JS.dispatch("reader:update-pref", detail: %{key: "lineHeight", value: value})
                   }
-                  class="px-3 py-1 rounded border text-sm hover:opacity-70"
-                  style="border-color: var(--reader-border); color: var(--reader-fg)"
+                  class="flex-1 px-3 py-2 rounded border text-sm hover:opacity-70"
+                  style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-bg)"
                 >
-                  A
+                  {label}
                 </button>
-                <%= for size <- [16, 18, 20, 22, 24] do %>
-                  <button
-                    phx-click={
-                      JS.dispatch("reader:update-pref",
-                        detail: %{key: "fontSize", value: Integer.to_string(size)}
-                      )
-                    }
-                    class="px-2 py-1 rounded border text-xs hover:opacity-70"
-                    style="border-color: var(--reader-border); color: var(--reader-fg-muted)"
-                  >
-                    {size}
-                  </button>
-                <% end %>
-                <button
-                  phx-click={
-                    JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "26"})
-                  }
-                  class="px-3 py-1 rounded border text-lg hover:opacity-70"
-                  style="border-color: var(--reader-border); color: var(--reader-fg)"
-                >
-                  A
-                </button>
-              </div>
-            </.settings_section>
-
-            <%!-- Line height --%>
-            <.settings_section label="Line Spacing">
-              <div class="flex gap-2">
-                <%= for {value, label} <- [{"1.5", "Tight"}, {"1.8", "Normal"}, {"2.2", "Loose"}] do %>
-                  <button
-                    phx-click={
-                      JS.dispatch("reader:update-pref", detail: %{key: "lineHeight", value: value})
-                    }
-                    class="flex-1 px-3 py-2 rounded border text-sm hover:opacity-70"
-                    style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-bg)"
-                  >
-                    {label}
-                  </button>
-                <% end %>
-              </div>
-            </.settings_section>
-          </div>
+              <% end %>
+            </div>
+          </.settings_section>
         </div>
       <% end %>
 
