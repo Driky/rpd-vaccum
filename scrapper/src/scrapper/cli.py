@@ -1,0 +1,125 @@
+"""Click CLI entry point for scrapper."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from urllib.parse import urlparse
+
+import click
+from rich.console import Console
+from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
+from rich.table import Table
+
+from scrapper.client import RapidClient
+from scrapper.writer import chapter_exists, write_chapter
+
+console = Console()
+
+# Default output directory: ../chapters/ relative to the scrapper package root
+_SCRAPPER_ROOT = Path(__file__).parent.parent.parent.parent
+CHAPTERS_DIR = _SCRAPPER_ROOT / "chapters"
+
+DELAY_CHAPTERS = 0.3
+
+
+def _slug_from_url(url: str) -> str:
+    """Extract the last path segment from a series URL as the slug."""
+    return urlparse(url).path.rstrip("/").split("/")[-1]
+
+
+def _resolve_series(client: RapidClient, url: str) -> tuple[str, str]:
+    """Return (series_id, slug) given a series page URL."""
+    slug = _slug_from_url(url)
+    series_id = client.get_series_id(slug)
+    return series_id, slug
+
+
+@click.group()
+def main() -> None:
+    """Scrapper — download chapters from RAPID webnovel."""
+
+
+@main.command()
+@click.argument("url")
+@click.option("--out-dir", default=None, help="Override output directory (default: ../chapters/{slug})")  # noqa: E501
+@click.option(
+    "--delay",
+    default=DELAY_CHAPTERS,
+    show_default=True,
+    help="Delay in seconds between chapters",
+)
+def scrape(url: str, out_dir: str | None, delay: float) -> None:
+    """Scrape all free chapters of a series from URL."""
+    with RapidClient() as client:
+        series_id, slug = _resolve_series(client, url)
+        chapters = client.list_chapters(series_id)
+
+    target = Path(out_dir) if out_dir else CHAPTERS_DIR / slug
+    target.mkdir(parents=True, exist_ok=True)
+
+    todo = [c for c in chapters if not chapter_exists(target, c["chapter_number"])]
+    done_count = len(chapters) - len(todo)
+
+    console.print(f"[bold]Series:[/bold] {slug}")
+    console.print(f"[bold]Output:[/bold] {target.resolve()}")
+    console.print(
+        f"[green]{done_count}[/green] already downloaded, "
+        f"[yellow]{len(todo)}[/yellow] remaining of {len(chapters)} total"
+    )
+
+    if not todo:
+        console.print("[bold green]All chapters already downloaded.[/bold green]")
+        return
+
+    errors: list[tuple[int, str]] = []
+
+    with RapidClient() as client:
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            TaskProgressColumn(),
+            console=console,
+        ) as progress:
+            task = progress.add_task("Downloading...", total=len(todo))
+            for chapter in todo:
+                num = chapter["chapter_number"]
+                title = chapter["title"]
+                progress.update(task, description=f"Ch {num}: {title[:35]}")
+                try:
+                    content = client.get_chapter_content(chapter["id"])
+                    write_chapter(target, chapter, content)
+                except Exception as exc:  # noqa: BLE001
+                    errors.append((num, str(exc)))
+                progress.advance(task)
+                time.sleep(delay)
+
+    if errors:
+        console.print(f"\n[yellow]{len(errors)} chapter(s) failed (likely paywalled):[/yellow]")
+        for num, msg in errors[:5]:
+            console.print(f"  Ch {num}: {msg}")
+        if len(errors) > 5:
+            console.print(f"  ... and {len(errors) - 5} more")
+
+    console.print(f"\n[bold green]Done.[/bold green] Files in: {target.resolve()}")
+
+
+@main.command("list")
+@click.argument("url")
+def list_chapters(url: str) -> None:
+    """List all chapters of a series without downloading."""
+    with RapidClient() as client:
+        series_id, slug = _resolve_series(client, url)
+        chapters = client.list_chapters(series_id)
+
+    table = Table(title=f"Chapters — {slug}", show_header=True, header_style="bold")
+    table.add_column("#", style="dim", width=6)
+    table.add_column("Title")
+    table.add_column("ID", style="dim")
+
+    for ch in chapters:
+        table.add_row(str(ch["chapter_number"]), ch["title"], ch["id"])
+
+    console.print(table)
+    console.print(f"Total: [bold]{len(chapters)}[/bold] chapters")
