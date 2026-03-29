@@ -79,7 +79,7 @@ defmodule RpdReaderWeb.ChapterLive do
     n = socket.assigns.number - 1
 
     if n >= 1 do
-      {:noreply, push_patch(socket, to: ~p"/#{socket.assigns.series}/#{n}")}
+      {:noreply, push_patch(socket, to: ~p"/serie/#{socket.assigns.series}/#{n}")}
     else
       {:noreply, socket}
     end
@@ -90,7 +90,7 @@ defmodule RpdReaderWeb.ChapterLive do
     next = socket.assigns[:next_chapter]
 
     if next != nil do
-      {:noreply, push_patch(socket, to: ~p"/#{socket.assigns.series}/#{n}")}
+      {:noreply, push_patch(socket, to: ~p"/serie/#{socket.assigns.series}/#{n}")}
     else
       {:noreply, socket}
     end
@@ -115,7 +115,7 @@ defmodule RpdReaderWeb.ChapterLive do
       >
         <div class="flex items-center gap-3 min-w-0">
           <.link
-            navigate={~p"/#{@series}"}
+            navigate={~p"/serie/#{@series}"}
             class="shrink-0 hover:opacity-70 transition-opacity"
             style="color: var(--reader-accent)"
           >

@@ -11,7 +11,7 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
   server: false
 
 config :rpd_reader, RpdReader.Repo,
-  database: Path.expand("../../rpd_reader_test.db", __DIR__),
+  database: Path.expand("../../rpd_reader_test_sandbox.db", __DIR__),
   pool: Ecto.Adapters.SQL.Sandbox
 
 config :rpd_reader, RpdReader.Mailer, adapter: Swoosh.Adapters.Test

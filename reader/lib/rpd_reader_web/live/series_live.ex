@@ -104,7 +104,7 @@ defmodule RpdReaderWeb.SeriesLive do
           <div class="grid gap-4">
             <%= for s <- @series do %>
               <.link
-                navigate={~p"/#{s.slug}"}
+                navigate={~p"/serie/#{s.slug}"}
                 class="block rounded-lg p-5 border transition-opacity hover:opacity-80"
                 style="background-color: var(--reader-surface); border-color: var(--reader-border)"
               >
@@ -146,7 +146,7 @@ defmodule RpdReaderWeb.SeriesLive do
         <%= if @chapters != [] do %>
           <div class="mb-6">
             <.link
-              navigate={~p"/#{@series_slug}/#{@next_chapter}"}
+              navigate={~p"/serie/#{@series_slug}/#{@next_chapter}"}
               class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
               style="background-color: var(--reader-accent); color: #fff"
             >
@@ -165,13 +165,7 @@ defmodule RpdReaderWeb.SeriesLive do
                   phx-click="toggle_read"
                   phx-value-number={chapter.number}
                   class="shrink-0 w-6 h-6 rounded-full border flex items-center justify-center transition-colors hover:opacity-80"
-                  style={[
-                    "border-color: var(--reader-border)",
-                    if(MapSet.member?(@read_numbers, chapter.number),
-                      do: "background-color: var(--reader-accent); color: #fff",
-                      else: "background-color: transparent; color: transparent"
-                    )
-                  ]}
+                  style={"border-color: var(--reader-border); #{if MapSet.member?(@read_numbers, chapter.number), do: "background-color: var(--reader-accent); color: #fff", else: "background-color: transparent; color: transparent"}"}
                   title={
                     if MapSet.member?(@read_numbers, chapter.number),
                       do: "Mark unread",
@@ -181,7 +175,7 @@ defmodule RpdReaderWeb.SeriesLive do
                   ✓
                 </button>
                 <.link
-                  navigate={~p"/#{@series_slug}/#{chapter.number}"}
+                  navigate={~p"/serie/#{@series_slug}/#{chapter.number}"}
                   class="flex items-center flex-1 min-w-0 hover:opacity-80 transition-opacity"
                 >
                   <span class="w-12 text-sm shrink-0" style="color: var(--reader-fg-muted)">
