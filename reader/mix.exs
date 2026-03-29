@@ -10,7 +10,7 @@ defmodule RpdReader.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
-      dialyzer: [plt_local_path: "priv/plts"],
+      dialyzer: [plt_local_path: "priv/plts", ignore_warnings: ".dialyzer_ignore.exs"],
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
     ]
@@ -69,7 +69,7 @@ defmodule RpdReader.MixProject do
       {:swoosh, "~> 1.24"},
       {:wax_, "~> 0.7"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.4", only: [:dev], runtime: false}
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
   end
 

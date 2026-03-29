@@ -306,11 +306,10 @@ defmodule RpdReader.Accounts do
   @doc """
   Returns a new WebAuthn registration challenge for the given user.
   """
-  def new_passkey_challenge(user) do
+  def new_passkey_challenge(_user) do
     Wax.new_registration_challenge(
       origin: Application.fetch_env!(:wax_, :origin),
-      rp_id: Application.fetch_env!(:wax_, :rp_id),
-      user: %{id: to_string(user.id), name: user.email, display_name: user.email}
+      rp_id: Application.fetch_env!(:wax_, :rp_id)
     )
   end
 
@@ -318,14 +317,15 @@ defmodule RpdReader.Accounts do
   Validates the WebAuthn attestation and persists the passkey.
   """
   def register_passkey(user, attestation_object, client_data_json, challenge, label \\ "Passkey") do
-    with {:ok, {credential_id, public_key, sign_count}} <-
+    with {:ok, {auth_data, _attestation}} <-
            Wax.register(attestation_object, client_data_json, challenge) do
       %UserPasskey{}
       |> UserPasskey.changeset(%{
         user_id: user.id,
-        credential_id: credential_id,
-        public_key: :erlang.term_to_binary(public_key),
-        sign_count: sign_count,
+        credential_id: auth_data.attested_credential_data.credential_id,
+        public_key:
+          :erlang.term_to_binary(auth_data.attested_credential_data.credential_public_key),
+        sign_count: auth_data.sign_count,
         label: label
       })
       |> Repo.insert()
