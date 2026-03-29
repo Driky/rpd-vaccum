@@ -257,6 +257,7 @@ defmodule RpdReaderWeb.ChapterLive do
             id="chapter-content"
             class="reader-content"
             phx-hook="ChapterProgress"
+            data-chapter={@number}
           >
             {raw(@chapter.html)}
           </div>

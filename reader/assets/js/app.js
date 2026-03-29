@@ -131,6 +131,7 @@ Hooks.PasskeyAuth = {
 // ChapterProgress: fires "chapter_read" server event when 75% of chapter is scrolled
 Hooks.ChapterProgress = {
   mounted() {
+    this.chapter = this.el.dataset.chapter
     this.marked = false
     this.handler = () => {
       if (this.marked) return
@@ -143,6 +144,14 @@ Hooks.ChapterProgress = {
       }
     }
     window.addEventListener("scroll", this.handler, { passive: true })
+  },
+  updated() {
+    const newChapter = this.el.dataset.chapter
+    if (newChapter !== this.chapter) {
+      this.chapter = newChapter
+      this.marked = false
+      window.scrollTo(0, 0)
+    }
   },
   destroyed() {
     window.removeEventListener("scroll", this.handler)
