@@ -95,6 +95,7 @@ Hooks.PasskeyRegistration = {
         })
       } catch (err) {
         console.error("Passkey registration failed:", err)
+        this.pushEvent("passkey_register_error", {reason: err.message || err.toString()})
       }
     })
   }

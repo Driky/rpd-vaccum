@@ -70,6 +70,13 @@ defmodule RpdReaderWeb.SettingsLive do
     end
   end
 
+  def handle_event("passkey_register_error", %{"reason" => reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:challenge, nil)
+     |> put_flash(:error, "Passkey registration failed: #{reason}")}
+  end
+
   def handle_event("delete_passkey", %{"id" => id}, socket) do
     user = socket.assigns.current_scope.user
     Accounts.delete_passkey(user, String.to_integer(id))
