@@ -6,100 +6,237 @@
 @source "../js";
 @source "../../lib/rpd_reader_web";
 
-/* A Tailwind plugin that makes "hero-#{ICON}" classes available.
-   The heroicons installation itself is managed by your mix.exs */
+/* A Tailwind plugin that makes "hero-#{ICON}" classes available. */
 @plugin "../vendor/heroicons";
 
-/* daisyUI Tailwind Plugin. You can update this file by fetching the latest version with:
-   curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.js
-   Make sure to look at the daisyUI changelog: https://daisyui.com/docs/changelog/ */
+/* daisyUI — used for flash messages and core components */
 @plugin "../vendor/daisyui" {
   themes: false;
 }
 
-/* daisyUI theme plugin. You can update this file by fetching the latest version with:
-  curl -sLO https://github.com/saadeghi/daisyui/releases/latest/download/daisyui-theme.js
-  We ship with two themes, a light one inspired on Phoenix colors and a dark one inspired
-  on Elixir colors. Build your own at: https://daisyui.com/theme-generator/ */
-@plugin "../vendor/daisyui-theme" {
-  name: "dark";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
-  --color-base-100: oklch(30.33% 0.016 252.42);
-  --color-base-200: oklch(25.26% 0.014 253.1);
-  --color-base-300: oklch(20.15% 0.012 254.09);
-  --color-base-content: oklch(97.807% 0.029 256.847);
-  --color-primary: oklch(58% 0.233 277.117);
-  --color-primary-content: oklch(96% 0.018 272.314);
-  --color-secondary: oklch(58% 0.233 277.117);
-  --color-secondary-content: oklch(96% 0.018 272.314);
-  --color-accent: oklch(60% 0.25 292.717);
-  --color-accent-content: oklch(96% 0.016 293.756);
-  --color-neutral: oklch(37% 0.044 257.287);
-  --color-neutral-content: oklch(98% 0.003 247.858);
-  --color-info: oklch(58% 0.158 241.966);
-  --color-info-content: oklch(97% 0.013 236.62);
-  --color-success: oklch(60% 0.118 184.704);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
+/* ─── Reading themes ────────────────────────────────────────────────────────
+   Applied via data-theme on <html>. Each theme defines:
+   - daisyUI base tokens (--color-base-*) for UI components
+   - Reader-specific tokens (--reader-bg, --reader-fg, etc.)
+──────────────────────────────────────────────────────────────────────────── */
 
 @plugin "../vendor/daisyui-theme" {
   name: "light";
   default: true;
   prefersdark: false;
   color-scheme: "light";
-  --color-base-100: oklch(98% 0 0);
-  --color-base-200: oklch(96% 0.001 286.375);
-  --color-base-300: oklch(92% 0.004 286.32);
-  --color-base-content: oklch(21% 0.006 285.885);
-  --color-primary: oklch(70% 0.213 47.604);
-  --color-primary-content: oklch(98% 0.016 73.684);
-  --color-secondary: oklch(55% 0.027 264.364);
-  --color-secondary-content: oklch(98% 0.002 247.839);
-  --color-accent: oklch(0% 0 0);
-  --color-accent-content: oklch(100% 0 0);
-  --color-neutral: oklch(44% 0.017 285.786);
-  --color-neutral-content: oklch(98% 0 0);
-  --color-info: oklch(62% 0.214 259.815);
-  --color-info-content: oklch(97% 0.014 254.604);
-  --color-success: oklch(70% 0.14 182.503);
-  --color-success-content: oklch(98% 0.014 180.72);
-  --color-warning: oklch(66% 0.179 58.318);
-  --color-warning-content: oklch(98% 0.022 95.277);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.5rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(96% 0 0);
+  --color-base-300: oklch(92% 0 0);
+  --color-base-content: oklch(20% 0.006 285);
+  --color-primary: oklch(55% 0.2 260);
+  --color-primary-content: oklch(98% 0 0);
+  --color-error: oklch(58% 0.25 17);
+  --color-error-content: oklch(98% 0 0);
+  --color-success: oklch(65% 0.14 155);
+  --color-success-content: oklch(98% 0 0);
+  --color-info: oklch(62% 0.2 260);
+  --color-info-content: oklch(98% 0 0);
+  --color-warning: oklch(70% 0.17 60);
+  --color-warning-content: oklch(20% 0 0);
+
+  /* Reader tokens */
+  --reader-bg: #ffffff;
+  --reader-surface: #f8f8f8;
+  --reader-fg: #1a1a1a;
+  --reader-fg-muted: #666666;
+  --reader-border: #e0e0e0;
+  --reader-accent: #4a7cf7;
+  --reader-nav-bg: #f0f0f0;
 }
 
-/* Add variants based on LiveView classes */
+@plugin "../vendor/daisyui-theme" {
+  name: "dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: oklch(18% 0.01 252);
+  --color-base-200: oklch(22% 0.01 252);
+  --color-base-300: oklch(26% 0.01 252);
+  --color-base-content: oklch(93% 0.01 252);
+  --color-primary: oklch(62% 0.2 250);
+  --color-primary-content: oklch(98% 0 0);
+  --color-error: oklch(58% 0.25 17);
+  --color-error-content: oklch(98% 0 0);
+  --color-success: oklch(60% 0.14 155);
+  --color-success-content: oklch(98% 0 0);
+  --color-info: oklch(58% 0.18 250);
+  --color-info-content: oklch(98% 0 0);
+  --color-warning: oklch(68% 0.17 60);
+  --color-warning-content: oklch(20% 0 0);
+
+  --reader-bg: #121212;
+  --reader-surface: #1e1e1e;
+  --reader-fg: #e8e8e8;
+  --reader-fg-muted: #999999;
+  --reader-border: #333333;
+  --reader-accent: #60a5fa;
+  --reader-nav-bg: #1a1a1a;
+}
+
+@plugin "../vendor/daisyui-theme" {
+  name: "sepia";
+  default: false;
+  prefersdark: false;
+  color-scheme: "light";
+  --color-base-100: oklch(93% 0.04 80);
+  --color-base-200: oklch(88% 0.05 80);
+  --color-base-300: oklch(84% 0.06 80);
+  --color-base-content: oklch(28% 0.05 50);
+  --color-primary: oklch(45% 0.1 50);
+  --color-primary-content: oklch(96% 0 0);
+  --color-error: oklch(55% 0.22 17);
+  --color-error-content: oklch(98% 0 0);
+  --color-success: oklch(55% 0.12 155);
+  --color-success-content: oklch(98% 0 0);
+  --color-info: oklch(55% 0.16 250);
+  --color-info-content: oklch(98% 0 0);
+  --color-warning: oklch(65% 0.15 60);
+  --color-warning-content: oklch(20% 0 0);
+
+  --reader-bg: #f5e6c8;
+  --reader-surface: #ede0be;
+  --reader-fg: #3d2b1f;
+  --reader-fg-muted: #7a5c47;
+  --reader-border: #c8b090;
+  --reader-accent: #8b4513;
+  --reader-nav-bg: #e8d8b0;
+}
+
+@plugin "../vendor/daisyui-theme" {
+  name: "forest";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: oklch(18% 0.02 145);
+  --color-base-200: oklch(22% 0.03 145);
+  --color-base-300: oklch(26% 0.03 145);
+  --color-base-content: oklch(85% 0.04 145);
+  --color-primary: oklch(58% 0.18 145);
+  --color-primary-content: oklch(98% 0 0);
+  --color-error: oklch(55% 0.22 17);
+  --color-error-content: oklch(98% 0 0);
+  --color-success: oklch(60% 0.14 145);
+  --color-success-content: oklch(98% 0 0);
+  --color-info: oklch(55% 0.16 200);
+  --color-info-content: oklch(98% 0 0);
+  --color-warning: oklch(65% 0.15 80);
+  --color-warning-content: oklch(20% 0 0);
+
+  --reader-bg: #1a2418;
+  --reader-surface: #1e2d1b;
+  --reader-fg: #c8d8c0;
+  --reader-fg-muted: #8aa880;
+  --reader-border: #3a5030;
+  --reader-accent: #6ab04c;
+  --reader-nav-bg: #162014;
+}
+
+@plugin "../vendor/daisyui-theme" {
+  name: "ocean";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: oklch(16% 0.025 230);
+  --color-base-200: oklch(20% 0.03 230);
+  --color-base-300: oklch(24% 0.03 230);
+  --color-base-content: oklch(88% 0.025 215);
+  --color-primary: oklch(65% 0.2 210);
+  --color-primary-content: oklch(98% 0 0);
+  --color-error: oklch(55% 0.22 17);
+  --color-error-content: oklch(98% 0 0);
+  --color-success: oklch(60% 0.14 175);
+  --color-success-content: oklch(98% 0 0);
+  --color-info: oklch(62% 0.2 230);
+  --color-info-content: oklch(98% 0 0);
+  --color-warning: oklch(68% 0.17 65);
+  --color-warning-content: oklch(20% 0 0);
+
+  --reader-bg: #0d1b2a;
+  --reader-surface: #1b2e42;
+  --reader-fg: #c8dff0;
+  --reader-fg-muted: #7aa8c8;
+  --reader-border: #1e3a56;
+  --reader-accent: #4fc3f7;
+  --reader-nav-bg: #0a1520;
+}
+
+/* ─── Google Fonts ──────────────────────────────────────────────────────────
+   Fonts are loaded here; actual family applied via [data-font] on <html>.
+──────────────────────────────────────────────────────────────────────────── */
+@import url("https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&family=Open+Sans:wght@400;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+/* ─── Font mappings ─────────────────────────────────────────────────────────
+   Set via data-font on <html> by the ReaderPrefs JS hook.
+──────────────────────────────────────────────────────────────────────────── */
+:root                          { --reader-font: 'Literata', Georgia, serif; }
+[data-font="literata"]         { --reader-font: 'Literata', Georgia, serif; }
+[data-font="merriweather"]     { --reader-font: 'Merriweather', Georgia, serif; }
+[data-font="inter"]            { --reader-font: 'Inter', system-ui, sans-serif; }
+[data-font="open-sans"]        { --reader-font: 'Open Sans', system-ui, sans-serif; }
+[data-font="jetbrains"]        { --reader-font: 'JetBrains Mono', monospace; }
+
+/* ─── Base styles ───────────────────────────────────────────────────────────  */
+html {
+  --reader-font-size: 18px;
+  --reader-line-height: 1.8;
+}
+
+body {
+  background-color: var(--reader-bg, #fff);
+  color: var(--reader-fg, #1a1a1a);
+  font-family: var(--reader-font, serif);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ─── Reader content area ───────────────────────────────────────────────────
+   Applied to the chapter text container.
+──────────────────────────────────────────────────────────────────────────── */
+.reader-content {
+  font-size: var(--reader-font-size, 18px);
+  line-height: var(--reader-line-height, 1.8);
+  color: var(--reader-fg);
+  font-family: var(--reader-font);
+}
+
+.reader-content p {
+  margin-bottom: 1.25em;
+}
+
+.reader-content h1, .reader-content h2, .reader-content h3 {
+  font-weight: 600;
+  margin-top: 1.5em;
+  margin-bottom: 0.75em;
+  line-height: 1.3;
+}
+
+.reader-content a {
+  color: var(--reader-accent);
+  text-decoration: underline;
+}
+
+.reader-content blockquote {
+  border-left: 3px solid var(--reader-border);
+  padding-left: 1em;
+  margin: 1em 0;
+  color: var(--reader-fg-muted);
+  font-style: italic;
+}
+
+/* ─── LiveView variants ─────────────────────────────────────────────────────  */
 @custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
 
-/* Use the data attribute for dark mode  */
+/* Use data-theme for dark variant (daisyUI pattern) */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+@custom-variant dark (&:where([data-theme=forest], [data-theme=forest] *));
+@custom-variant dark (&:where([data-theme=ocean], [data-theme=ocean] *));
 
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
-
-/* This file is for your main application CSS */

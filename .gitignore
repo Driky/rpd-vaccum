@@ -27,3 +27,6 @@ npm-debug.log
 # macOS
 .DS_Store
 **/.DS_Store
+
+# Claude session data (but not reader/.claude/CLAUDE.md)
+/.claude/

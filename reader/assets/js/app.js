@@ -25,11 +25,44 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/rpd_reader"
 import topbar from "../vendor/topbar"
 
+// ─── ReaderPrefs hook ────────────────────────────────────────────────────────
+// Persists and applies reading preferences (theme, font, font-size, line-height)
+// using localStorage. No server round-trip needed — all changes are client-side.
+//
+// Settings components dispatch a "reader:update-pref" CustomEvent with
+// { key, value } to update a single preference.
+const Hooks = {}
+
+Hooks.ReaderPrefs = {
+  mounted() {
+    this.applyPrefs()
+    window.addEventListener("reader:update-pref", (e) => {
+      const { key, value } = e.detail
+      localStorage.setItem(`reader:${key}`, value)
+      this.applyPrefs()
+    })
+  },
+  updated() {
+    this.applyPrefs()
+  },
+  applyPrefs() {
+    const html = document.documentElement
+    const theme  = localStorage.getItem("reader:theme")      || "light"
+    const font   = localStorage.getItem("reader:font")       || "literata"
+    const size   = localStorage.getItem("reader:fontSize")   || "18"
+    const lh     = localStorage.getItem("reader:lineHeight") || "1.8"
+    html.setAttribute("data-theme", theme)
+    html.setAttribute("data-font",  font)
+    html.style.setProperty("--reader-font-size",   size + "px")
+    html.style.setProperty("--reader-line-height", lh)
+  }
+}
+
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: {...colocatedHooks, ...Hooks},
 })
 
 // Show progress bar on live navigation and form submits

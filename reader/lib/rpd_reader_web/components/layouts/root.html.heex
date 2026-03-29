@@ -4,33 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title default="RpdReader" suffix=" · Phoenix Framework">
+    <.live_title default="RPD Reader">
       {assigns[:page_title]}
     </.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>
+    <%!-- Apply reading prefs before first paint to prevent flash of default styles --%>
     <script>
-      (() => {
-        const setTheme = (theme) => {
-          if (theme === "system") {
-            localStorage.removeItem("phx:theme");
-            document.documentElement.removeAttribute("data-theme");
-          } else {
-            localStorage.setItem("phx:theme", theme);
-            document.documentElement.setAttribute("data-theme", theme);
-          }
-        };
-        if (!document.documentElement.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
-        }
-        window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
-        
-        window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
+      (function() {
+        var t = localStorage.getItem("reader:theme") || "light";
+        var f = localStorage.getItem("reader:font")  || "literata";
+        var s = localStorage.getItem("reader:fontSize")   || "18";
+        var l = localStorage.getItem("reader:lineHeight") || "1.8";
+        document.documentElement.setAttribute("data-theme", t);
+        document.documentElement.setAttribute("data-font",  f);
+        document.documentElement.style.setProperty("--reader-font-size",   s + "px");
+        document.documentElement.style.setProperty("--reader-line-height", l);
       })();
     </script>
   </head>
-  <body>
+  <body id="reader-prefs-hook" phx-hook="ReaderPrefs">
     {@inner_content}
   </body>
 </html>
