@@ -1,0 +1,238 @@
+# Deployment Runbook
+
+## Prerequisites
+
+Install these tools before running any setup commands:
+
+```bash
+brew install gh openssh   # macOS
+# plus: docker, scp (bundled with openssh)
+```
+
+Also required: SSH access to `ubuntu@driky.lol -p 7777`.
+
+---
+
+## One-Time Server Setup
+
+Run these steps once to configure a fresh server.
+
+### 1 — Create deploy user, dirs, and sudoers (as `ubuntu`)
+
+```bash
+ssh ubuntu@driky.lol -p 7777 "
+  sudo adduser --disabled-password --gecos '' rpd-deploy 2>/dev/null || true
+  sudo usermod -aG docker rpd-deploy
+  sudo mkdir -p /home/rpd-deploy/.ssh /home/rpd-deploy/rpd-vaccum \
+               /home/rpd-deploy/data /home/rpd-deploy/chapters
+  sudo chown -R rpd-deploy:rpd-deploy /home/rpd-deploy/.ssh \
+               /home/rpd-deploy/rpd-vaccum
+  sudo chown -R 1001:1001 /home/rpd-deploy/data /home/rpd-deploy/chapters
+  sudo chmod 700 /home/rpd-deploy/.ssh
+  printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl start rpd-vaccum' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl stop rpd-vaccum' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl restart rpd-vaccum' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl status rpd-vaccum' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/cp /tmp/rpd-vaccum.service /etc/systemd/system/rpd-vaccum.service' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl daemon-reload' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl enable rpd-vaccum' \
+    | sudo tee /etc/sudoers.d/rpd-deploy > /dev/null
+  sudo chmod 440 /etc/sudoers.d/rpd-deploy
+"
+```
+
+> **Note:** `data/` and `chapters/` must be owned by UID 1001 (the container
+> user `rpd-reader`). systemd's `User=rpd-deploy` (UID 1004) is irrelevant
+> for volume mounts.
+
+### 2 — Install deploy public key (as `ubuntu`)
+
+Generate a key if you don't have one:
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/rpd_vaccum_deploy -N ""
+```
+
+Install it:
+```bash
+cat ~/.ssh/rpd_vaccum_deploy.pub | ssh ubuntu@driky.lol -p 7777 \
+  "sudo tee /home/rpd-deploy/.ssh/authorized_keys > /dev/null && \
+   sudo chmod 600 /home/rpd-deploy/.ssh/authorized_keys && \
+   sudo chown rpd-deploy:rpd-deploy /home/rpd-deploy/.ssh/authorized_keys"
+```
+
+Verify:
+```bash
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "echo ok"
+```
+
+### 3 — Write `.env` on server (as `rpd-deploy`)
+
+```bash
+SECRET_KEY_BASE=$(openssl rand -base64 48)
+GHCR_TOKEN="ghp_…"   # classic PAT with read:packages
+
+printf 'SECRET_KEY_BASE=%s\nDATABASE_PATH=/app/data/rpd_reader.db\nPHX_HOST=homere.driky.lol\nPORT=4000\nHOST_PORT=4001\nGHCR_USER=driky\nGHCR_TOKEN=%s\n' \
+  "$SECRET_KEY_BASE" "$GHCR_TOKEN" \
+  | ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+      "tee /home/rpd-deploy/rpd-vaccum/.env > /dev/null && chmod 600 /home/rpd-deploy/rpd-vaccum/.env"
+```
+
+### 4 — Copy and enable the systemd unit (as `rpd-deploy`)
+
+```bash
+scp -P 7777 -i ~/.ssh/rpd_vaccum_deploy \
+  deploy/rpd-vaccum.service rpd-deploy@driky.lol:/tmp/rpd-vaccum.service
+
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "sudo cp /tmp/rpd-vaccum.service /etc/systemd/system/rpd-vaccum.service && \
+   sudo systemctl daemon-reload && \
+   sudo systemctl enable rpd-vaccum"
+```
+
+### 5 — Set GitHub Actions secrets (local `gh` CLI)
+
+```bash
+HOST_KEY=$(ssh-keyscan -H -p 7777 driky.lol 2>/dev/null)
+
+gh secret set DEPLOY_SSH_KEY     --repo Driky/rpd-vaccum < ~/.ssh/rpd_vaccum_deploy
+gh secret set DEPLOY_HOST_KEY    --repo Driky/rpd-vaccum <<< "$HOST_KEY"
+gh secret set DEPLOY_USER        --repo Driky/rpd-vaccum <<< "rpd-deploy"
+gh secret set DEPLOY_HOST        --repo Driky/rpd-vaccum <<< "driky.lol"
+gh secret set DEPLOY_PORT        --repo Driky/rpd-vaccum <<< "7777"
+```
+
+### 6 — Trigger first deployment
+
+```bash
+git commit --allow-empty -m "chore: trigger first production deployment"
+git push
+gh run list --repo Driky/rpd-vaccum
+```
+
+### 7 — Verify
+
+```bash
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "docker inspect --format='{{.State.Running}}' rpd-vaccum"
+# expect: true
+
+curl -s -o /dev/null -w "%{http_code}" http://homere.driky.lol/
+# expect: 301 (SSL redirect) or 200
+```
+
+---
+
+## Reverse Proxy
+
+The app listens on `localhost:4001`. Configure nginx or Caddy to proxy
+`homere.driky.lol` → `http://localhost:4001`.
+
+**Nginx example:**
+```nginx
+server {
+    listen 443 ssl;
+    server_name homere.driky.lol;
+
+    location / {
+        proxy_pass http://localhost:4001;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+**Caddy example:**
+```
+homere.driky.lol {
+    reverse_proxy localhost:4001
+}
+```
+
+---
+
+## Day-to-Day Operations
+
+### Automatic deployment
+
+Every push to `main` triggers CI then CD:
+1. CI: format → credo → compile → dialyzer → ecto setup → tests + ruff
+2. CD: builds Docker image → pushes to GHCR → SSH restart on server
+
+Monitor: `gh run list --repo Driky/rpd-vaccum`
+
+### Manual restart
+
+```bash
+ssh ubuntu@driky.lol -p 7777 "sudo systemctl restart rpd-vaccum"
+```
+
+### View service logs
+
+```bash
+ssh ubuntu@driky.lol -p 7777 "sudo journalctl -u rpd-vaccum -f --no-pager"
+```
+
+### Manual rollback to a specific image SHA
+
+```bash
+# Find SHA from GHCR or git log
+IMAGE="ghcr.io/driky/rpd-vaccum:<sha>"
+
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
+  docker pull $IMAGE
+  docker stop rpd-vaccum || true
+  docker rm rpd-vaccum || true
+  docker run --name rpd-vaccum --rm -d \
+    --env-file /home/rpd-deploy/rpd-vaccum/.env \
+    -p 4001:4000 \
+    -v /home/rpd-deploy/chapters:/app/chapters \
+    -v /home/rpd-deploy/data:/app/data \
+    $IMAGE
+"
+```
+
+### Running the scrapper
+
+```bash
+# Inside running container
+docker exec rpd-vaccum scrapper scrape <url>
+
+# Or as a one-off (reads/writes same volumes)
+docker run --rm \
+  --env-file /home/rpd-deploy/rpd-vaccum/.env \
+  -v /home/rpd-deploy/chapters:/app/chapters \
+  ghcr.io/driky/rpd-vaccum:latest \
+  scrapper scrape <url>
+```
+
+Scraped chapters land in `/home/rpd-deploy/chapters/` on the host
+(mounted as `/app/chapters/` inside the container). The reader picks
+them up immediately — no restart needed.
+
+### Adding chapters manually
+
+Drop `.md` files into `/home/rpd-deploy/chapters/<series-slug>/` following
+the naming convention `chapter-NNNN.md`. The reader reloads from disk on
+each request.
+
+### Rotating GHCR_TOKEN
+
+```bash
+# Edit .env on server
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "sed -i 's/GHCR_TOKEN=.*/GHCR_TOKEN=ghp_NEW_TOKEN/' /home/rpd-deploy/rpd-vaccum/.env"
+
+# Also update the GitHub Actions secret
+gh secret set DEPLOY_HOST --repo Driky/rpd-vaccum <<< "driky.lol"   # no-op, just to verify gh works
+# Replace with:
+# echo "ghp_NEW_TOKEN" | gh secret set GHCR_TOKEN --repo Driky/rpd-vaccum  # if you have one
+
+# Restart to pick up new token
+ssh ubuntu@driky.lol -p 7777 "sudo systemctl restart rpd-vaccum"
+```
+
+> The GHCR_TOKEN in `.env` is used by the systemd unit to `docker login` on
+> each service start. Update it on the server only — the CD pipeline uses
+> the GitHub Actions secret `GITHUB_TOKEN` (auto-generated) for the push step.
