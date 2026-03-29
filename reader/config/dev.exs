@@ -60,6 +60,7 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
 config :rpd_reader, RpdReader.Repo, database: Path.expand("../rpd_reader_dev.db", __DIR__)
 
 config :rpd_reader, RpdReader.Mailer, adapter: Swoosh.Adapters.Local
+config :swoosh, :api_client, false
 
 # Enable dev routes for dashboard and mailbox
 config :rpd_reader, dev_routes: true
