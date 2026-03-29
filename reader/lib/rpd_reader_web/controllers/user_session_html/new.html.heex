@@ -39,6 +39,16 @@
 
     <div class="divider">or</div>
 
+    <.link
+      :if={!@current_scope}
+      navigate={~p"/users/log-in/passkey"}
+      class="btn btn-primary w-full"
+    >
+      Sign in with passkey
+    </.link>
+
+    <div class="divider">or</div>
+
     <.form :let={f} for={@form} as={:user} id="login_form_password" action={~p"/users/log-in"}>
       <.input
         readonly={!!@current_scope}

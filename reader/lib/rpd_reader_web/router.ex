@@ -26,9 +26,17 @@ defmodule RpdReaderWeb.Router do
     pipe_through :browser
 
     get "/users/log-in", UserSessionController, :new
-    get "/users/log-in/:token", UserSessionController, :confirm
     post "/users/log-in", UserSessionController, :create
     delete "/users/log-out", UserSessionController, :delete
+    get "/users/passkey-callback", UserSessionController, :passkey_callback
+
+    # Passkey live route must come before the :token wildcard below
+    live_session :passkey_login do
+      live "/users/log-in/passkey", PasskeyLoginLive, :new
+    end
+
+    # Wildcard — must be last among /users/log-in/* routes
+    get "/users/log-in/:token", UserSessionController, :confirm
   end
 
   # ── Protected controller routes (must be before live wildcard routes) ───────

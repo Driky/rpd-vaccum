@@ -340,6 +340,54 @@ defmodule RpdReader.Accounts do
   end
 
   @doc """
+  Returns a new WebAuthn authentication challenge (discoverable/resident key flow).
+  """
+  def new_authentication_challenge do
+    Wax.new_authentication_challenge(
+      origin: Application.fetch_env!(:wax_, :origin),
+      rp_id: Application.fetch_env!(:wax_, :rp_id),
+      allow_credentials: []
+    )
+  end
+
+  @doc """
+  Validates a WebAuthn assertion and returns the authenticated user.
+
+  Looks up the passkey by `credential_id`, verifies the assertion with
+  `Wax.authenticate/6`, updates `sign_count`, and returns `{:ok, user}`.
+  """
+  def authenticate_passkey(
+        credential_id_bin,
+        auth_data_bin,
+        sig_bin,
+        client_data_json_bin,
+        challenge
+      ) do
+    with %UserPasskey{} = passkey <- Repo.get_by(UserPasskey, credential_id: credential_id_bin),
+         public_key <- :erlang.binary_to_term(passkey.public_key, [:safe]),
+         {:ok, _auth_data} <-
+           Wax.authenticate(
+             credential_id_bin,
+             auth_data_bin,
+             sig_bin,
+             client_data_json_bin,
+             challenge,
+             [{credential_id_bin, public_key}]
+           ) do
+      # parse sign_count from authenticator data (bytes 33–36, big-endian uint32)
+      <<_flags_and_rp_id::binary-size(33), sign_count::unsigned-big-integer-size(32),
+        _rest::binary>> = auth_data_bin
+
+      Repo.update!(Ecto.Changeset.change(passkey, sign_count: sign_count))
+      user = Repo.get!(User, passkey.user_id)
+      {:ok, user}
+    else
+      nil -> {:error, :not_found}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
   Deletes a passkey by its database id, scoped to the given user.
   """
   def delete_passkey(user, passkey_id) do

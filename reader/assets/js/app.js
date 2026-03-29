@@ -101,6 +101,33 @@ Hooks.PasskeyRegistration = {
   }
 }
 
+// PasskeyAuth: handles WebAuthn passkey authentication challenge from server
+Hooks.PasskeyAuth = {
+  mounted() {
+    this.handleEvent("passkey_auth_challenge", async (options) => {
+      try {
+        const publicKey = {
+          challenge: Uint8Array.from(atob(options.challenge), c => c.charCodeAt(0)),
+          rpId: options.rp_id,
+          timeout: options.timeout,
+          userVerification: "preferred"
+        }
+        const credential = await navigator.credentials.get({ publicKey })
+        const { response } = credential
+        this.pushEvent("passkey_auth_complete", {
+          credential_id: btoa(String.fromCharCode(...new Uint8Array(credential.rawId))),
+          auth_data: btoa(String.fromCharCode(...new Uint8Array(response.authenticatorData))),
+          sig: btoa(String.fromCharCode(...new Uint8Array(response.signature))),
+          client_data_json: btoa(String.fromCharCode(...new Uint8Array(response.clientDataJSON)))
+        })
+      } catch (err) {
+        console.error("Passkey login failed:", err)
+        this.pushEvent("passkey_auth_error", { reason: err.message || err.toString() })
+      }
+    })
+  }
+}
+
 // ChapterProgress: fires "chapter_read" server event when 75% of chapter is scrolled
 Hooks.ChapterProgress = {
   mounted() {

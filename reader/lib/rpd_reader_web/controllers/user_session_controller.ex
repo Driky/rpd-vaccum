@@ -80,6 +80,22 @@ defmodule RpdReaderWeb.UserSessionController do
     end
   end
 
+  def passkey_callback(conn, %{"token" => token}) do
+    case Phoenix.Token.verify(RpdReaderWeb.Endpoint, "passkey_login", token, max_age: 60) do
+      {:ok, user_id} ->
+        user = Accounts.get_user!(user_id)
+
+        conn
+        |> put_flash(:info, "Welcome back!")
+        |> UserAuth.log_in_user(user, %{})
+
+      {:error, _reason} ->
+        conn
+        |> put_flash(:error, "Passkey login link is invalid or has expired.")
+        |> redirect(to: ~p"/users/log-in")
+    end
+  end
+
   def delete(conn, _params) do
     conn
     |> put_flash(:info, "Logged out successfully.")
