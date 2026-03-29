@@ -123,32 +123,53 @@ curl -s -o /dev/null -w "%{http_code}" http://homere.driky.lol/
 
 ---
 
-## Reverse Proxy
+## Reverse Proxy + SSL
 
-The app listens on `localhost:4001`. Configure nginx or Caddy to proxy
-`homere.driky.lol` → `http://localhost:4001`.
+The nginx site is at `/etc/nginx/sites-available/homere` (already configured).
+Below is the full config for reference or re-creation:
 
-**Nginx example:**
 ```nginx
 server {
-    listen 443 ssl;
     server_name homere.driky.lol;
 
     location / {
-        proxy_pass http://localhost:4001;
+        proxy_pass http://127.0.0.1:4001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
     }
+
+    listen [::]:443 ssl http2;
+    listen 443 ssl http2;
+    ssl_certificate /etc/letsencrypt/live/homere.driky.lol/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/homere.driky.lol/privkey.pem;
+    include snippets/ssl-params.conf;
+}
+
+server {
+    if ($host = homere.driky.lol) {
+        return 301 https://$host$request_uri;
+    }
+    listen 80;
+    listen [::]:80;
+    server_name homere.driky.lol;
+    return 404;
 }
 ```
 
-**Caddy example:**
+To obtain or renew the cert manually:
+```bash
+sudo certbot certonly --nginx -d homere.driky.lol
+sudo nginx -t && sudo systemctl reload nginx
 ```
-homere.driky.lol {
-    reverse_proxy localhost:4001
-}
-```
+
+> The WebSocket upgrade headers (`Upgrade`, `Connection`) are required
+> for Phoenix LiveView to work correctly through the proxy.
 
 ---
 

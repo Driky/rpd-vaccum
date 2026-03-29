@@ -75,9 +75,16 @@ File: `/home/rpd-deploy/rpd-vaccum/.env` (mode 0600)
 | Volume: data | `/home/rpd-deploy/data` → `/app/data` |
 | Volume: chapters | `/home/rpd-deploy/chapters` → `/app/chapters` |
 
-## Reverse Proxy Expectation
+## Reverse Proxy
 
-The app assumes `homere.driky.lol` → `localhost:4001`.
+| Item | Detail |
+|------|--------|
+| nginx site | `/etc/nginx/sites-available/homere` (symlinked into `sites-enabled`) |
+| Domain | `homere.driky.lol` → `http://127.0.0.1:4001` |
+| SSL cert | `/etc/letsencrypt/live/homere.driky.lol/` (Let's Encrypt, auto-renews) |
+| SSL params | `include snippets/ssl-params.conf` (server-wide TLS hardening) |
+| HTTP redirect | `server { return 301 https://... }` |
+
 `PHX_HOST=homere.driky.lol` is set in `.env`. The `force_ssl` config in
 `prod.exs` rewrites `X-Forwarded-Proto` and excludes `localhost`.
 
