@@ -1,5 +1,7 @@
 # RPD Reader — Claude Guide
 
+> **Before starting any work in this project, read `AGENTS.md` at the root of the reader project (`reader/AGENTS.md`).**
+
 ## Tech Stack
 
 | Layer | Technology |
