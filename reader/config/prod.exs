@@ -23,5 +23,8 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
 # Do not print debug messages in production
 config :logger, level: :info
 
+# Swoosh: disable HTTP client — no real email delivery needed in production.
+config :swoosh, :api_client, false
+
 # Runtime production configuration, including reading
 # of environment variables, is done on config/runtime.exs.
