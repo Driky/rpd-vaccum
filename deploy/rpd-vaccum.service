@@ -1,0 +1,65 @@
+# systemd unit for rpd-vaccum — manages the Docker container lifecycle.
+#
+# Installation (via setup-server.sh or manually):
+#   sudo cp deploy/rpd-vaccum.service /etc/systemd/system/rpd-vaccum.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now rpd-vaccum
+
+[Unit]
+Description=RPD Vacuum reader (Docker)
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rpd-deploy
+Group=docker
+
+EnvironmentFile=/home/rpd-deploy/rpd-vaccum/.env
+
+# Stop and remove any existing container from a previous run.
+# The '-' prefix tells systemd to ignore a non-zero exit code
+# (the container may already be stopped or not exist — that is fine).
+ExecStartPre=-/usr/bin/docker stop rpd-vaccum
+ExecStartPre=-/usr/bin/docker rm rpd-vaccum
+
+# Authenticate to GHCR before pulling — required because the image is private.
+# GHCR_USER and GHCR_TOKEN are loaded from EnvironmentFile above.
+ExecStartPre=/bin/sh -c 'echo "$GHCR_TOKEN" | /usr/bin/docker login ghcr.io --username "$GHCR_USER" --password-stdin'
+
+# Pull the latest image. NO '-' prefix: if the pull fails and there is no
+# locally cached image, ExecStart will also fail and systemd will retry
+# according to the Restart policy below.
+ExecStartPre=/usr/bin/docker pull ghcr.io/driky/rpd-vaccum:latest
+
+# Run Ecto migrations before starting the server.
+# The migrate() call is idempotent — safe to run on every restart.
+ExecStartPre=/usr/bin/docker run \
+    --rm \
+    --env-file /home/rpd-deploy/rpd-vaccum/.env \
+    -v /home/rpd-deploy/data:/app/data \
+    ghcr.io/driky/rpd-vaccum:latest \
+    ./bin/rpd_reader eval "RpdReader.Release.migrate()"
+
+ExecStart=/usr/bin/docker run \
+    --name rpd-vaccum \
+    --rm \
+    --env-file /home/rpd-deploy/rpd-vaccum/.env \
+    -p $HOST_PORT:4000 \
+    -v /home/rpd-deploy/chapters:/app/chapters \
+    -v /home/rpd-deploy/data:/app/data \
+    ghcr.io/driky/rpd-vaccum:latest
+
+ExecStop=/usr/bin/docker stop rpd-vaccum
+
+Restart=on-failure
+RestartSec=10
+
+# After 3 failures within 60 s the unit enters 'failed' state to prevent
+# a broken-image restart storm. Operator must intervene.
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Install]
+WantedBy=multi-user.target

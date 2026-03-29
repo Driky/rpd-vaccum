@@ -10,6 +10,7 @@ defmodule RpdReader.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
+      dialyzer: [plt_local_path: "priv/plts"],
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
     ]
@@ -67,7 +68,8 @@ defmodule RpdReader.MixProject do
       {:ecto_sqlite3, "~> 0.22"},
       {:swoosh, "~> 1.24"},
       {:wax_, "~> 0.7"},
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev], runtime: false}
     ]
   end
 

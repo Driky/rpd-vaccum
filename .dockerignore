@@ -1,0 +1,12 @@
+.git
+.github
+chapters/
+reader/_build/
+reader/deps/
+reader/priv/plts/
+reader/priv/static/
+reader/rpd_reader*.db*
+scrapper/.venv/
+scrapper/.ruff_cache/
+deploy/
+*.md

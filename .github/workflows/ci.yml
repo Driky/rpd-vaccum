@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  # ── Elixir (reader/) ─────────────────────────────────────────────────────────
+  elixir:
+    name: Elixir – format / credo / compile / dialyzer / test
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: test
+    defaults:
+      run:
+        working-directory: reader
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        id: beam
+        with:
+          elixir-version: "1.19"
+          otp-version: "27"
+
+      # ── Caches ────────────────────────────────────────────────────────────────
+      - name: Cache deps
+        uses: actions/cache@v4
+        with:
+          path: reader/deps
+          key: ${{ runner.os }}-mix-deps-${{ hashFiles('reader/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-deps-
+
+      - name: Cache _build
+        uses: actions/cache@v4
+        with:
+          path: reader/_build
+          key: ${{ runner.os }}-mix-build-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('reader/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-build-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
+
+      # Dialyzer PLTs are stored in reader/priv/plts (configured via mix.exs dialyzer key)
+      - name: Cache Dialyzer PLTs
+        uses: actions/cache@v4
+        id: plt-cache
+        with:
+          path: reader/priv/plts
+          key: ${{ runner.os }}-plt-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-${{ hashFiles('reader/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-plt-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
+
+      # ── Quality checks ────────────────────────────────────────────────────────
+      - name: Install dependencies
+        run: mix deps.get
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Run Credo
+        run: mix credo --strict
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      # ── Dialyzer (MIX_ENV=dev to analyse lib/ only, not test/support) ─────────
+      - name: Build PLTs (first run only)
+        if: steps.plt-cache.outputs.cache-hit != 'true'
+        env:
+          MIX_ENV: dev
+        run: mix dialyzer --plt
+
+      - name: Run Dialyzer
+        env:
+          MIX_ENV: dev
+        run: mix dialyzer --format github
+
+      # ── Tests ─────────────────────────────────────────────────────────────────
+      - name: Run tests
+        run: mix test
+
+  # ── Python (scrapper/) ───────────────────────────────────────────────────────
+  python:
+    name: Python – ruff
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scrapper
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Run Ruff
+        run: uv run ruff check src/
