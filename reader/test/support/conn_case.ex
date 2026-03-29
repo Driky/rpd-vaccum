@@ -31,7 +31,51 @@ defmodule RpdReaderWeb.ConnCase do
     end
   end
 
-  setup _tags do
+  setup tags do
+    RpdReader.DataCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
+  end
+
+  @doc """
+  Setup helper that registers and logs in users.
+
+      setup :register_and_log_in_user
+
+  It stores an updated connection and a registered user in the
+  test context.
+  """
+  def register_and_log_in_user(%{conn: conn} = context) do
+    user = RpdReader.AccountsFixtures.user_fixture()
+    scope = RpdReader.Accounts.Scope.for_user(user)
+
+    opts =
+      context
+      |> Map.take([:token_authenticated_at])
+      |> Enum.into([])
+
+    %{conn: log_in_user(conn, user, opts), user: user, scope: scope}
+  end
+
+  @doc """
+  Logs the given `user` into the `conn`.
+
+  It returns an updated `conn`.
+  """
+  def log_in_user(conn, user, opts \\ []) do
+    # Set authenticated_at on the user struct so build_session_token picks it up.
+    # Defaults to now when not provided (i.e. the key is absent from opts).
+    authenticated_at =
+      if Keyword.has_key?(opts, :token_authenticated_at) do
+        opts[:token_authenticated_at]
+      else
+        DateTime.utc_now(:second)
+      end
+
+    user_for_token = %{user | authenticated_at: authenticated_at}
+    token = RpdReader.Accounts.generate_user_session_token(user_for_token)
+
+    conn
+    |> Phoenix.ConnTest.init_test_session(%{})
+    |> Plug.Conn.put_session(:user_token, token)
   end
 end

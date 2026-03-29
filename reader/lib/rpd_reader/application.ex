@@ -9,6 +9,7 @@ defmodule RpdReader.Application do
   def start(_type, _args) do
     children = [
       RpdReaderWeb.Telemetry,
+      RpdReader.Repo,
       {DNSCluster, query: Application.get_env(:rpd_reader, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: RpdReader.PubSub},
       # Start a worker by calling: RpdReader.Worker.start_link(arg)

@@ -66,6 +66,61 @@ window.addEventListener("reader:update-pref", (e) => {
 
 const Hooks = {}
 
+// PasskeyRegistration: handles WebAuthn passkey registration challenge from server
+Hooks.PasskeyRegistration = {
+  mounted() {
+    this.handleEvent("passkey_challenge", async (options) => {
+      try {
+        const publicKey = {
+          challenge: Uint8Array.from(atob(options.challenge), c => c.charCodeAt(0)),
+          rp: options.rp,
+          user: {
+            ...options.user,
+            id: Uint8Array.from(atob(options.user.id), c => c.charCodeAt(0)),
+          },
+          pubKeyCredParams: options.pubKeyCredParams,
+          timeout: options.timeout,
+          attestation: options.attestation,
+        }
+
+        const credential = await navigator.credentials.create({ publicKey })
+        const response = credential.response
+
+        const label = prompt('Name this passkey (e.g. "MacBook Touch ID"):', 'Passkey') || 'Passkey'
+
+        this.pushEvent("passkey_register_complete", {
+          attestation_object: btoa(String.fromCharCode(...new Uint8Array(response.attestationObject))),
+          client_data_json: btoa(String.fromCharCode(...new Uint8Array(response.clientDataJSON))),
+          label: label,
+        })
+      } catch (err) {
+        console.error("Passkey registration failed:", err)
+      }
+    })
+  }
+}
+
+// ChapterProgress: fires "chapter_read" server event when 75% of chapter is scrolled
+Hooks.ChapterProgress = {
+  mounted() {
+    this.marked = false
+    this.handler = () => {
+      if (this.marked) return
+      const el = this.el
+      const scrolled = window.scrollY + window.innerHeight
+      const total = el.offsetTop + el.offsetHeight
+      if (total > 0 && scrolled / total >= 0.75) {
+        this.marked = true
+        this.pushEvent("chapter_read", {})
+      }
+    }
+    window.addEventListener("scroll", this.handler, { passive: true })
+  },
+  destroyed() {
+    window.removeEventListener("scroll", this.handler)
+  }
+}
+
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,

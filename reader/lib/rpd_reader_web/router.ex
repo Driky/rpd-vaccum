@@ -1,6 +1,8 @@
 defmodule RpdReaderWeb.Router do
   use RpdReaderWeb, :router
 
+  import RpdReaderWeb.UserAuth
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -8,13 +10,46 @@ defmodule RpdReaderWeb.Router do
     plug :put_root_layout, html: {RpdReaderWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_user
+    plug RpdReaderWeb.Plugs.RequireBootstrap
   end
 
+  # ── Bootstrap (no auth, no redirect_if_authenticated) ──────────────────────
   scope "/", RpdReaderWeb do
     pipe_through :browser
 
-    live "/", SeriesLive, :index
-    live "/:series", SeriesLive, :show
-    live "/:series/:chapter", ChapterLive, :show
+    live "/setup", SetupLive, :index
+  end
+
+  # ── Session routes (accessible to all) ──────────────────────────────────────
+  scope "/", RpdReaderWeb do
+    pipe_through :browser
+
+    get "/users/log-in", UserSessionController, :new
+    get "/users/log-in/:token", UserSessionController, :confirm
+    post "/users/log-in", UserSessionController, :create
+    delete "/users/log-out", UserSessionController, :delete
+  end
+
+  # ── Protected controller routes (must be before live wildcard routes) ───────
+  scope "/users", RpdReaderWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    get "/settings", UserSettingsController, :edit
+    put "/settings", UserSettingsController, :update
+    get "/settings/confirm-email/:token", UserSettingsController, :confirm_email
+  end
+
+  # ── Protected live routes — require login ────────────────────────────────────────
+  scope "/", RpdReaderWeb do
+    pipe_through [:browser, :require_authenticated_user]
+
+    live_session :require_authenticated_user,
+      on_mount: [{RpdReaderWeb.UserAuth, :require_authenticated_user}] do
+      live "/", SeriesLive, :index
+      live "/:series", SeriesLive, :show
+      live "/:series/:chapter", ChapterLive, :show
+      live "/settings", SettingsLive, :index
+    end
   end
 end

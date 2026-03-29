@@ -15,11 +15,17 @@ defmodule RpdReaderWeb.ChapterLive do
   Theme, font, font-size and line-height are stored in localStorage and applied
   by the ReaderPrefs JS hook (defined in assets/js/app.js). Setting changes are
   dispatched as "reader:update-pref" CustomEvents — no server round-trip needed.
+
+  ## Reading progress
+  The `ChapterProgress` JS hook tracks scroll depth. When 75% of the chapter
+  content is scrolled past, it pushes the `"chapter_read"` event to the server
+  which marks the chapter as read for the current user.
   """
 
   use RpdReaderWeb, :live_view
 
   alias RpdReader.Catalog
+  alias RpdReader.Reading
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -29,8 +35,10 @@ defmodule RpdReaderWeb.ChapterLive do
   @impl Phoenix.LiveView
   def handle_params(%{"series" => series, "chapter" => chapter_str}, _uri, socket) do
     number = parse_number(chapter_str)
+    user = socket.assigns.current_scope.user
 
     chapter = Catalog.get_chapter(series, number)
+    is_read = MapSet.member?(Reading.list_read_numbers(user.id, series), number)
 
     socket =
       socket
@@ -38,6 +46,7 @@ defmodule RpdReaderWeb.ChapterLive do
       |> assign(:series_title, humanize(series))
       |> assign(:number, number)
       |> assign(:chapter, chapter)
+      |> assign(:is_read, is_read)
       |> assign(:page_title, chapter_title(chapter, number))
       # Reset settings panel on navigation
       |> assign(:show_settings, false)
@@ -87,6 +96,12 @@ defmodule RpdReaderWeb.ChapterLive do
     end
   end
 
+  def handle_event("chapter_read", _params, socket) do
+    user = socket.assigns.current_scope.user
+    Reading.mark_read(user.id, socket.assigns.series, socket.assigns.number)
+    {:noreply, assign(socket, :is_read, true)}
+  end
+
   # ── Render ────────────────────────────────────────────────────────────────
 
   @impl Phoenix.LiveView
@@ -109,16 +124,29 @@ defmodule RpdReaderWeb.ChapterLive do
           <span class="text-sm font-medium truncate" style="color: var(--reader-fg-muted)">
             {@series_title}
           </span>
+          <%= if @is_read do %>
+            <span class="text-xs shrink-0" style="color: var(--reader-accent)" title="Read">✓</span>
+          <% end %>
         </div>
 
-        <button
-          phx-click="toggle_settings"
-          class="shrink-0 px-3 py-1 rounded-md text-sm font-medium border transition-opacity hover:opacity-70"
-          style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-surface)"
-          aria-label="Reading settings"
-        >
-          Aa
-        </button>
+        <div class="flex items-center gap-3">
+          <.link
+            href={~p"/users/log-out"}
+            method="delete"
+            class="text-sm hover:underline shrink-0"
+            style="color: var(--reader-fg-muted)"
+          >
+            Log out
+          </.link>
+          <button
+            phx-click="toggle_settings"
+            class="shrink-0 px-3 py-1 rounded-md text-sm font-medium border transition-opacity hover:opacity-70"
+            style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-surface)"
+            aria-label="Reading settings"
+          >
+            Aa
+          </button>
+        </div>
       </header>
 
       <%!-- Settings panel (slide-in overlay) --%>
@@ -225,7 +253,11 @@ defmodule RpdReaderWeb.ChapterLive do
             {@chapter.title}
           </h1>
 
-          <div class="reader-content">
+          <div
+            id="chapter-content"
+            class="reader-content"
+            phx-hook="ChapterProgress"
+          >
             {raw(@chapter.html)}
           </div>
         <% else %>

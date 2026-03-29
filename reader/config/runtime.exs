@@ -36,6 +36,15 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
+  database_path =
+    System.get_env("DATABASE_PATH") ||
+      raise """
+      environment variable DATABASE_PATH is missing.
+      For example: /var/lib/rpd_reader/rpd_reader.db
+      """
+
+  config :rpd_reader, RpdReader.Repo, database: database_path
+
   host = System.get_env("PHX_HOST") || "example.com"
 
   config :rpd_reader, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
@@ -50,6 +59,10 @@ if config_env() == :prod do
       ip: {0, 0, 0, 0, 0, 0, 0, 0}
     ],
     secret_key_base: secret_key_base
+
+  config :wax_,
+    origin: "https://#{host}",
+    rp_id: host
 
   # ## SSL Support
   #

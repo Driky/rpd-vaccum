@@ -8,6 +8,11 @@ scrapper/.python-version
 *.pyc
 *.pyo
 
+# Phoenix / Elixir — SQLite databases
+*.db
+*.db-shm
+*.db-wal
+
 # Phoenix / Elixir
 reader/_build/
 reader/cover/

@@ -7,9 +7,35 @@
 # General application configuration
 import Config
 
+config :rpd_reader, :scopes,
+  user: [
+    default: true,
+    module: RpdReader.Accounts.Scope,
+    assign_key: :current_scope,
+    access_path: [:user, :id],
+    schema_key: :user_id,
+    schema_type: :id,
+    schema_table: :users,
+    test_data_fixture: RpdReader.AccountsFixtures,
+    test_setup_helper: :register_and_log_in_user
+  ]
+
 config :rpd_reader,
   generators: [timestamp_type: :utc_datetime],
-  chapters_dir: Path.expand("../../chapters", __DIR__)
+  chapters_dir: Path.expand("../../chapters", __DIR__),
+  ecto_repos: [RpdReader.Repo]
+
+config :rpd_reader, RpdReader.Repo,
+  database: Path.expand("../rpd_reader.db", __DIR__),
+  pool_size: 5
+
+# Mailer — configure adapter per environment
+config :rpd_reader, RpdReader.Mailer, adapter: Swoosh.Adapters.Local
+
+# Passkey / WebAuthn RP
+config :wax_,
+  origin: "http://localhost:4000",
+  rp_id: "localhost"
 
 # Configure the endpoint
 config :rpd_reader, RpdReaderWeb.Endpoint,
