@@ -310,7 +310,7 @@ defmodule RpdReader.Accounts do
     Wax.new_registration_challenge(
       origin: Application.fetch_env!(:wax_, :origin),
       rp_id: Application.fetch_env!(:wax_, :rp_id),
-      user: %{id: Integer.to_string(user.id), name: user.email, display_name: user.email}
+      user: %{id: to_string(user.id), name: user.email, display_name: user.email}
     )
   end
 

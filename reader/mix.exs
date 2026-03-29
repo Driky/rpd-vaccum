@@ -96,6 +96,7 @@ defmodule RpdReader.MixProject do
         "deps.unlock --unused",
         "format",
         "credo --strict",
+        "dialyzer",
         "ecto.create --quiet",
         "ecto.migrate --quiet",
         "test"
