@@ -1,0 +1,29 @@
+# Python / UV
+scrapper/.venv/
+scrapper/__pycache__/
+scrapper/**/__pycache__/
+scrapper/*.egg-info/
+scrapper/.python-version
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Phoenix / Elixir
+reader/_build/
+reader/cover/
+reader/deps/
+reader/doc/
+reader/.fetch
+reader/erl_crash.dump
+reader/*.ez
+reader/tmp/
+reader/reader-*.tar
+reader/priv/static/assets/
+reader/priv/static/cache_manifest.json
+reader/priv/plts/
+reader/assets/node_modules/
+npm-debug.log
+
+# macOS
+.DS_Store
+**/.DS_Store
