@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlparse
@@ -87,6 +88,11 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
                 num = chapter["chapter_number"]
                 title = chapter["title"]
                 progress.update(task, description=f"Ch {num}: {title[:35]}")
+                # Emit a plain-text line per chapter when not in a terminal
+                # (e.g. when called from the reader via Port).
+                if not sys.stdout.isatty():
+                    sys.stdout.write(f"Ch {num}/{len(chapters)}: {title}\n")
+                    sys.stdout.flush()
                 try:
                     content = client.get_chapter_content(chapter["id"])
                     write_chapter(target, chapter, content)

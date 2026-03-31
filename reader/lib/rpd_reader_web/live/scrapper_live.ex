@@ -6,15 +6,15 @@ defmodule RpdReaderWeb.ScrapperLive do
   chapter count, last scraped date) and allows triggering a new scrape by
   submitting a series URL.
 
-  The scrapper process (`uv run scrapper scrape <url>`) runs in a background
-  Task and the LiveView refreshes the series list when it completes.
+  The scrapper process runs via Port.open so output is streamed line-by-line
+  back to the LiveView in real time. The command is auto-detected:
+  - In production the `scrapper` wrapper is on PATH.
+  - In dev the `uv run scrapper` invocation is used as a fallback.
   """
 
   use RpdReaderWeb, :live_view
 
   alias RpdReader.Catalog
-
-  @scrapper_dir Application.compile_env(:rpd_reader, :scrapper_dir)
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -24,7 +24,8 @@ defmodule RpdReaderWeb.ScrapperLive do
      |> assign(:series, Catalog.list_series())
      |> assign(:form, to_form(%{"url" => ""}, as: :scrape))
      |> assign(:scrape_status, :idle)
-     |> assign(:scrape_log, nil)}
+     |> assign(:scrape_log, [])
+     |> assign(:scrape_port, nil)}
   end
 
   @impl Phoenix.LiveView
@@ -39,42 +40,62 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "Please enter a series URL")}
     else
-      pid = self()
-      scrapper_dir = @scrapper_dir
+      {exec, base_args} = scrapper_executable()
+      full_args = base_args ++ ["scrape", url]
 
-      Task.start(fn ->
-        result =
-          System.cmd("uv", ["run", "scrapper", "scrape", url],
-            cd: scrapper_dir,
-            stderr_to_stdout: true
-          )
-
-        send(pid, {:scrape_done, result})
-      end)
+      port =
+        Port.open(
+          {:spawn_executable, exec},
+          [:binary, :exit_status, {:line, 4096}, :stderr_to_stdout, {:args, full_args}]
+        )
 
       {:noreply,
        socket
        |> assign(:scrape_status, :running)
-       |> assign(:scrape_log, nil)
+       |> assign(:scrape_log, [])
+       |> assign(:scrape_port, port)
        |> assign(:form, to_form(%{"url" => url}, as: :scrape))}
     end
   end
 
+  # Incoming line from the scrapper process
   @impl Phoenix.LiveView
-  def handle_info({:scrape_done, {output, 0}}, socket) do
+  def handle_info({port, {:data, {:eol, line}}}, %{assigns: %{scrape_port: port}} = socket) do
+    clean = strip_ansi(line)
+
+    socket =
+      if clean != "" do
+        # Keep last 300 lines to avoid unbounded memory growth
+        lines = Enum.take(socket.assigns.scrape_log ++ [clean], -300)
+        assign(socket, :scrape_log, lines)
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  # Partial line (buffer overflow) — discard
+  def handle_info({port, {:data, {:noeol, _}}}, %{assigns: %{scrape_port: port}} = socket) do
+    {:noreply, socket}
+  end
+
+  # Process exited
+  def handle_info({port, {:exit_status, code}}, %{assigns: %{scrape_port: port}} = socket) do
+    status =
+      if code == 0,
+        do: {:done, :ok, "Scraping completed successfully."},
+        else: {:done, :error, "Scraping failed (exit code #{code})."}
+
     {:noreply,
      socket
-     |> assign(:scrape_status, {:done, :ok, "Scraping completed successfully."})
-     |> assign(:scrape_log, output)
+     |> assign(:scrape_status, status)
+     |> assign(:scrape_port, nil)
      |> assign(:series, Catalog.list_series())}
   end
 
-  def handle_info({:scrape_done, {output, exit_code}}, socket) do
-    {:noreply,
-     socket
-     |> assign(:scrape_status, {:done, :error, "Scraping failed (exit #{exit_code})."})
-     |> assign(:scrape_log, output)}
-  end
+  # Ignore unrelated messages
+  def handle_info(_msg, socket), do: {:noreply, socket}
 
   @impl Phoenix.LiveView
   def render(assigns) do
@@ -138,48 +159,47 @@ defmodule RpdReaderWeb.ScrapperLive do
             </div>
           </.form>
 
-          <%!-- Status banner --%>
+          <%!-- Live log — visible during scraping and after --%>
+          <%= if @scrape_log != [] or @scrape_status == :running do %>
+            <div
+              id="scrape-log"
+              class="mt-4 rounded-lg p-3 overflow-y-auto text-xs font-mono"
+              style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 16rem"
+              phx-hook=".ScrollBottom"
+              phx-update="replace"
+            >
+              <%= for line <- @scrape_log do %>
+                <div>{line}</div>
+              <% end %>
+              <%= if @scrape_status == :running do %>
+                <div class="animate-pulse" style="color: var(--reader-accent)">▌</div>
+              <% end %>
+            </div>
+            <script :type={Phoenix.LiveView.ColocatedHook} name=".ScrollBottom">
+              export default {
+                updated() { this.el.scrollTop = this.el.scrollHeight; }
+              }
+            </script>
+          <% end %>
+
+          <%!-- Status banner — shown after completion --%>
           <%= case @scrape_status do %>
             <% :idle -> %>
             <% :running -> %>
-              <div class="mt-4 flex items-center gap-2 text-sm" style="color: var(--reader-fg-muted)">
-                <span
-                  class="animate-spin inline-block w-4 h-4 border-2 rounded-full border-t-transparent"
-                  style="border-color: var(--reader-accent); border-top-color: transparent"
-                >
-                </span>
-                Scraping in progress… this may take a few minutes.
-              </div>
             <% {:done, :ok, msg} -> %>
               <div
-                class="mt-4 rounded-lg px-4 py-3 text-sm"
+                class="mt-3 rounded-lg px-4 py-3 text-sm"
                 style="background-color: #dcfce7; color: #166534"
               >
                 {msg}
               </div>
             <% {:done, :error, msg} -> %>
               <div
-                class="mt-4 rounded-lg px-4 py-3 text-sm"
+                class="mt-3 rounded-lg px-4 py-3 text-sm"
                 style="background-color: #fee2e2; color: #991b1b"
               >
                 {msg}
               </div>
-          <% end %>
-
-          <%!-- Log output --%>
-          <%= if @scrape_log do %>
-            <details class="mt-4">
-              <summary
-                class="cursor-pointer text-sm"
-                style="color: var(--reader-fg-muted)"
-              >
-                Scrapper output
-              </summary>
-              <pre
-                class="mt-2 text-xs rounded-lg p-3 overflow-x-auto"
-                style="background-color: var(--reader-bg); color: var(--reader-fg-muted)"
-              >{@scrape_log}</pre>
-            </details>
           <% end %>
         </div>
 
@@ -250,7 +270,27 @@ defmodule RpdReaderWeb.ScrapperLive do
     """
   end
 
-  # ── Helpers ───────────────────────────────────────────────────────────────
+  # ── Private ───────────────────────────────────────────────────────────────
+
+  @spec scrapper_executable() :: {String.t(), [String.t()]}
+  defp scrapper_executable do
+    case System.find_executable("scrapper") do
+      nil ->
+        uv = System.find_executable("uv") || raise "Neither 'scrapper' nor 'uv' found in PATH"
+        {uv, ["run", "scrapper"]}
+
+      path ->
+        {path, []}
+    end
+  end
+
+  @spec strip_ansi(String.t()) :: String.t()
+  defp strip_ansi(str) do
+    str
+    |> String.replace(~r/\e\[[0-9;]*[a-zA-Z]/, "")
+    |> String.replace("\r", "")
+    |> String.trim()
+  end
 
   defp format_date(iso_string) do
     case DateTime.from_iso8601(iso_string) do
