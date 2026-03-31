@@ -41,11 +41,14 @@ class RapidClient:
         """
         resp = httpx.post(
             f"{flaresolverr_url}/v1",
-            json={"cmd": "request.get", "url": BASE_URL, "maxTimeout": 60000},
-            timeout=90.0,
+            json={"cmd": "request.get", "url": BASE_URL, "maxTimeout": 120000},
+            timeout=150.0,
         )
         resp.raise_for_status()
-        solution = resp.json().get("solution", {})
+        data = resp.json()
+        if data.get("status") != "ok":
+            raise RuntimeError(f"FlareSolverr: {data.get('message', 'unknown error')}")
+        solution = data.get("solution") or {}
 
         user_agent = solution.get("userAgent")
         if user_agent:

@@ -58,7 +58,13 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
     if FLARESOLVERR_URL:
         console.print("[dim]Solving Cloudflare challenge via FlareSolverr…[/dim]")
 
-    with RapidClient(flaresolverr_url=FLARESOLVERR_URL) as client:
+    try:
+        client_instance = RapidClient(flaresolverr_url=FLARESOLVERR_URL)
+    except RuntimeError as exc:
+        console.print(f"[red]FlareSolverr error: {exc}[/red]")
+        raise SystemExit(1) from exc
+
+    with client_instance as client:
         series_id, slug = _resolve_series(client, url)
         chapters = client.list_chapters(series_id)
 
