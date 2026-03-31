@@ -26,6 +26,7 @@ defmodule RpdReader.Backup do
   require Logger
 
   @topic "backup:status"
+  @steps_topic "backup:steps"
 
   # ── Public API ─────────────────────────────────────────────────────────────
 
@@ -127,13 +128,30 @@ defmodule RpdReader.Backup do
     tmp_archive = "/tmp/rpd_vaccum_backup_#{timestamp}.tar.gz"
 
     result =
-      with :ok <- vacuum_db(tmp_db),
-           :ok <- create_archive(tmp_archive, tmp_db, chapters_dir) do
-        upload_archive(tmp_archive, remote, rclone_config_path)
+      case vacuum_db(tmp_db) do
+        :ok ->
+          broadcast_step(:vacuum_db, :ok)
+
+          case create_archive(tmp_archive, tmp_db, chapters_dir) do
+            :ok ->
+              broadcast_step(:create_archive, :ok)
+              upload_result = upload_archive(tmp_archive, remote, rclone_config_path)
+              broadcast_step(:upload_archive, upload_result)
+              upload_result
+
+            error ->
+              broadcast_step(:create_archive, error)
+              error
+          end
+
+        error ->
+          broadcast_step(:vacuum_db, error)
+          error
       end
 
     File.rm(tmp_db)
     File.rm(tmp_archive)
+    broadcast_step(:cleanup, :ok)
     result
   end
 
@@ -174,6 +192,14 @@ defmodule RpdReader.Backup do
       {_output, 0} -> :ok
       {output, _code} -> {:error, String.trim(output)}
     end
+  end
+
+  defp broadcast_step(step, result) do
+    Phoenix.PubSub.broadcast(
+      RpdReader.PubSub,
+      @steps_topic,
+      {:backup_step, %{step: step, result: result}}
+    )
   end
 
   defp broadcast(status, last_run_at, last_result) do

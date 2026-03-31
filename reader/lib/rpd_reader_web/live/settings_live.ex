@@ -27,12 +27,14 @@ defmodule RpdReaderWeb.SettingsLive do
         challenge: nil,
         backup_status: :idle,
         last_backup_at: nil,
-        last_backup_result: nil
+        last_backup_result: nil,
+        backup_steps: []
       )
 
     socket =
       if connected?(socket) do
         Phoenix.PubSub.subscribe(RpdReader.PubSub, "backup:status")
+        Phoenix.PubSub.subscribe(RpdReader.PubSub, "backup:steps")
         %{status: status, last_run_at: last_run_at, last_result: last_result} = Backup.status()
 
         assign(socket,
@@ -113,7 +115,7 @@ defmodule RpdReaderWeb.SettingsLive do
   def handle_event("run_backup", _params, socket) do
     case Backup.run() do
       {:ok, :started} ->
-        {:noreply, assign(socket, :backup_status, :running)}
+        {:noreply, assign(socket, backup_status: :running, backup_steps: [])}
 
       {:error, :already_running} ->
         {:noreply, put_flash(socket, :error, "Backup is already in progress.")}
@@ -147,7 +149,17 @@ defmodule RpdReaderWeb.SettingsLive do
     {:noreply, socket}
   end
 
+  def handle_info({:backup_step, %{step: step, result: result}}, socket) do
+    entry = %{step: step, result: result}
+    {:noreply, assign(socket, :backup_steps, socket.assigns.backup_steps ++ [entry])}
+  end
+
   # ── Helpers ────────────────────────────────────────────────────────────────
+
+  defp step_label(:vacuum_db), do: "Database snapshot"
+  defp step_label(:create_archive), do: "Archive creation"
+  defp step_label(:upload_archive), do: "Upload"
+  defp step_label(:cleanup), do: "Cleanup"
 
   defp format_last_backup(nil), do: "Never"
 
@@ -279,6 +291,23 @@ defmodule RpdReaderWeb.SettingsLive do
               Backup now
             <% end %>
           </button>
+          <%= if @backup_steps != [] do %>
+            <div id="backup-step-log" class="mt-4 space-y-1">
+              <%= for entry <- @backup_steps do %>
+                <div class="flex items-center gap-2 text-sm">
+                  <%= case entry.result do %>
+                    <% :ok -> %>
+                      <.icon name="hero-check-circle" class="size-4 shrink-0 text-green-500" />
+                      <span style="color: var(--reader-fg)">{step_label(entry.step)}</span>
+                    <% {:error, msg} -> %>
+                      <.icon name="hero-x-circle" class="size-4 shrink-0 text-red-500" />
+                      <span style="color: var(--reader-fg)">{step_label(entry.step)}</span>
+                      <span class="text-xs" style="color: var(--reader-fg-muted)">— {msg}</span>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          <% end %>
         </div>
 
         <%!-- Account settings link --%>
