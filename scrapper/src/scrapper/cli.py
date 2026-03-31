@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -16,6 +17,8 @@ from scrapper.client import RapidClient
 from scrapper.writer import chapter_exists, write_chapter, write_cover, write_meta
 
 console = Console()
+
+FLARESOLVERR_URL = os.environ.get("FLARESOLVERR_URL")
 
 # Default output directory: ../chapters/ relative to the scrapper package root
 _SCRAPPER_ROOT = Path(__file__).parent.parent.parent.parent
@@ -52,30 +55,32 @@ def main() -> None:
 )
 def scrape(url: str, out_dir: str | None, delay: float) -> None:
     """Scrape all free chapters of a series from URL."""
-    with RapidClient() as client:
+    if FLARESOLVERR_URL:
+        console.print("[dim]Solving Cloudflare challenge via FlareSolverr…[/dim]")
+
+    with RapidClient(flaresolverr_url=FLARESOLVERR_URL) as client:
         series_id, slug = _resolve_series(client, url)
         chapters = client.list_chapters(series_id)
 
-    target = Path(out_dir) if out_dir else CHAPTERS_DIR / slug
-    target.mkdir(parents=True, exist_ok=True)
+        target = Path(out_dir) if out_dir else CHAPTERS_DIR / slug
+        target.mkdir(parents=True, exist_ok=True)
 
-    todo = [c for c in chapters if not chapter_exists(target, c["chapter_number"])]
-    done_count = len(chapters) - len(todo)
+        todo = [c for c in chapters if not chapter_exists(target, c["chapter_number"])]
+        done_count = len(chapters) - len(todo)
 
-    console.print(f"[bold]Series:[/bold] {slug}")
-    console.print(f"[bold]Output:[/bold] {target.resolve()}")
-    console.print(
-        f"[green]{done_count}[/green] already downloaded, "
-        f"[yellow]{len(todo)}[/yellow] remaining of {len(chapters)} total"
-    )
+        console.print(f"[bold]Series:[/bold] {slug}")
+        console.print(f"[bold]Output:[/bold] {target.resolve()}")
+        console.print(
+            f"[green]{done_count}[/green] already downloaded, "
+            f"[yellow]{len(todo)}[/yellow] remaining of {len(chapters)} total"
+        )
 
-    if not todo:
-        console.print("[bold green]All chapters already downloaded.[/bold green]")
-        return
+        if not todo:
+            console.print("[bold green]All chapters already downloaded.[/bold green]")
+            return
 
-    errors: list[tuple[int, str]] = []
+        errors: list[tuple[int, str]] = []
 
-    with RapidClient() as client:
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
@@ -101,37 +106,35 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
                 progress.advance(task)
                 time.sleep(delay)
 
-    if errors:
-        console.print(f"\n[yellow]{len(errors)} chapter(s) failed (likely paywalled):[/yellow]")
-        for num, msg in errors[:5]:
-            console.print(f"  Ch {num}: {msg}")
-        if len(errors) > 5:
-            console.print(f"  ... and {len(errors) - 5} more")
+        if errors:
+            console.print(f"\n[yellow]{len(errors)} chapter(s) failed (likely paywalled):[/yellow]")
+            for num, msg in errors[:5]:
+                console.print(f"  Ch {num}: {msg}")
+            if len(errors) > 5:
+                console.print(f"  ... and {len(errors) - 5} more")
 
-    # ── Metadata + cover ──────────────────────────────────────────────────────
-    console.print("[dim]Fetching series metadata…[/dim]")
-    try:
-        with RapidClient() as client:
+        # ── Metadata + cover ──────────────────────────────────────────────────
+        console.print("[dim]Fetching series metadata…[/dim]")
+        try:
             meta = client.get_series_meta(slug)
 
-        last_chapter = chapters[-1]["chapter_number"] if chapters else 0
-        meta_payload = {
-            "slug": slug,
-            "title": meta.get("title"),
-            "synopsis": meta.get("synopsis"),
-            "cover_url": meta.get("cover_url"),
-            "chapters_count": len(chapters),
-            "last_chapter": last_chapter,
-        }
-        write_meta(target, meta_payload)
+            last_chapter = chapters[-1]["chapter_number"] if chapters else 0
+            meta_payload = {
+                "slug": slug,
+                "title": meta.get("title"),
+                "synopsis": meta.get("synopsis"),
+                "cover_url": meta.get("cover_url"),
+                "chapters_count": len(chapters),
+                "last_chapter": last_chapter,
+            }
+            write_meta(target, meta_payload)
 
-        if meta.get("cover_url"):
-            with RapidClient() as client:
+            if meta.get("cover_url"):
                 image_bytes, ext = client.download_cover(meta["cover_url"])
-            write_cover(target, image_bytes, ext)
-            console.print(f"[dim]Cover saved as cover.{ext}[/dim]")
-    except Exception as exc:  # noqa: BLE001
-        console.print(f"[yellow]Could not fetch metadata: {exc}[/yellow]")
+                write_cover(target, image_bytes, ext)
+                console.print(f"[dim]Cover saved as cover.{ext}[/dim]")
+        except Exception as exc:  # noqa: BLE001
+            console.print(f"[yellow]Could not fetch metadata: {exc}[/yellow]")
 
     console.print(f"\n[bold green]Done.[/bold green] Files in: {target.resolve()}")
 

@@ -23,13 +23,38 @@ DELAY_BETWEEN_PARTS = 0.1
 class RapidClient:
     """Thin wrapper around the RAPID webnovel REST and chapter API."""
 
-    def __init__(self, base_url: str = BASE_URL) -> None:
+    def __init__(self, base_url: str = BASE_URL, flaresolverr_url: str | None = None) -> None:
         self._client = httpx.Client(
             base_url=base_url,
             headers=DEFAULT_HEADERS,
             timeout=30.0,
             follow_redirects=True,
         )
+        if flaresolverr_url:
+            self._bootstrap_cloudflare(flaresolverr_url)
+
+    def _bootstrap_cloudflare(self, flaresolverr_url: str) -> None:
+        """Call FlareSolverr once to get cf_clearance cookie + user-agent.
+
+        Sets them on the underlying httpx.Client so all subsequent requests
+        bypass the Cloudflare challenge.
+        """
+        resp = httpx.post(
+            f"{flaresolverr_url}/v1",
+            json={"cmd": "request.get", "url": BASE_URL, "maxTimeout": 60000},
+            timeout=90.0,
+        )
+        resp.raise_for_status()
+        solution = resp.json().get("solution", {})
+
+        user_agent = solution.get("userAgent")
+        if user_agent:
+            self._client.headers["User-Agent"] = user_agent
+
+        for cookie in solution.get("cookies", []):
+            self._client.cookies.set(
+                cookie["name"], cookie["value"], domain=cookie.get("domain", "")
+            )
 
     def close(self) -> None:
         self._client.close()

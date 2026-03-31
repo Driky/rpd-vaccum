@@ -232,6 +232,46 @@ Scraped chapters land in `/home/rpd-deploy/chapters/` on the host
 (mounted as `/app/chapters/` inside the container). The reader picks
 them up immediately — no restart needed.
 
+### FlareSolverr (Cloudflare bypass)
+
+Datacenter IPs are blocked by Cloudflare ("Just a moment…" 403). FlareSolverr
+runs on the host and solves the challenge, returning a `cf_clearance` cookie
+and matching user-agent that the scrapper then uses for all requests.
+
+**Environment variable:** set `FLARESOLVERR_URL=http://172.17.0.1:8191` in
+`/home/rpd-deploy/rpd-vaccum/.env` (172.17.0.1 is the Docker host gateway).
+
+To append it if not already present:
+
+```bash
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "grep -q FLARESOLVERR_URL /home/rpd-deploy/rpd-vaccum/.env || \
+   echo 'FLARESOLVERR_URL=http://172.17.0.1:8191' \
+   | sudo tee -a /home/rpd-deploy/rpd-vaccum/.env"
+```
+
+**Verify reachability from inside the container:**
+
+```bash
+sudo docker exec rpd-vaccum \
+  curl -s -o /dev/null -w "%{http_code}" \
+  http://172.17.0.1:8191/v1 -X POST \
+  -H 'Content-Type: application/json' \
+  -d '{"cmd":"request.get","url":"https://google.com","maxTimeout":10000}'
+# expect: 200
+```
+
+**Test scrapper with FlareSolverr:**
+
+```bash
+sudo docker exec rpd-vaccum sh -c \
+  'FLARESOLVERR_URL=http://172.17.0.1:8191 PYTHONPATH=/app/scrapper/src \
+   python3 /app/scrapper/src/scrapper/cli.py scrape <url> 2>&1 | head -20'
+```
+
+When `FLARESOLVERR_URL` is set the scrapper prints
+`Solving Cloudflare challenge via FlareSolverr…` before starting.
+
 ### Adding chapters manually
 
 Drop `.md` files into `/home/rpd-deploy/chapters/<series-slug>/` following
