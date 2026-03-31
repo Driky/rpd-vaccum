@@ -154,3 +154,7 @@ def list_chapters(url: str) -> None:
 
     console.print(table)
     console.print(f"Total: [bold]{len(chapters)}[/bold] chapters")
+
+
+if __name__ == "__main__":
+    main()
