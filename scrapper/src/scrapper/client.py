@@ -6,7 +6,7 @@ import re
 import time
 
 from curl_cffi import requests as curl_requests
-from curl_cffi.requests import HTTPError, RequestException
+from curl_cffi.requests.exceptions import HTTPError, RequestException
 
 BASE_URL = "https://t87p34ahr7i09lm.live"
 DEFAULT_HEADERS = {
