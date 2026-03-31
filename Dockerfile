@@ -54,7 +54,7 @@ ENV LC_ALL=en_US.UTF-8
 
 # Install scrapper runtime dependencies system-wide.
 # --break-system-packages is required on Debian Bookworm (PEP 668).
-RUN pip3 install --no-cache-dir --break-system-packages httpx click rich
+RUN pip3 install --no-cache-dir --break-system-packages curl-cffi click rich
 
 WORKDIR /app
 

@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 import time
 
-import httpx
+from curl_cffi import requests as curl_requests
+from curl_cffi.requests import HTTPError, RequestException
 
 BASE_URL = "https://t87p34ahr7i09lm.live"
 DEFAULT_HEADERS = {
@@ -24,22 +25,25 @@ class RapidClient:
     """Thin wrapper around the RAPID webnovel REST and chapter API."""
 
     def __init__(self, base_url: str = BASE_URL, flaresolverr_url: str | None = None) -> None:
-        self._client = httpx.Client(
-            base_url=base_url,
+        self._base_url = base_url
+        self._client = curl_requests.Session(
+            impersonate="chrome",
             headers=DEFAULT_HEADERS,
             timeout=30.0,
-            follow_redirects=True,
         )
         if flaresolverr_url:
             self._bootstrap_cloudflare(flaresolverr_url)
 
+    def _url(self, path: str) -> str:
+        return self._base_url + path
+
     def _bootstrap_cloudflare(self, flaresolverr_url: str) -> None:
         """Call FlareSolverr once to get cf_clearance cookie + user-agent.
 
-        Sets them on the underlying httpx.Client so all subsequent requests
+        Sets them on the underlying Session so all subsequent requests
         bypass the Cloudflare challenge.
         """
-        resp = httpx.post(
+        resp = curl_requests.post(
             f"{flaresolverr_url}/v1",
             json={"cmd": "request.get", "url": BASE_URL, "maxTimeout": 120000},
             timeout=150.0,
@@ -77,21 +81,21 @@ class RapidClient:
         """
         try:
             resp = self._client.get(
-                "/api/db/rest/v1/series",
+                self._url("/api/db/rest/v1/series"),
                 params={"slug": f"eq.{slug}", "select": "id"},
             )
             resp.raise_for_status()
             data = resp.json()
             if data:
                 return data[0]["id"]
-        except (httpx.HTTPStatusError, httpx.RequestError, KeyError, IndexError):
+        except (HTTPError, RequestException, KeyError, IndexError):
             pass
 
         # Fallback: extract UUID from the series page HTML
         return self._extract_series_id_from_page(slug)
 
     def _extract_series_id_from_page(self, slug: str) -> str:
-        resp = self._client.get(f"/series/{slug}")
+        resp = self._client.get(self._url(f"/series/{slug}"))
         resp.raise_for_status()
         # Look for a UUID in the page that appears near "series_id" or as a data attribute
         pattern = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -109,7 +113,7 @@ class RapidClient:
         """
         try:
             resp = self._client.get(
-                "/api/db/rest/v1/series",
+                self._url("/api/db/rest/v1/series"),
                 params={"slug": f"eq.{slug}", "select": "*"},
             )
             resp.raise_for_status()
@@ -126,7 +130,7 @@ class RapidClient:
                 )
                 if title or synopsis or cover_url:
                     return {"title": title, "synopsis": synopsis, "cover_url": cover_url}
-        except (httpx.HTTPStatusError, httpx.RequestError, KeyError, IndexError):
+        except (HTTPError, RequestException, KeyError, IndexError):
             pass
 
         return self._scrape_series_meta(slug)
@@ -134,9 +138,9 @@ class RapidClient:
     def _scrape_series_meta(self, slug: str) -> dict:
         """Extract title, synopsis, and cover_url from og: meta tags on the series page."""
         try:
-            resp = self._client.get(f"/series/{slug}")
+            resp = self._client.get(self._url(f"/series/{slug}"))
             resp.raise_for_status()
-        except (httpx.HTTPStatusError, httpx.RequestError):
+        except (HTTPError, RequestException):
             return {"title": None, "synopsis": None, "cover_url": None}
 
         html = resp.text
@@ -179,7 +183,7 @@ class RapidClient:
     def list_chapters(self, series_id: str) -> list[dict]:
         """Return all chapters for a series, sorted by chapter_number."""
         resp = self._client.get(
-            "/api/db/rest/v1/chapters",
+            self._url("/api/db/rest/v1/chapters"),
             params={
                 "series_id": f"eq.{series_id}",
                 "select": "id,chapter_number,title,slug",
@@ -210,24 +214,24 @@ class RapidClient:
         return "\n\n".join(parts)
 
     def _get_token(self, chapter_id: str) -> str:
-        resp = self._get_with_retry(f"/api/chapters/{chapter_id}/parts-token")
+        resp = self._get_with_retry(self._url(f"/api/chapters/{chapter_id}/parts-token"))
         return resp.json()["token"]
 
     def _get_part_with_retry(self, chapter_id: str, index: int, token: str) -> dict:
         resp = self._get_with_retry(
-            f"/api/chapters/{chapter_id}/parts",
+            self._url(f"/api/chapters/{chapter_id}/parts"),
             params={"index": index, "token": token},
         )
         return resp.json()
 
-    def _get_with_retry(self, url: str, **kwargs: object) -> httpx.Response:
+    def _get_with_retry(self, url: str, **kwargs: object) -> curl_requests.Response:
         last_exc: Exception = RuntimeError("unreachable")
         for attempt in range(MAX_RETRIES):
             try:
                 resp = self._client.get(url, **kwargs)  # type: ignore[arg-type]
                 resp.raise_for_status()
                 return resp
-            except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+            except (HTTPError, RequestException) as exc:
                 last_exc = exc
                 if attempt < MAX_RETRIES - 1:
                     time.sleep(RETRY_DELAY)
