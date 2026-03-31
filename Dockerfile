@@ -72,7 +72,8 @@ COPY --chown=rpd-reader:rpd-reader scrapper/ /app/scrapper/
 
 # Wrapper that calls cli.py directly (preserves the __file__ path so path
 # resolution works correctly; a pip-installed entry point would break it).
-RUN printf '#!/bin/sh\nexec python3 /app/scrapper/src/scrapper/cli.py "$@"\n' \
+# PYTHONPATH adds the src/ directory so "from scrapper.client import ..." works.
+RUN printf '#!/bin/sh\nPYTHONPATH=/app/scrapper/src exec python3 /app/scrapper/src/scrapper/cli.py "$@"\n' \
       > /usr/local/bin/scrapper && \
     chmod +x /usr/local/bin/scrapper
 
