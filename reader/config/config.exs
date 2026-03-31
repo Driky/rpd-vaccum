@@ -23,6 +23,7 @@ config :rpd_reader, :scopes,
 config :rpd_reader,
   generators: [timestamp_type: :utc_datetime],
   chapters_dir: Path.expand("../../chapters", __DIR__),
+  scrapper_dir: Path.expand("../../scrapper", __DIR__),
   ecto_repos: [RpdReader.Repo]
 
 config :rpd_reader, RpdReader.Repo,

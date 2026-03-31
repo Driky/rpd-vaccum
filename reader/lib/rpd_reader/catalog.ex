@@ -10,7 +10,8 @@ defmodule RpdReader.Catalog do
         {series-slug}/
           chapter-0001.md
           chapter-0002.md
-          ...
+          meta.json          (optional, written by the scrapper)
+          cover.jpg          (optional, written by the scrapper)
   """
 
   @chapters_dir Application.compile_env(:rpd_reader, :chapters_dir)
@@ -20,7 +21,11 @@ defmodule RpdReader.Catalog do
   @type series_info :: %{
           slug: String.t(),
           title: String.t(),
-          chapter_count: non_neg_integer()
+          chapter_count: non_neg_integer(),
+          synopsis: String.t() | nil,
+          cover_filename: String.t() | nil,
+          last_scraped_at: String.t() | nil,
+          last_chapter: non_neg_integer() | nil
         }
 
   @type chapter_summary :: %{
@@ -39,7 +44,9 @@ defmodule RpdReader.Catalog do
   @doc """
   List all available series from the chapters directory.
 
-  Returns a list of series sorted alphabetically by slug.
+  Returns a list of series sorted alphabetically by slug, each enriched with
+  metadata from meta.json (if present): title, synopsis, cover_filename,
+  last_scraped_at, last_chapter.
   """
   @spec list_series() :: [series_info()]
   def list_series do
@@ -50,20 +57,22 @@ defmodule RpdReader.Catalog do
           File.dir?(Path.join(@chapters_dir, entry))
         end)
         |> Enum.sort()
-        |> Enum.map(fn slug ->
-          dir = Path.join(@chapters_dir, slug)
-          count = dir |> File.ls!() |> Enum.count(&String.ends_with?(&1, ".md"))
-
-          %{
-            slug: slug,
-            title: humanize(slug),
-            chapter_count: count
-          }
-        end)
+        |> Enum.map(&build_series_info/1)
 
       {:error, _} ->
         []
     end
+  end
+
+  @doc """
+  Return enriched metadata for a single series.
+
+  Returns a series_info map for the given slug, reading meta.json if present.
+  Used by the series detail page.
+  """
+  @spec get_series_meta(String.t()) :: series_info()
+  def get_series_meta(slug) do
+    build_series_info(slug)
   end
 
   @doc """
@@ -117,6 +126,43 @@ defmodule RpdReader.Catalog do
   def get_chapter(_series_slug, _number), do: nil
 
   # ── Private helpers ───────────────────────────────────────────────────────
+
+  @spec build_series_info(String.t()) :: series_info()
+  defp build_series_info(slug) do
+    dir = Path.join(@chapters_dir, slug)
+    count = dir |> File.ls!() |> Enum.count(&String.ends_with?(&1, ".md"))
+    meta = read_meta(slug)
+    cover = find_cover_filename(slug)
+
+    %{
+      slug: slug,
+      title: meta["title"] || humanize(slug),
+      chapter_count: count,
+      synopsis: meta["synopsis"],
+      cover_filename: cover,
+      last_scraped_at: meta["last_scraped_at"],
+      last_chapter: meta["last_chapter"]
+    }
+  end
+
+  @spec read_meta(String.t()) :: map()
+  defp read_meta(slug) do
+    path = Path.join([@chapters_dir, slug, "meta.json"])
+
+    with {:ok, content} <- File.read(path),
+         {:ok, map} <- Jason.decode(content) do
+      map
+    else
+      _ -> %{}
+    end
+  end
+
+  @spec find_cover_filename(String.t()) :: String.t() | nil
+  defp find_cover_filename(slug) do
+    Enum.find_value(["cover.jpg", "cover.png", "cover.webp"], fn filename ->
+      if File.exists?(Path.join([@chapters_dir, slug, filename])), do: filename
+    end)
+  end
 
   @spec humanize(String.t()) :: String.t()
   defp humanize(slug) do

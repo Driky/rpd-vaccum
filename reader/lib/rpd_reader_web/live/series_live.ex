@@ -5,6 +5,9 @@ defmodule RpdReaderWeb.SeriesLive do
   For the `:show` action, reading progress is loaded from the database and displayed
   next to each chapter. Users can toggle individual chapters as read/unread and use
   the "Continue reading" button to jump to the next unread chapter.
+
+  Cover images and synopsis are displayed when a meta.json / cover file is present
+  (written by the scrapper).
   """
 
   use RpdReaderWeb, :live_view
@@ -36,17 +39,17 @@ defmodule RpdReaderWeb.SeriesLive do
   defp assign_chapter_list(socket, series_slug) do
     chapters = Catalog.list_chapters(series_slug)
     user = socket.assigns.current_scope.user
-
-    series_title =
-      series_slug |> String.split("-") |> Enum.map_join(" ", &String.capitalize/1)
+    meta = Catalog.get_series_meta(series_slug)
 
     read_numbers = Reading.list_read_numbers(user.id, series_slug)
     next_chapter = Reading.next_to_read(user.id, series_slug)
 
     socket
-    |> assign(:page_title, series_title)
+    |> assign(:page_title, meta.title)
     |> assign(:series_slug, series_slug)
-    |> assign(:series_title, series_title)
+    |> assign(:series_title, meta.title)
+    |> assign(:synopsis, meta.synopsis)
+    |> assign(:cover_filename, meta.cover_filename)
     |> assign(:chapters, chapters)
     |> assign(:read_numbers, read_numbers)
     |> assign(:next_chapter, next_chapter)
@@ -82,14 +85,23 @@ defmodule RpdReaderWeb.SeriesLive do
             <h1 class="text-3xl font-bold mb-2" style="color: var(--reader-fg)">RPD Reader</h1>
             <p style="color: var(--reader-fg-muted)">Your personal webnovel library</p>
           </div>
-          <.link
-            href={~p"/users/log-out"}
-            method="delete"
-            class="text-sm hover:underline"
-            style="color: var(--reader-fg-muted)"
-          >
-            Log out
-          </.link>
+          <div class="flex items-center gap-4">
+            <.link
+              navigate={~p"/scrapper"}
+              class="text-sm hover:underline"
+              style="color: var(--reader-fg-muted)"
+            >
+              Scrapper
+            </.link>
+            <.link
+              href={~p"/users/log-out"}
+              method="delete"
+              class="text-sm hover:underline"
+              style="color: var(--reader-fg-muted)"
+            >
+              Log out
+            </.link>
+          </div>
         </div>
 
         <%= if @series == [] do %>
@@ -98,22 +110,49 @@ defmodule RpdReaderWeb.SeriesLive do
             style="background-color: var(--reader-surface); color: var(--reader-fg-muted)"
           >
             <p class="text-lg">No series found.</p>
-            <p class="text-sm mt-2">Run the scrapper to download chapters first.</p>
+            <p class="text-sm mt-2">
+              Go to
+              <.link
+                navigate={~p"/scrapper"}
+                class="hover:underline"
+                style="color: var(--reader-accent)"
+              >
+                Scrapper
+              </.link>
+              to download your first series.
+            </p>
           </div>
         <% else %>
           <div class="grid gap-4">
             <%= for s <- @series do %>
               <.link
                 navigate={~p"/serie/#{s.slug}"}
-                class="block rounded-lg p-5 border transition-opacity hover:opacity-80"
+                class="flex items-center gap-4 rounded-lg p-4 border transition-opacity hover:opacity-80"
                 style="background-color: var(--reader-surface); border-color: var(--reader-border)"
               >
-                <h2 class="text-lg font-semibold mb-1" style="color: var(--reader-fg)">
-                  {s.title}
-                </h2>
-                <p class="text-sm" style="color: var(--reader-fg-muted)">
-                  {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
-                </p>
+                <%!-- Cover thumbnail --%>
+                <%= if s.cover_filename do %>
+                  <img
+                    src={~p"/covers/#{s.slug}"}
+                    alt={s.title}
+                    class="shrink-0 rounded object-cover"
+                    style="width: 3rem; height: 4rem"
+                  />
+                <% else %>
+                  <div
+                    class="shrink-0 rounded"
+                    style="width: 3rem; height: 4rem; background-color: var(--reader-border)"
+                  />
+                <% end %>
+
+                <div>
+                  <h2 class="text-lg font-semibold mb-1" style="color: var(--reader-fg)">
+                    {s.title}
+                  </h2>
+                  <p class="text-sm" style="color: var(--reader-fg-muted)">
+                    {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
+                  </p>
+                </div>
               </.link>
             <% end %>
           </div>
@@ -141,7 +180,35 @@ defmodule RpdReaderWeb.SeriesLive do
           </.link>
         </div>
 
-        <h1 class="text-3xl font-bold mb-4" style="color: var(--reader-fg)">{@series_title}</h1>
+        <%!-- Cover + title --%>
+        <div class="flex items-start gap-5 mb-6">
+          <%= if @cover_filename do %>
+            <img
+              src={~p"/covers/#{@series_slug}"}
+              alt={@series_title}
+              class="shrink-0 rounded-lg object-cover"
+              style="width: 6rem; height: 8rem"
+            />
+          <% end %>
+          <div>
+            <h1 class="text-3xl font-bold" style="color: var(--reader-fg)">{@series_title}</h1>
+          </div>
+        </div>
+
+        <%!-- Synopsis (auto-collapsed) --%>
+        <%= if @synopsis do %>
+          <details class="mb-6">
+            <summary
+              class="cursor-pointer text-sm font-medium select-none"
+              style="color: var(--reader-fg-muted)"
+            >
+              Synopsis
+            </summary>
+            <p class="mt-2 text-sm leading-relaxed" style="color: var(--reader-fg-muted)">
+              {@synopsis}
+            </p>
+          </details>
+        <% end %>
 
         <%= if @chapters != [] do %>
           <div class="mb-6">

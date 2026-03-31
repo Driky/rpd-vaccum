@@ -12,7 +12,7 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn
 from rich.table import Table
 
 from scrapper.client import RapidClient
-from scrapper.writer import chapter_exists, write_chapter
+from scrapper.writer import chapter_exists, write_chapter, write_cover, write_meta
 
 console = Console()
 
@@ -101,6 +101,31 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
             console.print(f"  Ch {num}: {msg}")
         if len(errors) > 5:
             console.print(f"  ... and {len(errors) - 5} more")
+
+    # ── Metadata + cover ──────────────────────────────────────────────────────
+    console.print("[dim]Fetching series metadata…[/dim]")
+    try:
+        with RapidClient() as client:
+            meta = client.get_series_meta(slug)
+
+        last_chapter = chapters[-1]["chapter_number"] if chapters else 0
+        meta_payload = {
+            "slug": slug,
+            "title": meta.get("title"),
+            "synopsis": meta.get("synopsis"),
+            "cover_url": meta.get("cover_url"),
+            "chapters_count": len(chapters),
+            "last_chapter": last_chapter,
+        }
+        write_meta(target, meta_payload)
+
+        if meta.get("cover_url"):
+            with RapidClient() as client:
+                image_bytes, ext = client.download_cover(meta["cover_url"])
+            write_cover(target, image_bytes, ext)
+            console.print(f"[dim]Cover saved as cover.{ext}[/dim]")
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[yellow]Could not fetch metadata: {exc}[/yellow]")
 
     console.print(f"\n[bold green]Done.[/bold green] Files in: {target.resolve()}")
 

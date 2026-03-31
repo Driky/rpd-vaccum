@@ -73,6 +73,79 @@ class RapidClient:
         # The first UUID in the page is typically the series ID (appears in cover image URL)
         return matches[0]
 
+    def get_series_meta(self, slug: str) -> dict:
+        """Return metadata dict for a series: title, synopsis, cover_url (may be None).
+
+        Tries the REST API first (select=*), then falls back to og: meta tags from the
+        series HTML page.
+        """
+        try:
+            resp = self._client.get(
+                "/api/db/rest/v1/series",
+                params={"slug": f"eq.{slug}", "select": "*"},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            if data:
+                row = data[0]
+                title = row.get("title") or row.get("name")
+                synopsis = row.get("synopsis") or row.get("description") or row.get("summary")
+                cover_url = (
+                    row.get("cover_url")
+                    or row.get("cover")
+                    or row.get("cover_image")
+                    or row.get("thumbnail")
+                )
+                if title or synopsis or cover_url:
+                    return {"title": title, "synopsis": synopsis, "cover_url": cover_url}
+        except (httpx.HTTPStatusError, httpx.RequestError, KeyError, IndexError):
+            pass
+
+        return self._scrape_series_meta(slug)
+
+    def _scrape_series_meta(self, slug: str) -> dict:
+        """Extract title, synopsis, and cover_url from og: meta tags on the series page."""
+        try:
+            resp = self._client.get(f"/series/{slug}")
+            resp.raise_for_status()
+        except (httpx.HTTPStatusError, httpx.RequestError):
+            return {"title": None, "synopsis": None, "cover_url": None}
+
+        html = resp.text
+
+        def og(prop: str) -> str | None:
+            m = re.search(rf'<meta[^>]+property="og:{prop}"[^>]+content="([^"]+)"', html)
+            if not m:
+                m = re.search(rf'<meta[^>]+content="([^"]+)"[^>]+property="og:{prop}"', html)
+            return m.group(1).strip() if m else None
+
+        title = og("title")
+        if not title:
+            m = re.search(r"<title>([^<]+)</title>", html)
+            title = m.group(1).strip() if m else None
+
+        return {"title": title, "synopsis": og("description"), "cover_url": og("image")}
+
+    def download_cover(self, cover_url: str) -> tuple[bytes, str]:
+        """Download a cover image. Returns (image_bytes, extension).
+
+        Extension is derived from the Content-Type header or URL path suffix.
+        """
+        _CT_TO_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+
+        resp = self._client.get(cover_url)
+        resp.raise_for_status()
+
+        ct = resp.headers.get("content-type", "").split(";")[0].strip()
+        ext = _CT_TO_EXT.get(ct)
+        if not ext:
+            suffix = cover_url.rsplit(".", 1)[-1].lower()
+            ext = suffix if suffix in {"jpg", "jpeg", "png", "webp"} else "jpg"
+            if ext == "jpeg":
+                ext = "jpg"
+
+        return resp.content, ext
+
     # ── Chapters ─────────────────────────────────────────────────────────────
 
     def list_chapters(self, series_id: str) -> list[dict]:

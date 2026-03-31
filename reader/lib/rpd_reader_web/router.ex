@@ -52,12 +52,15 @@ defmodule RpdReaderWeb.Router do
   scope "/", RpdReaderWeb do
     pipe_through [:browser, :require_authenticated_user]
 
+    get "/covers/:series", CoverController, :show
+
     live_session :require_authenticated_user,
       on_mount: [{RpdReaderWeb.UserAuth, :require_authenticated_user}] do
       live "/", SeriesLive, :index
       live "/serie/:series", SeriesLive, :show
       live "/serie/:series/:chapter", ChapterLive, :show
       live "/settings", SettingsLive, :index
+      live "/scrapper", ScrapperLive, :index
     end
   end
 end
