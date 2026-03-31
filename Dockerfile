@@ -44,10 +44,14 @@ RUN apt-get update -y && \
       locales \
       python3 \
       python3-pip \
-      rclone && \
+      curl \
+      unzip && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
     sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && \
     locale-gen
+
+# Install rclone from official binary (apt ships v1.60 which predates Proton Drive support)
+RUN curl -fsSL https://rclone.org/install.sh | bash
 
 ENV LANG=en_US.UTF-8
 ENV LANGUAGE=en_US:en
