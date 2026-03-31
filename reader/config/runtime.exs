@@ -23,6 +23,10 @@ end
 config :rpd_reader, RpdReaderWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+config :rpd_reader, :backup,
+  rclone_remote: System.get_env("RCLONE_REMOTE", "proton"),
+  rclone_config: System.get_env("RCLONE_CONFIG")
+
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

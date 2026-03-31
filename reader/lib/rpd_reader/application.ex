@@ -14,6 +14,7 @@ defmodule RpdReader.Application do
       {Phoenix.PubSub, name: RpdReader.PubSub},
       # Start a worker by calling: RpdReader.Worker.start_link(arg)
       # {RpdReader.Worker, arg},
+      {RpdReader.Backup, []},
       # Start to serve requests, typically the last entry
       RpdReaderWeb.Endpoint
     ]

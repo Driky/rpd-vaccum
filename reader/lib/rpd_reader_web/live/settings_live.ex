@@ -13,12 +13,38 @@ defmodule RpdReaderWeb.SettingsLive do
   use RpdReaderWeb, :live_view
 
   alias RpdReader.Accounts
+  alias RpdReader.Backup
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
     user = socket.assigns.current_scope.user
     passkeys = Accounts.list_passkeys(user)
-    {:ok, assign(socket, passkeys: passkeys, page_title: "Settings", challenge: nil)}
+
+    socket =
+      assign(socket,
+        passkeys: passkeys,
+        page_title: "Settings",
+        challenge: nil,
+        backup_status: :idle,
+        last_backup_at: nil,
+        last_backup_result: nil
+      )
+
+    socket =
+      if connected?(socket) do
+        Phoenix.PubSub.subscribe(RpdReader.PubSub, "backup:status")
+        %{status: status, last_run_at: last_run_at, last_result: last_result} = Backup.status()
+
+        assign(socket,
+          backup_status: status,
+          last_backup_at: last_run_at,
+          last_backup_result: last_result
+        )
+      else
+        socket
+      end
+
+    {:ok, socket}
   end
 
   @impl Phoenix.LiveView
@@ -84,7 +110,50 @@ defmodule RpdReaderWeb.SettingsLive do
     {:noreply, assign(socket, :passkeys, passkeys)}
   end
 
+  def handle_event("run_backup", _params, socket) do
+    case Backup.run() do
+      {:ok, :started} ->
+        {:noreply, assign(socket, :backup_status, :running)}
+
+      {:error, :already_running} ->
+        {:noreply, put_flash(socket, :error, "Backup is already in progress.")}
+    end
+  end
+
+  @impl Phoenix.LiveView
+  def handle_info(
+        {:backup_status, %{status: status, last_run_at: last_run_at, last_result: result}},
+        socket
+      ) do
+    socket =
+      assign(socket,
+        backup_status: status,
+        last_backup_at: last_run_at,
+        last_backup_result: result
+      )
+
+    socket =
+      case {status, result} do
+        {:idle, :ok} ->
+          put_flash(socket, :info, "Backup completed successfully.")
+
+        {:idle, {:error, msg}} ->
+          put_flash(socket, :error, "Backup failed: #{msg}")
+
+        _ ->
+          socket
+      end
+
+    {:noreply, socket}
+  end
+
   # ── Helpers ────────────────────────────────────────────────────────────────
+
+  defp format_last_backup(nil), do: "Never"
+
+  defp format_last_backup(%DateTime{} = dt) do
+    Calendar.strftime(dt, "%b %d, %Y %H:%M UTC")
+  end
 
   defp format_challenge(challenge, user) do
     %{
@@ -180,6 +249,36 @@ defmodule RpdReaderWeb.SettingsLive do
               <% end %>
             </div>
           <% end %>
+        </div>
+
+        <%!-- Backup section --%>
+        <div
+          class="rounded-xl p-6 mb-6"
+          style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+        >
+          <h2 class="text-lg font-semibold mb-2" style="color: var(--reader-fg)">Backup</h2>
+          <p class="text-sm mb-4" style="color: var(--reader-fg-muted)">
+            Backs up chapters and database to Proton Drive.
+          </p>
+          <p class="text-sm mb-4" style="color: var(--reader-fg-muted)">
+            Last backup: {format_last_backup(@last_backup_at)}
+            <%= if @last_backup_result == :ok do %>
+              ✓
+            <% end %>
+          </p>
+          <button
+            id="backup-now-btn"
+            phx-click="run_backup"
+            disabled={@backup_status == :running}
+            class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
+            style="background-color: var(--reader-accent); color: #fff"
+          >
+            <%= if @backup_status == :running do %>
+              Backing up…
+            <% else %>
+              Backup now
+            <% end %>
+          </button>
         </div>
 
         <%!-- Account settings link --%>

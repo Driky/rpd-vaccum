@@ -106,3 +106,39 @@ File: `/home/rpd-deploy/rpd-vaccum/.env` (mode 0600)
 | `DEPLOY_USER` | `rpd-deploy` |
 | `DEPLOY_HOST` | `driky.lol` |
 | `DEPLOY_PORT` | `7777` |
+
+## rclone Setup (one-time)
+
+rclone is installed in the Docker image. Its config file must exist on the host and be
+mounted into the container via the existing `/app/data` volume.
+
+**Steps (run once on the server as `rpd-deploy`):**
+
+```bash
+# 1. Open a shell inside the running container
+docker exec -it rpd-vaccum /bin/bash
+
+# 2. Configure the Proton Drive remote interactively
+rclone config
+#    → New remote → name: proton → type: protondrive
+#    → Follow prompts (username, password, 2FA if enabled)
+#    → This writes /root/.config/rclone/rclone.conf inside the container.
+#      Copy it out before the container stops:
+
+# 3. Copy the config to the host-mounted data volume
+cp /root/.config/rclone/rclone.conf /app/data/rclone.conf
+exit
+
+# The config is now at /home/rpd-deploy/data/rclone.conf on the host.
+```
+
+After this, add the env vars below to `.env` so the app picks up the config on next start.
+
+## .env Additions (backup)
+
+Add these to `/home/rpd-deploy/rpd-vaccum/.env`:
+
+| Key | Value | Description |
+|-----|-------|-------------|
+| `RCLONE_REMOTE` | `proton` | Name of the rclone remote to sync to |
+| `RCLONE_CONFIG` | `/app/data/rclone.conf` | Path to rclone config inside the container |
