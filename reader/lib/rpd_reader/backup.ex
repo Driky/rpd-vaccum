@@ -10,11 +10,11 @@ defmodule RpdReader.Backup do
 
   1. `VACUUM INTO /tmp/rpd_reader_backup_{timestamp}.db` — atomic hot copy of the
      live SQLite file via Ecto (no downtime).
-  2. `rclone sync <chapters_dir> <remote>:rpd-vaccum/chapters --checksum` — incremental
-     chapter sync.
-  3. `rclone copyto /tmp/rpd_reader_backup.db <remote>:rpd-vaccum/data/rpd_reader.db` —
-     upload DB snapshot.
-  4. Delete the temp file.
+  2. `tar -czf /tmp/rpd_vaccum_backup_{timestamp}.tar.gz` — bundle the chapters
+     directory and the DB snapshot into a single compressed archive.
+  3. `rclone copyto <archive> <remote>:rpd-vaccum/rpd_vaccum_backup.tar.gz` —
+     upload the archive (fixed remote name overwrites the previous backup).
+  4. Delete both temp files regardless of outcome.
 
   rclone is configured via the `:backup` application env key:
   - `:rclone_remote` — remote name (default `"proton"`)
@@ -124,14 +124,16 @@ defmodule RpdReader.Backup do
 
     timestamp = DateTime.utc_now() |> DateTime.to_unix()
     tmp_db = "/tmp/rpd_reader_backup_#{timestamp}.db"
+    tmp_archive = "/tmp/rpd_vaccum_backup_#{timestamp}.tar.gz"
 
     result =
       with :ok <- vacuum_db(tmp_db),
-           :ok <- sync_chapters(chapters_dir, remote, rclone_config_path) do
-        upload_db(tmp_db, remote, rclone_config_path)
+           :ok <- create_archive(tmp_archive, tmp_db, chapters_dir) do
+        upload_archive(tmp_archive, remote, rclone_config_path)
       end
 
     File.rm(tmp_db)
+    File.rm(tmp_archive)
     result
   end
 
@@ -142,18 +144,24 @@ defmodule RpdReader.Backup do
     end
   end
 
-  defp sync_chapters(chapters_dir, remote, rclone_config_path) do
-    args =
-      base_args(rclone_config_path) ++
-        ["sync", chapters_dir, "#{remote}:rpd-vaccum/chapters", "--checksum"]
+  defp create_archive(archive, tmp_db, chapters_dir) do
+    chapters_parent = Path.dirname(chapters_dir)
+    chapters_name = Path.basename(chapters_dir)
+    db_basename = Path.basename(tmp_db)
+    tmp_dir = Path.dirname(tmp_db)
 
-    run_rclone(args)
+    args = ["-czf", archive, "-C", chapters_parent, chapters_name, "-C", tmp_dir, db_basename]
+
+    case System.cmd("tar", args, stderr_to_stdout: true) do
+      {_output, 0} -> :ok
+      {output, _code} -> {:error, "tar failed: #{String.trim(output)}"}
+    end
   end
 
-  defp upload_db(tmp_path, remote, rclone_config_path) do
+  defp upload_archive(archive, remote, rclone_config_path) do
     args =
       base_args(rclone_config_path) ++
-        ["copyto", tmp_path, "#{remote}:rpd-vaccum/data/rpd_reader.db"]
+        ["copyto", archive, "#{remote}:rpd-vaccum/rpd_vaccum_backup.tar.gz"]
 
     run_rclone(args)
   end

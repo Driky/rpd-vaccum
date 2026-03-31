@@ -134,6 +134,13 @@ exit
 
 After this, add the env vars below to `.env` so the app picks up the config on next start.
 
+## Proton Drive Layout
+
+```
+proton:rpd-vaccum/
+└── rpd_vaccum_backup.tar.gz   ← single archive (chapters + DB), overwritten on each backup
+```
+
 ## .env Additions (backup)
 
 Add these to `/home/rpd-deploy/rpd-vaccum/.env`:
