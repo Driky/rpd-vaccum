@@ -1,6 +1,6 @@
 # Server State — driky.lol
 
-Current state of the production server as of first deployment.
+Current state of the production server. Last updated: 2026-04-01.
 
 ## Host
 
@@ -51,6 +51,10 @@ File: `/home/rpd-deploy/rpd-vaccum/.env` (mode 0600)
 | `HOST_PORT` | `4001` — host port Docker maps to container port 4000 |
 | `GHCR_USER` | `driky` — GitHub username for GHCR pull |
 | `GHCR_TOKEN` | Classic PAT with `read:packages` scope |
+| `FLARESOLVERR_URL` | `http://172.17.0.1:8191` — Docker bridge gateway to host FlareSolverr container |
+| `GDRIVE_OAUTH_CLIENT_ID` | Google OAuth 2.0 client ID (backup feature) |
+| `GDRIVE_OAUTH_CLIENT_SECRET` | Google OAuth 2.0 client secret |
+| `GDRIVE_FOLDER_ID` | Google Drive folder ID where backups are uploaded |
 
 > `HOST_PORT` is in the env for documentation; the actual Docker port binding
 > is hardcoded to `4001:4000` in the systemd unit (systemd 249 does not expand
@@ -107,45 +111,29 @@ File: `/home/rpd-deploy/rpd-vaccum/.env` (mode 0600)
 | `DEPLOY_HOST` | `driky.lol` |
 | `DEPLOY_PORT` | `7777` |
 
-## rclone Setup (one-time)
+## Google Drive Setup (one-time)
 
-rclone is installed in the Docker image. Its config file must exist on the host and be
-mounted into the container via the existing `/app/data` volume.
+The backup feature uses in-app OAuth 2.0 — no rclone or host-side config required.
 
-**Steps (run once on the server as `rpd-deploy`):**
+**Steps:**
 
-```bash
-# 1. Open a shell inside the running container
-docker exec -it rpd-vaccum /bin/bash
+1. Create a Google Cloud project and add the **Google Drive API**.
+2. Create **OAuth 2.0 credentials** (type: Web application).
+3. Add an authorized redirect URI: `https://homere.driky.lol/oauth/gdrive/callback`
+4. Add these three vars to `/home/rpd-deploy/rpd-vaccum/.env`:
+   ```
+   GDRIVE_OAUTH_CLIENT_ID=<client-id>
+   GDRIVE_OAUTH_CLIENT_SECRET=<client-secret>
+   GDRIVE_FOLDER_ID=<target-drive-folder-id>
+   ```
+5. Restart the service: `sudo systemctl restart rpd-vaccum`
+6. Open the app → **Settings** → click **Connect Google Drive** → complete the OAuth consent screen.
 
-# 2. Configure the Proton Drive remote interactively
-rclone config
-#    → New remote → name: proton → type: protondrive
-#    → Follow prompts (username, password, 2FA if enabled)
-#    → This writes /root/.config/rclone/rclone.conf inside the container.
-#      Copy it out before the container stops:
+The refresh token is stored automatically in the `app_settings` SQLite table. No further host-side steps are needed.
 
-# 3. Copy the config to the host-mounted data volume
-cp /root/.config/rclone/rclone.conf /app/data/rclone.conf
-exit
-
-# The config is now at /home/rpd-deploy/data/rclone.conf on the host.
-```
-
-After this, add the env vars below to `.env` so the app picks up the config on next start.
-
-## Proton Drive Layout
+## Google Drive Backup Layout
 
 ```
-proton:rpd-vaccum/
-└── rpd_vaccum_backup.tar.gz   ← single archive (chapters + DB), overwritten on each backup
+<configured Drive folder>/
+└── rpd_vaccum_backup_{timestamp}.tar.gz   ← chapters + vacuumed DB, one file per run
 ```
-
-## .env Additions (backup)
-
-Add these to `/home/rpd-deploy/rpd-vaccum/.env`:
-
-| Key | Value | Description |
-|-----|-------|-------------|
-| `RCLONE_REMOTE` | `proton` | Name of the rclone remote to sync to |
-| `RCLONE_CONFIG` | `/app/data/rclone.conf` | Path to rclone config inside the container |
