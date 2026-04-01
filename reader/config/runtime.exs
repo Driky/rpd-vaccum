@@ -24,8 +24,9 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
 config :rpd_reader, :backup,
-  rclone_remote: System.get_env("RCLONE_REMOTE", "proton"),
-  rclone_config: System.get_env("RCLONE_CONFIG")
+  gdrive_service_account_path:
+    System.get_env("GDRIVE_SERVICE_ACCOUNT_PATH", "/app/data/google_sa.json"),
+  gdrive_folder_id: System.get_env("GDRIVE_FOLDER_ID")
 
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.

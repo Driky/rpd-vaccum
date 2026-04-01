@@ -7,17 +7,33 @@ defmodule RpdReader.Application do
 
   @impl true
   def start(_type, _args) do
-    children = [
-      RpdReaderWeb.Telemetry,
-      RpdReader.Repo,
-      {DNSCluster, query: Application.get_env(:rpd_reader, :dns_cluster_query) || :ignore},
-      {Phoenix.PubSub, name: RpdReader.PubSub},
-      # Start a worker by calling: RpdReader.Worker.start_link(arg)
-      # {RpdReader.Worker, arg},
-      {RpdReader.Backup, []},
-      # Start to serve requests, typically the last entry
-      RpdReaderWeb.Endpoint
-    ]
+    goth_child =
+      case Application.get_env(:rpd_reader, :backup, [])
+           |> Keyword.get(:gdrive_service_account_path) do
+        nil ->
+          []
+
+        path ->
+          if File.exists?(path) do
+            json = File.read!(path)
+
+            source =
+              {:service_account, json, scopes: ["https://www.googleapis.com/auth/drive.file"]}
+
+            [{Goth, name: RpdReader.Goth, source: source}]
+          else
+            []
+          end
+      end
+
+    children =
+      [
+        RpdReaderWeb.Telemetry,
+        RpdReader.Repo,
+        {DNSCluster, query: Application.get_env(:rpd_reader, :dns_cluster_query) || :ignore},
+        {Phoenix.PubSub, name: RpdReader.PubSub},
+        {RpdReader.Backup, []}
+      ] ++ goth_child ++ [RpdReaderWeb.Endpoint]
 
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options

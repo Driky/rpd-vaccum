@@ -1,6 +1,6 @@
 defmodule RpdReader.Backup do
   @moduledoc """
-  GenServer that manages backups to Proton Drive via rclone.
+  GenServer that manages backups to Google Drive via the Drive REST API.
 
   Exposes `run/0` to trigger a manual backup and `status/0` to query current state.
   Broadcasts to `RpdReader.PubSub` on topic `"backup:status"` on start, success,
@@ -12,13 +12,14 @@ defmodule RpdReader.Backup do
      live SQLite file via Ecto (no downtime).
   2. `tar -czf /tmp/rpd_vaccum_backup_{timestamp}.tar.gz` — bundle the chapters
      directory and the DB snapshot into a single compressed archive.
-  3. `rclone copyto <archive> <remote>:rpd-vaccum/rpd_vaccum_backup.tar.gz` —
-     upload the archive (fixed remote name overwrites the previous backup).
+  3. Upload the archive to Google Drive using a resumable upload session authenticated
+     via a service account (Goth). The timestamped filename guarantees uniqueness so
+     every backup is a new object — full history, no overwrites.
   4. Delete both temp files regardless of outcome.
 
-  rclone is configured via the `:backup` application env key:
-  - `:rclone_remote` — remote name (default `"proton"`)
-  - `:rclone_config` — path to `rclone.conf`; `nil` lets rclone use its default location
+  Google Drive is configured via the `:backup` application env key:
+  - `:gdrive_service_account_path` — path to the service account JSON key file
+  - `:gdrive_folder_id` — Drive folder ID to upload into
   """
 
   use GenServer
@@ -119,8 +120,7 @@ defmodule RpdReader.Backup do
 
   defp do_backup do
     config = Application.get_env(:rpd_reader, :backup, [])
-    remote = Keyword.get(config, :rclone_remote, "proton")
-    rclone_config_path = Keyword.get(config, :rclone_config)
+    folder_id = Keyword.get(config, :gdrive_folder_id)
     chapters_dir = Application.get_env(:rpd_reader, :chapters_dir)
 
     timestamp = DateTime.utc_now() |> DateTime.to_unix()
@@ -135,7 +135,7 @@ defmodule RpdReader.Backup do
           case create_archive(tmp_archive, tmp_db, chapters_dir) do
             :ok ->
               broadcast_step(:create_archive, :ok)
-              upload_result = upload_archive(tmp_archive, remote, rclone_config_path)
+              upload_result = upload_archive(tmp_archive, folder_id)
               broadcast_step(:upload_archive, upload_result)
               upload_result
 
@@ -176,21 +176,65 @@ defmodule RpdReader.Backup do
     end
   end
 
-  defp upload_archive(archive, remote, rclone_config_path) do
-    args =
-      base_args(rclone_config_path) ++
-        ["copyto", archive, "#{remote}:rpd-vaccum/rpd_vaccum_backup.tar.gz"]
+  defp upload_archive(archive, folder_id) do
+    filename = Path.basename(archive)
+    file_size = File.stat!(archive).size
 
-    run_rclone(args)
+    with {:ok, %{token: token}} <- Goth.fetch(RpdReader.Goth),
+         {:ok, session_uri} <- initiate_resumable_upload(token, filename, folder_id, file_size),
+         :ok <- upload_file_content(session_uri, archive, file_size) do
+      :ok
+    else
+      {:error, reason} -> {:error, inspect(reason)}
+      error -> {:error, inspect(error)}
+    end
   end
 
-  defp base_args(nil), do: []
-  defp base_args(config_path), do: ["--config", config_path]
+  defp initiate_resumable_upload(token, filename, folder_id, file_size) do
+    metadata = Jason.encode!(%{"name" => filename, "parents" => [folder_id]})
 
-  defp run_rclone(args) do
-    case System.cmd("rclone", args, stderr_to_stdout: true) do
-      {_output, 0} -> :ok
-      {output, _code} -> {:error, String.trim(output)}
+    case Req.post(
+           "https://www.googleapis.com/upload/drive/v3/files",
+           params: [uploadType: "resumable"],
+           headers: [
+             {"authorization", "Bearer #{token}"},
+             {"content-type", "application/json; charset=UTF-8"},
+             {"x-upload-content-type", "application/gzip"},
+             {"x-upload-content-length", Integer.to_string(file_size)}
+           ],
+           body: metadata
+         ) do
+      {:ok, %{status: 200, headers: headers}} ->
+        case Map.get(headers, "location") do
+          [session_uri | _] -> {:ok, session_uri}
+          _ -> {:error, "No location header in resumable upload response"}
+        end
+
+      {:ok, %{status: status, body: body}} ->
+        {:error, "Initiate upload failed: #{status} #{inspect(body)}"}
+
+      {:error, reason} ->
+        {:error, "HTTP error: #{inspect(reason)}"}
+    end
+  end
+
+  defp upload_file_content(session_uri, archive, file_size) do
+    case Req.put(
+           session_uri,
+           headers: [
+             {"content-type", "application/octet-stream"},
+             {"content-length", Integer.to_string(file_size)}
+           ],
+           body: File.read!(archive)
+         ) do
+      {:ok, %{status: s}} when s in [200, 201] ->
+        :ok
+
+      {:ok, %{status: status, body: body}} ->
+        {:error, "Upload failed: #{status} #{inspect(body)}"}
+
+      {:error, reason} ->
+        {:error, "HTTP error: #{inspect(reason)}"}
     end
   end
 
