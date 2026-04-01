@@ -15,10 +15,11 @@ defmodule RpdReader.Application do
 
         path ->
           if File.exists?(path) do
-            json = File.read!(path)
+            credentials = path |> File.read!() |> Jason.decode!()
 
             source =
-              {:service_account, json, scopes: ["https://www.googleapis.com/auth/drive.file"]}
+              {:service_account, credentials,
+               scopes: ["https://www.googleapis.com/auth/drive.file"]}
 
             [{Goth, name: RpdReader.Goth, source: source}]
           else
