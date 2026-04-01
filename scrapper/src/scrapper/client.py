@@ -165,6 +165,8 @@ class RapidClient:
         """
         _CT_TO_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 
+        if cover_url.startswith("/"):
+            cover_url = self._base_url + cover_url
         resp = self._client.get(cover_url)
         resp.raise_for_status()
 
