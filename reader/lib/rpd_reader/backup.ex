@@ -13,13 +13,17 @@ defmodule RpdReader.Backup do
   2. `tar -czf /tmp/rpd_vaccum_backup_{timestamp}.tar.gz` — bundle the chapters
      directory and the DB snapshot into a single compressed archive.
   3. Upload the archive to Google Drive using a resumable upload session authenticated
-     via a service account (Goth). The timestamped filename guarantees uniqueness so
-     every backup is a new object — full history, no overwrites.
+     via OAuth 2.0 access token (`GoogleAuth.get_access_token/0`). The timestamped
+     filename guarantees uniqueness so every backup is a new object — full history,
+     no overwrites.
   4. Delete both temp files regardless of outcome.
 
   Google Drive is configured via the `:backup` application env key:
-  - `:gdrive_service_account_path` — path to the service account JSON key file
+  - `:gdrive_oauth_client_id` — OAuth 2.0 client ID
+  - `:gdrive_oauth_client_secret` — OAuth 2.0 client secret
   - `:gdrive_folder_id` — Drive folder ID to upload into
+
+  The refresh token is stored in the `app_settings` DB table via `GoogleAuth`.
   """
 
   use GenServer
@@ -180,13 +184,12 @@ defmodule RpdReader.Backup do
     filename = Path.basename(archive)
     file_size = File.stat!(archive).size
 
-    with {:ok, %{token: token}} <- Goth.fetch(RpdReader.Goth),
+    with {:ok, token} <- RpdReader.GoogleAuth.get_access_token(),
          {:ok, session_uri} <- initiate_resumable_upload(token, filename, folder_id, file_size),
          :ok <- upload_file_content(session_uri, archive, file_size) do
       :ok
     else
       {:error, reason} -> {:error, inspect(reason)}
-      error -> {:error, inspect(error)}
     end
   end
 

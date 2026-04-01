@@ -68,7 +68,6 @@ defmodule RpdReader.MixProject do
       {:ecto_sqlite3, "~> 0.22"},
       {:swoosh, "~> 1.24"},
       {:wax_, "~> 0.7"},
-      {:goth, "~> 1.4"},
       {:req, "~> 0.5"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}

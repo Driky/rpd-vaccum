@@ -53,6 +53,7 @@ defmodule RpdReaderWeb.Router do
     pipe_through [:browser, :require_authenticated_user]
 
     get "/covers/:series", CoverController, :show
+    get "/oauth/gdrive/callback", OAuthController, :gdrive_callback
 
     live_session :require_authenticated_user,
       on_mount: [{RpdReaderWeb.UserAuth, :require_authenticated_user}] do

@@ -22,11 +22,18 @@ chapters/                   ← markdown source (outside this dir, ../chapters/)
 lib/
   rpd_reader/
     catalog.ex              ← reads markdown files from disk, converts to HTML
+    accounts.ex             ← user auth (passkeys, email/password)
+    backup.ex               ← GenServer: backup to Google Drive
+    google_auth.ex          ← Google OAuth 2.0 helpers (auth URL, token exchange, refresh)
+    app_settings.ex         ← key-value store in SQLite (used for gdrive_refresh_token)
   rpd_reader_web/
-    router.ex               ← 3 routes: /, /:series, /:series/:chapter
+    router.ex
+    controllers/
+      oauth_controller.ex   ← GET /oauth/gdrive/callback (exchanges code → stores refresh token)
     live/
       series_live.ex        ← :index (series list) + :show (chapter list)
       chapter_live.ex       ← :show (chapter reader with settings panel)
+      settings_live.ex      ← passkeys, Google Drive OAuth connect/disconnect, backup trigger
     components/
       layouts/
         root.html.heex      ← inline prefs script + phx-hook="ReaderPrefs"
@@ -40,11 +47,13 @@ assets/
 
 ## Routes
 
-| Path | LiveView | Action |
-|------|----------|--------|
+| Path | LiveView/Controller | Action |
+|------|---------------------|--------|
 | `/` | SeriesLive | `:index` |
 | `/:series` | SeriesLive | `:show` |
 | `/:series/:chapter` | ChapterLive | `:show` |
+| `/settings` | SettingsLive | `:index` |
+| `/oauth/gdrive/callback` | OAuthController | `:gdrive_callback` |
 
 ## Key Patterns
 
@@ -80,9 +89,29 @@ An inline `<script>` in `root.html.heex` runs before CSS loads, applying saved `
 - Conventional commits: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`
 - Before any commit: `mix precommit` (compile → format → credo --strict → test)
 - All public functions need `@moduledoc`, `@doc`, `@spec`
-- No Ecto — data comes from filesystem via `Catalog`
-- No auth, no database
+- Chapter data comes from the filesystem via `Catalog` — no DB reads for reader pages
+- Ecto + SQLite3 is used for: user accounts, passkeys, read tracking, and `app_settings`
 - `raw/1` is safe for Earmark HTML — we generated it from our own markdown files
+
+## Backup & Google Drive OAuth
+
+The backup flow (Settings page):
+1. "Connect Google Drive" → `/oauth/gdrive/start` (redirect to Google consent)
+2. Google redirects to `/oauth/gdrive/callback` → `OAuthController.gdrive_callback/2`
+3. Controller exchanges the code via `GoogleAuth.exchange_code/2`, stores the refresh token
+   in `app_settings` table (key: `"gdrive_refresh_token"`) via `GoogleAuth.store_refresh_token/1`
+4. `Backup.run/0` calls `GoogleAuth.get_access_token/0` which reads the stored refresh token
+   and exchanges it for a short-lived access token via POST to `https://oauth2.googleapis.com/token`
+
+Config (env vars read in `runtime.exs`):
+- `GDRIVE_OAUTH_CLIENT_ID` — OAuth client ID
+- `GDRIVE_OAUTH_CLIENT_SECRET` — OAuth client secret
+- `GDRIVE_FOLDER_ID` — target Drive folder ID
+
+The refresh token is **not** in env vars — it is stored in the `app_settings` DB table.
+
+> ⚠️ Google Cloud Console must have `https://<host>/oauth/gdrive/callback` listed as an
+> authorized redirect URI, otherwise the OAuth flow returns `redirect_uri_mismatch`.
 
 ## Catalog API
 

@@ -14,11 +14,14 @@ defmodule RpdReaderWeb.SettingsLive do
 
   alias RpdReader.Accounts
   alias RpdReader.Backup
+  alias RpdReader.GoogleAuth
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
     user = socket.assigns.current_scope.user
     passkeys = Accounts.list_passkeys(user)
+
+    gdrive_redirect_uri = RpdReaderWeb.Endpoint.url() <> "/oauth/gdrive/callback"
 
     socket =
       assign(socket,
@@ -28,7 +31,9 @@ defmodule RpdReaderWeb.SettingsLive do
         backup_status: :idle,
         last_backup_at: nil,
         last_backup_result: nil,
-        backup_steps: []
+        backup_steps: [],
+        gdrive_connected: GoogleAuth.connected?(),
+        gdrive_auth_url: GoogleAuth.authorization_url(gdrive_redirect_uri)
       )
 
     socket =
@@ -110,6 +115,11 @@ defmodule RpdReaderWeb.SettingsLive do
     Accounts.delete_passkey(user, String.to_integer(id))
     passkeys = Accounts.list_passkeys(user)
     {:noreply, assign(socket, :passkeys, passkeys)}
+  end
+
+  def handle_event("disconnect_gdrive", _params, socket) do
+    GoogleAuth.clear_refresh_token()
+    {:noreply, assign(socket, :gdrive_connected, false)}
   end
 
   def handle_event("run_backup", _params, socket) do
@@ -268,45 +278,81 @@ defmodule RpdReaderWeb.SettingsLive do
           class="rounded-xl p-6 mb-6"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
-          <h2 class="text-lg font-semibold mb-2" style="color: var(--reader-fg)">Backup</h2>
-          <p class="text-sm mb-4" style="color: var(--reader-fg-muted)">
-            Backs up chapters and database to Proton Drive.
-          </p>
-          <p class="text-sm mb-4" style="color: var(--reader-fg-muted)">
-            Last backup: {format_last_backup(@last_backup_at)}
-            <%= if @last_backup_result == :ok do %>
-              ✓
-            <% end %>
-          </p>
-          <button
-            id="backup-now-btn"
-            phx-click="run_backup"
-            disabled={@backup_status == :running}
-            class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
-            style="background-color: var(--reader-accent); color: #fff"
-          >
-            <%= if @backup_status == :running do %>
-              Backing up…
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-lg font-semibold" style="color: var(--reader-fg)">Backup</h2>
+            <%= if @gdrive_connected do %>
+              <div class="flex items-center gap-2">
+                <span
+                  class="text-xs px-2 py-1 rounded-full font-medium"
+                  style="background-color: #dcfce7; color: #166534"
+                >
+                  ✓ Connected
+                </span>
+                <button
+                  phx-click="disconnect_gdrive"
+                  class="text-xs hover:underline"
+                  style="color: var(--reader-fg-muted)"
+                >
+                  Disconnect
+                </button>
+              </div>
             <% else %>
-              Backup now
+              <span
+                class="text-xs px-2 py-1 rounded-full"
+                style="background-color: var(--reader-border); color: var(--reader-fg-muted)"
+              >
+                Not connected
+              </span>
             <% end %>
-          </button>
-          <%= if @backup_steps != [] do %>
-            <div id="backup-step-log" class="mt-4 space-y-1">
-              <%= for entry <- @backup_steps do %>
-                <div class="flex items-center gap-2 text-sm">
-                  <%= case entry.result do %>
-                    <% :ok -> %>
-                      <.icon name="hero-check-circle" class="size-4 shrink-0 text-green-500" />
-                      <span style="color: var(--reader-fg)">{step_label(entry.step)}</span>
-                    <% {:error, msg} -> %>
-                      <.icon name="hero-x-circle" class="size-4 shrink-0 text-red-500" />
-                      <span style="color: var(--reader-fg)">{step_label(entry.step)}</span>
-                      <span class="text-xs" style="color: var(--reader-fg-muted)">— {msg}</span>
-                  <% end %>
-                </div>
+          </div>
+          <p class="text-sm mb-4" style="color: var(--reader-fg-muted)">
+            Backs up chapters and database to Google Drive.
+          </p>
+          <%= if @gdrive_connected do %>
+            <p class="text-sm mb-4" style="color: var(--reader-fg-muted)">
+              Last backup: {format_last_backup(@last_backup_at)}
+              <%= if @last_backup_result == :ok do %>
+                ✓
               <% end %>
-            </div>
+            </p>
+            <button
+              id="backup-now-btn"
+              phx-click="run_backup"
+              disabled={@backup_status == :running}
+              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
+              style="background-color: var(--reader-accent); color: #fff"
+            >
+              <%= if @backup_status == :running do %>
+                Backing up…
+              <% else %>
+                Backup now
+              <% end %>
+            </button>
+            <%= if @backup_steps != [] do %>
+              <div id="backup-step-log" class="mt-4 space-y-1">
+                <%= for entry <- @backup_steps do %>
+                  <div class="flex items-center gap-2 text-sm">
+                    <%= case entry.result do %>
+                      <% :ok -> %>
+                        <.icon name="hero-check-circle" class="size-4 shrink-0 text-green-500" />
+                        <span style="color: var(--reader-fg)">{step_label(entry.step)}</span>
+                      <% {:error, msg} -> %>
+                        <.icon name="hero-x-circle" class="size-4 shrink-0 text-red-500" />
+                        <span style="color: var(--reader-fg)">{step_label(entry.step)}</span>
+                        <span class="text-xs" style="color: var(--reader-fg-muted)">— {msg}</span>
+                    <% end %>
+                  </div>
+                <% end %>
+              </div>
+            <% end %>
+          <% else %>
+            <a
+              href={@gdrive_auth_url}
+              class="inline-block px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+              style="background-color: var(--reader-accent); color: #fff"
+            >
+              Connect Google Drive →
+            </a>
           <% end %>
         </div>
 

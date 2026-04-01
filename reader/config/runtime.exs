@@ -24,8 +24,8 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
 config :rpd_reader, :backup,
-  gdrive_service_account_path:
-    System.get_env("GDRIVE_SERVICE_ACCOUNT_PATH", "/app/data/google_sa.json"),
+  gdrive_oauth_client_id: System.get_env("GDRIVE_OAUTH_CLIENT_ID"),
+  gdrive_oauth_client_secret: System.get_env("GDRIVE_OAUTH_CLIENT_SECRET"),
   gdrive_folder_id: System.get_env("GDRIVE_FOLDER_ID")
 
 if config_env() == :prod do
