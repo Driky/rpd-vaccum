@@ -96,6 +96,22 @@ defmodule RpdReaderWeb.UserSessionController do
     end
   end
 
+  def register_callback(conn, %{"token" => token}) do
+    case Phoenix.Token.verify(RpdReaderWeb.Endpoint, "register_login", token, max_age: 60) do
+      {:ok, user_id} ->
+        user = Accounts.get_user!(user_id)
+
+        conn
+        |> put_flash(:info, "Welcome!")
+        |> UserAuth.log_in_user(user, %{})
+
+      {:error, _reason} ->
+        conn
+        |> put_flash(:error, "Registration link expired. Please try again.")
+        |> redirect(to: ~p"/register")
+    end
+  end
+
   def delete(conn, _params) do
     conn
     |> put_flash(:info, "Logged out successfully.")

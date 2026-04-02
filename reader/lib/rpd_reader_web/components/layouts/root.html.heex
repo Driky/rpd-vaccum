@@ -78,6 +78,15 @@
             >
               Series Management
             </.link>
+            <%= if @current_scope && @current_scope.user.is_admin do %>
+              <.link
+                navigate={~p"/invite-codes"}
+                class="block px-4 py-2 text-sm hover:opacity-70"
+                style="color: var(--reader-fg)"
+              >
+                Invite Codes
+              </.link>
+            <% end %>
           </div>
         </details>
 

@@ -29,10 +29,16 @@ defmodule RpdReaderWeb.Router do
     post "/users/log-in", UserSessionController, :create
     delete "/users/log-out", UserSessionController, :delete
     get "/users/passkey-callback", UserSessionController, :passkey_callback
+    get "/users/register-callback", UserSessionController, :register_callback
 
     # Passkey live route must come before the :token wildcard below
     live_session :passkey_login do
       live "/users/log-in/passkey", PasskeyLoginLive, :new
+    end
+
+    live_session :register,
+      on_mount: [{RpdReaderWeb.UserAuth, :fetch_current_scope_for_user}] do
+      live "/register", RegisterLive, :index
     end
 
     # Wildcard — must be last among /users/log-in/* routes
@@ -63,6 +69,11 @@ defmodule RpdReaderWeb.Router do
       live "/settings", SettingsLive, :index
       live "/scrapper", ScrapperLive, :index
       live "/series-management", SeriesManagementLive, :index
+    end
+
+    live_session :require_admin_user,
+      on_mount: [{RpdReaderWeb.UserAuth, :require_admin_user}] do
+      live "/invite-codes", InviteCodesLive, :index
     end
   end
 end
