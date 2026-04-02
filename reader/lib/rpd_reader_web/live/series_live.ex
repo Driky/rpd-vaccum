@@ -176,23 +176,23 @@ defmodule RpdReaderWeb.SeriesLive do
             </p>
           </div>
         </.link>
-        <%!-- Chapter count badge (top-left, no pointer events so clicks pass to link) --%>
+        <%!-- Chapter count badge: fixed 28px height, flex-centered, no pointer events --%>
         <div
-          class="absolute top-2 left-2 z-10 pointer-events-none px-1.5 py-0.5 rounded-full text-xs font-semibold text-white"
+          class="absolute top-2 left-2 z-10 pointer-events-none min-w-[1.75rem] h-7 flex items-center justify-center px-2 rounded-full text-xs font-semibold text-white"
           style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
         >
           {@series.chapter_count}
         </div>
-        <%!-- Info icon button (top-right, above the link) --%>
+        <%!-- Info icon: 28px circle, icon flex-centered, matches badge height --%>
         <button
           id={"info-#{@series.slug}"}
           phx-click="open_modal"
           phx-value-slug={@series.slug}
-          class="absolute top-2 right-2 z-10 p-1 rounded-full transition-opacity opacity-70 hover:opacity-100"
+          class="absolute top-2 right-2 z-10 w-7 h-7 flex items-center justify-center rounded-full transition-opacity opacity-70 hover:opacity-100"
           style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
           aria-label={"More info about #{@series.title}"}
         >
-          <.icon name="hero-information-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+          <.icon name="hero-information-circle" class="w-4 h-4 text-white" />
         </button>
       </div>
     </div>
@@ -215,42 +215,49 @@ defmodule RpdReaderWeb.SeriesLive do
         style="backdrop-filter: blur(4px)"
         phx-click="close_modal"
       />
-      <%!-- Modal panel --%>
+      <%!-- Modal panel: flex column so hero is fixed and body scrolls --%>
       <div
-        class="relative w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl"
+        class="relative w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh]"
         style="background-color: var(--reader-surface)"
       >
-        <%!-- Faded cover / gradient background layer --%>
-        <%= if @series.cover_filename do %>
+        <%!-- ── Hero header: cover image background + gradient fade ── --%>
+        <div class="relative h-52 shrink-0 overflow-hidden">
+          <%!-- Background: cover blurred and zoomed to fill the header --%>
+          <%= if @series.cover_filename do %>
+            <img
+              src={"/covers/#{@series.slug}"}
+              alt=""
+              aria-hidden="true"
+              class="absolute inset-0 w-full h-full object-cover scale-110 blur-sm"
+            />
+          <% else %>
+            <div
+              class="absolute inset-0 scale-110 blur-sm"
+              style={"background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 50% 30%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 45% 20%))"}
+            />
+          <% end %>
+          <%!-- Gradient overlay: fades image into surface color at the bottom --%>
           <div
-            class="absolute inset-0 opacity-20 blur-xl scale-110"
-            style={"background-image: url('/covers/#{@series.slug}'); background-size: cover; background-position: center"}
+            class="absolute inset-0"
+            style="background: linear-gradient(to bottom, rgba(0,0,0,0.2) 0%, var(--reader-surface) 100%)"
           />
-        <% else %>
-          <div
-            class="absolute inset-0 opacity-30 blur-xl scale-110"
-            style={"background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
-          />
-        <% end %>
-        <%!-- Scrollable content --%>
-        <div class="relative z-10 overflow-y-auto max-h-[85vh]">
-          <%!-- Close button --%>
+          <%!-- X button: 40px circle, icon flex-centered --%>
           <button
             id="modal-close-btn"
             phx-click="close_modal"
-            class="absolute top-4 right-4 z-20 p-1.5 rounded-full transition-opacity hover:opacity-70"
-            style="background: rgba(0,0,0,0.35)"
+            class="absolute top-4 right-4 z-10 w-10 h-10 flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
+            style="background: rgba(0,0,0,0.5)"
             aria-label="Close"
           >
             <.icon name="hero-x-mark" class="w-5 h-5 text-white" />
           </button>
-          <%!-- Header: cover thumbnail + chapter count + title --%>
-          <div class="flex gap-5 p-6 pb-4">
+          <%!-- Thumbnail + chapter count + title at the bottom of the hero --%>
+          <div class="absolute bottom-0 left-0 right-0 flex gap-4 px-6 pb-5 items-end">
             <%= if @series.cover_filename do %>
               <img
                 src={~p"/covers/#{@series.slug}"}
                 alt={@series.title}
-                class="shrink-0 w-20 rounded-lg object-cover shadow-lg"
+                class="shrink-0 w-20 rounded-lg object-cover shadow-xl"
                 style="height: 6.67rem"
               />
             <% else %>
@@ -259,23 +266,30 @@ defmodule RpdReaderWeb.SeriesLive do
                 style={"height: 6.67rem; background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
               />
             <% end %>
-            <div class="flex-1 min-w-0 pt-1">
+            <div class="flex-1 min-w-0 pb-1">
+              <%!-- Chapter count badge: inline-flex centered --%>
               <div
-                class="inline-flex items-center mb-2 px-2 py-0.5 rounded-full text-xs font-semibold"
-                style="background: rgba(128,128,128,0.2); color: var(--reader-fg-muted)"
+                class="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-semibold mb-2"
+                style="background: rgba(255,255,255,0.15); color: var(--reader-fg)"
               >
                 {@series.chapter_count} {if @series.chapter_count == 1,
                   do: "chapter",
                   else: "chapters"}
               </div>
-              <h2 class="text-xl font-bold leading-tight" style="color: var(--reader-fg)">
+              <h2
+                class="text-xl font-bold leading-tight text-white"
+                style="text-shadow: 0 1px 4px rgba(0,0,0,0.6)"
+              >
                 {@series.title}
               </h2>
             </div>
           </div>
+        </div>
+        <%!-- ── Body: synopsis + buttons (scrollable) ── --%>
+        <div class="overflow-y-auto">
           <%!-- Synopsis --%>
           <%= if @series.synopsis do %>
-            <div class="px-6 pb-4">
+            <div class="px-6 pt-5 pb-4">
               <p
                 class="text-xs font-semibold uppercase tracking-widest mb-2"
                 style="color: var(--reader-fg-muted)"
@@ -286,9 +300,11 @@ defmodule RpdReaderWeb.SeriesLive do
                 {@series.synopsis}
               </p>
             </div>
+          <% else %>
+            <div class="pt-4" />
           <% end %>
           <%!-- Action buttons --%>
-          <div class="px-6 pb-6 flex flex-col gap-3 mt-2">
+          <div class="px-6 pb-6 flex flex-col gap-3">
             <.link
               navigate={~p"/serie/#{@series.slug}/#{@series.next_chapter}"}
               class="flex items-center justify-center gap-3 py-4 rounded-xl font-semibold text-white transition-opacity hover:opacity-90"
@@ -297,9 +313,10 @@ defmodule RpdReaderWeb.SeriesLive do
               <span>
                 {if @series.next_chapter == 1, do: "Start Reading", else: "Continue Reading"}
               </span>
+              <%!-- Ch. N pill: inline-flex centered --%>
               <span
-                class="px-2 py-0.5 rounded-full text-sm font-medium"
-                style="background: rgba(0,0,0,0.35)"
+                class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-sm font-medium"
+                style="background: rgba(0,0,0,0.4)"
               >
                 Ch. {@series.next_chapter}
               </span>
