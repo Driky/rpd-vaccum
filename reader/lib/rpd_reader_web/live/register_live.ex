@@ -37,7 +37,8 @@ defmodule RpdReaderWeb.RegisterLive do
        assign(socket,
          form: form,
          code_error: nil,
-         field_errors: %{}
+         field_errors: %{},
+         hide_login_link: true
        )}
     end
   end

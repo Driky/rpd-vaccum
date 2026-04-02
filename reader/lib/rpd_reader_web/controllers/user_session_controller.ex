@@ -8,7 +8,7 @@ defmodule RpdReaderWeb.UserSessionController do
     email = get_in(conn.assigns, [:current_scope, Access.key(:user), Access.key(:email)])
     form = Phoenix.Component.to_form(%{"email" => email}, as: "user")
 
-    render(conn, :new, form: form)
+    render(conn, :new, form: form, hide_login_link: true)
   end
 
   # magic link login

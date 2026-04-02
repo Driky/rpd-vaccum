@@ -1,76 +1,87 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
-  <div class="mx-auto max-w-sm space-y-4">
-    <div class="text-center">
-      <.header>
-        <p>Log in</p>
-        <:subtitle>
-          <%= if @current_scope do %>
-            You need to reauthenticate to perform sensitive actions on your account.
-          <% end %>
-        </:subtitle>
-      </.header>
-    </div>
-
-    <div :if={local_mail_adapter?()} class="alert alert-info">
-      <.icon name="hero-information-circle" class="size-6 shrink-0" />
-      <div>
-        <p>You are running the local mail adapter.</p>
-        <p>
-          To see sent emails, visit <.link href="/dev/mailbox" class="underline">the mailbox page</.link>.
-        </p>
-      </div>
-    </div>
-
-    <.form :let={f} for={@form} as={:user} id="login_form_magic" action={~p"/users/log-in"}>
-      <.input
-        readonly={!!@current_scope}
-        field={f[:email]}
-        type="email"
-        label="Email"
-        autocomplete="username"
-        spellcheck="false"
-        required
-        phx-mounted={JS.focus()}
-      />
-      <.button class="btn btn-primary w-full">
-        Log in with email <span aria-hidden="true">→</span>
-      </.button>
-    </.form>
-
-    <div class="divider">or</div>
-
-    <.link
-      navigate={~p"/users/log-in/passkey"}
-      class="btn btn-primary w-full"
+  <div
+    class="min-h-screen flex items-center justify-center"
+    style="background-color: var(--reader-bg)"
+  >
+    <div
+      class="w-full max-w-sm rounded-xl p-8 shadow-lg"
+      style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
     >
-      Sign in with passkey
-    </.link>
+      <h1 class="text-2xl font-bold mb-2" style="color: var(--reader-fg)">Log in</h1>
+      <p class="text-sm mb-6" style="color: var(--reader-fg-muted)">
+        <%= if @current_scope do %>
+          You need to reauthenticate to perform sensitive actions on your account.
+        <% else %>
+          Welcome back. Enter your credentials to continue.
+        <% end %>
+      </p>
 
-    <div class="divider">or</div>
+      <%!-- Email + password form --%>
+      <.form :let={f} for={@form} as={:user} id="login_form_password" action={~p"/users/log-in"}>
+        <div class="mb-4">
+          <.input
+            readonly={!!@current_scope}
+            field={f[:email]}
+            type="email"
+            label="Email"
+            autocomplete="username"
+            spellcheck="false"
+            required
+            phx-mounted={JS.focus()}
+          />
+        </div>
+        <div class="mb-6">
+          <.input
+            field={f[:password]}
+            type="password"
+            label="Password"
+            autocomplete="current-password"
+            spellcheck="false"
+          />
+        </div>
+        <.button
+          class="w-full"
+          name={@form[:remember_me].name}
+          value="true"
+          style="background-color: var(--reader-accent); color: #fff; border: none; padding: 0.6rem 1rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer;"
+        >
+          Log in and stay logged in <span aria-hidden="true">→</span>
+        </.button>
+        <.button
+          class="w-full mt-2"
+          style="background-color: transparent; color: var(--reader-accent); border: 1px solid var(--reader-accent); padding: 0.6rem 1rem; border-radius: 0.5rem; font-weight: 600; cursor: pointer;"
+        >
+          Log in only this time
+        </.button>
+      </.form>
 
-    <.form :let={f} for={@form} as={:user} id="login_form_password" action={~p"/users/log-in"}>
-      <.input
-        readonly={!!@current_scope}
-        field={f[:email]}
-        type="email"
-        label="Email"
-        autocomplete="username"
-        spellcheck="false"
-        required
-      />
-      <.input
-        field={f[:password]}
-        type="password"
-        label="Password"
-        autocomplete="current-password"
-        spellcheck="false"
-      />
-      <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
-        Log in and stay logged in <span aria-hidden="true">→</span>
-      </.button>
-      <.button class="btn btn-primary btn-soft w-full mt-2">
-        Log in only this time
-      </.button>
-    </.form>
+      <%!-- Divider --%>
+      <div class="my-6 flex items-center gap-3">
+        <div class="flex-1 h-px" style="background-color: var(--reader-border)"></div>
+        <span class="text-xs" style="color: var(--reader-fg-muted)">or</span>
+        <div class="flex-1 h-px" style="background-color: var(--reader-border)"></div>
+      </div>
+
+      <%!-- Passkey button (outlined/secondary) --%>
+      <.link
+        navigate={~p"/users/log-in/passkey"}
+        class="w-full flex items-center justify-center"
+        style="border: 1px solid var(--reader-accent); color: var(--reader-accent); background: transparent; padding: 0.6rem 1rem; border-radius: 0.5rem; font-weight: 600; text-decoration: none;"
+      >
+        Sign in with passkey
+      </.link>
+
+      <%!-- Register link --%>
+      <p class="mt-6 text-center text-sm" style="color: var(--reader-fg-muted)">
+        Don't have an account?
+        <.link
+          href={~p"/register"}
+          class="hover:underline font-medium"
+          style="color: var(--reader-accent)"
+        >
+          Register
+        </.link>
+      </p>
+    </div>
   </div>
 </Layouts.app>

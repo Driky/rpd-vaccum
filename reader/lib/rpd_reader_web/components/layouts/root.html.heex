@@ -119,13 +119,15 @@
           </div>
         </details>
       <% else %>
-        <.link
-          href={~p"/users/log-in"}
-          class="text-sm hover:opacity-70"
-          style="color: var(--reader-fg)"
-        >
-          Log in
-        </.link>
+        <%= unless assigns[:hide_login_link] do %>
+          <.link
+            href={~p"/users/log-in"}
+            class="text-sm hover:opacity-70"
+            style="color: var(--reader-fg)"
+          >
+            Log in
+          </.link>
+        <% end %>
       <% end %>
     </nav>
 

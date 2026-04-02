@@ -13,8 +13,8 @@ defmodule RpdReaderWeb.UserSessionControllerTest do
       conn = get(conn, ~p"/users/log-in")
       response = html_response(conn, 200)
       assert response =~ "Log in"
-      refute response =~ "Register"
-      assert response =~ "Log in with email"
+      assert response =~ "Register"
+      assert response =~ "Sign in with passkey"
     end
 
     test "renders login page with email filled in (sudo mode)", %{conn: conn, user: user} do
@@ -25,19 +25,18 @@ defmodule RpdReaderWeb.UserSessionControllerTest do
         |> html_response(200)
 
       assert html =~ "You need to reauthenticate"
-      refute html =~ "Register"
-      assert html =~ "Log in with email"
+      assert html =~ "Sign in with passkey"
 
       assert html =~
-               ~s(<input type="email" name="user[email]" id="login_form_magic_email" value="#{user.email}")
+               ~s(<input type="email" name="user[email]" id="login_form_password_email" value="#{user.email}")
     end
 
     test "renders login page (email + password)", %{conn: conn} do
       conn = get(conn, ~p"/users/log-in?mode=password")
       response = html_response(conn, 200)
       assert response =~ "Log in"
-      refute response =~ "Register"
-      assert response =~ "Log in with email"
+      assert response =~ "Register"
+      assert response =~ "Sign in with passkey"
     end
   end
 
