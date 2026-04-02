@@ -31,35 +31,87 @@
     </script>
   </head>
   <body>
-    <ul class="menu menu-horizontal w-full relative z-10 flex items-center gap-4 px-4 sm:px-6 lg:px-8 justify-end">
+    <nav class="w-full relative z-10 flex items-center gap-2 px-4 sm:px-6 lg:px-8 justify-end py-2">
       <%= if @current_scope do %>
-        <li>
-          {@current_scope.user.email}
-        </li>
-        <li>
-          <button
-            phx-click={
-              JS.show(to: "#root-settings-panel") |> JS.show(to: "#root-settings-backdrop")
-            }
-            class="px-3 py-1 rounded-md text-sm font-medium border transition-opacity hover:opacity-70"
-            style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-surface)"
-            aria-label="Reading settings"
+        <%!-- Aa button: reading settings --%>
+        <button
+          phx-click={
+            JS.show(to: "#root-settings-panel") |> JS.show(to: "#root-settings-backdrop")
+          }
+          class="px-3 py-1 rounded-md text-sm font-medium border transition-opacity hover:opacity-70"
+          style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-surface)"
+          aria-label="Reading settings"
+        >
+          Aa
+        </button>
+
+        <%!-- Gear dropdown: Settings + Scrapper --%>
+        <details class="relative">
+          <summary
+            class="list-none cursor-pointer px-2 py-1 rounded-md transition-opacity hover:opacity-70"
+            style="color: var(--reader-fg)"
           >
-            Aa
-          </button>
-        </li>
-        <li>
-          <.link href={~p"/settings"}>Settings</.link>
-        </li>
-        <li>
-          <.link href={~p"/users/log-out"} method="delete">Log out</.link>
-        </li>
+            <.icon name="hero-cog-6-tooth" class="w-5 h-5" />
+          </summary>
+          <div
+            class="absolute right-0 mt-1 z-50 w-40 rounded-md shadow-lg py-1"
+            style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+          >
+            <.link
+              href={~p"/settings"}
+              class="block px-4 py-2 text-sm hover:opacity-70"
+              style="color: var(--reader-fg)"
+            >
+              Settings
+            </.link>
+            <.link
+              navigate={~p"/scrapper"}
+              class="block px-4 py-2 text-sm hover:opacity-70"
+              style="color: var(--reader-fg)"
+            >
+              Scrapper
+            </.link>
+          </div>
+        </details>
+
+        <%!-- User dropdown: email, role, logout --%>
+        <details class="relative">
+          <summary
+            class="list-none cursor-pointer px-2 py-1 rounded-md transition-opacity hover:opacity-70"
+            style="color: var(--reader-fg)"
+          >
+            <.icon name="hero-user-circle" class="w-5 h-5" />
+          </summary>
+          <div
+            class="absolute right-0 mt-1 z-50 w-52 rounded-md shadow-lg py-2 px-4"
+            style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+          >
+            <p class="text-xs truncate mb-1" style="color: var(--reader-fg)">
+              {@current_scope.user.email}
+            </p>
+            <p class="text-xs mb-3" style="color: var(--reader-fg-muted)">
+              {if @current_scope.user.is_admin, do: "Admin", else: "Reader"}
+            </p>
+            <.link
+              href={~p"/users/log-out"}
+              method="delete"
+              class="block text-sm hover:opacity-70"
+              style="color: var(--reader-fg)"
+            >
+              Log out
+            </.link>
+          </div>
+        </details>
       <% else %>
-        <li>
-          <.link href={~p"/users/log-in"}>Log in</.link>
-        </li>
+        <.link
+          href={~p"/users/log-in"}
+          class="text-sm hover:opacity-70"
+          style="color: var(--reader-fg)"
+        >
+          Log in
+        </.link>
       <% end %>
-    </ul>
+    </nav>
 
     <%!-- Reading settings panel: backdrop closes on click, panel slides in from right --%>
     <div
@@ -124,6 +176,66 @@
               phx-click={JS.dispatch("reader:update-pref", detail: %{key: "font", value: key})}
               class="text-left px-3 py-2 rounded-md border transition-opacity hover:opacity-70"
               style={"#{font_style}; background-color: var(--reader-bg); border-color: var(--reader-border); color: var(--reader-fg)"}
+            >
+              {label}
+            </button>
+          <% end %>
+        </div>
+      </div>
+
+      <%!-- Font size --%>
+      <div class="mb-6">
+        <p
+          class="text-xs font-semibold uppercase tracking-wider mb-2"
+          style="color: var(--reader-fg-muted)"
+        >
+          Font Size
+        </p>
+        <div class="flex items-center gap-3">
+          <button
+            phx-click={
+              JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "dec"})
+            }
+            class="px-3 py-2 rounded border text-base font-bold leading-none hover:opacity-70"
+            style="border-color: var(--reader-border); color: var(--reader-fg)"
+          >
+            −
+          </button>
+          <span
+            id="reader-font-size-display"
+            class="text-sm font-medium w-14 text-center"
+            style="color: var(--reader-fg)"
+          >
+            18px
+          </span>
+          <button
+            phx-click={
+              JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "inc"})
+            }
+            class="px-3 py-2 rounded border text-base font-bold leading-none hover:opacity-70"
+            style="border-color: var(--reader-border); color: var(--reader-fg)"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
+      <%!-- Line height --%>
+      <div class="mb-6">
+        <p
+          class="text-xs font-semibold uppercase tracking-wider mb-2"
+          style="color: var(--reader-fg-muted)"
+        >
+          Line Spacing
+        </p>
+        <div class="flex gap-2">
+          <%= for {value, label} <- [{"1.5", "Tight"}, {"1.8", "Normal"}, {"2.2", "Loose"}] do %>
+            <button
+              phx-click={
+                JS.dispatch("reader:update-pref", detail: %{key: "lineHeight", value: value})
+              }
+              class="flex-1 px-3 py-2 rounded border text-sm hover:opacity-70"
+              style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-bg)"
             >
               {label}
             </button>

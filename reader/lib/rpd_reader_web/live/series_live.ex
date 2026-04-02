@@ -80,28 +80,9 @@ defmodule RpdReaderWeb.SeriesLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
-        <div class="flex items-center justify-between mb-8">
-          <div>
-            <h1 class="text-3xl font-bold mb-2" style="color: var(--reader-fg)">RPD Reader</h1>
-            <p style="color: var(--reader-fg-muted)">Your personal webnovel library</p>
-          </div>
-          <div class="flex items-center gap-4">
-            <.link
-              navigate={~p"/scrapper"}
-              class="text-sm hover:underline"
-              style="color: var(--reader-fg-muted)"
-            >
-              Scrapper
-            </.link>
-            <.link
-              href={~p"/users/log-out"}
-              method="delete"
-              class="text-sm hover:underline"
-              style="color: var(--reader-fg-muted)"
-            >
-              Log out
-            </.link>
-          </div>
+        <div class="mb-8">
+          <h1 class="text-3xl font-bold mb-2" style="color: var(--reader-fg)">RPD Reader</h1>
+          <p style="color: var(--reader-fg-muted)">Your personal webnovel library</p>
         </div>
 
         <%= if @series == [] do %>
@@ -166,17 +147,9 @@ defmodule RpdReaderWeb.SeriesLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
-        <div class="flex items-center justify-between mb-6">
+        <div class="mb-6">
           <.link navigate={~p"/"} class="text-sm hover:underline" style="color: var(--reader-accent)">
             ← All series
-          </.link>
-          <.link
-            href={~p"/users/log-out"}
-            method="delete"
-            class="text-sm hover:underline"
-            style="color: var(--reader-fg-muted)"
-          >
-            Log out
           </.link>
         </div>
 

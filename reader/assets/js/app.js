@@ -49,6 +49,13 @@ function applyReaderPrefs() {
 applyReaderPrefs()
 window.addEventListener("phx:page-loading-stop", applyReaderPrefs)
 
+// Close open <details> dropdowns when clicking outside
+document.addEventListener("click", (e) => {
+  document.querySelectorAll("details[open]").forEach((d) => {
+    if (!d.contains(e.target)) d.removeAttribute("open")
+  })
+})
+
 // Handle preference changes dispatched from settings buttons
 window.addEventListener("reader:update-pref", (e) => {
   const { key, value } = e.detail

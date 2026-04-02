@@ -29,7 +29,7 @@ defmodule RpdReaderWeb.ChapterLive do
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, :show_settings, false)}
+    {:ok, socket}
   end
 
   @impl Phoenix.LiveView
@@ -48,8 +48,6 @@ defmodule RpdReaderWeb.ChapterLive do
       |> assign(:chapter, chapter)
       |> assign(:is_read, is_read)
       |> assign(:page_title, chapter_title(chapter, number))
-      # Reset settings panel on navigation
-      |> assign(:show_settings, false)
       |> preload_adjacent(series, number)
 
     {:noreply, socket}
@@ -71,10 +69,6 @@ defmodule RpdReaderWeb.ChapterLive do
   # ── Events ────────────────────────────────────────────────────────────────
 
   @impl Phoenix.LiveView
-  def handle_event("toggle_settings", _, socket) do
-    {:noreply, assign(socket, :show_settings, !socket.assigns.show_settings)}
-  end
-
   def handle_event("navigate_prev", _, socket) do
     n = socket.assigns.number - 1
 
@@ -128,120 +122,7 @@ defmodule RpdReaderWeb.ChapterLive do
             <span class="text-xs shrink-0" style="color: var(--reader-accent)" title="Read">✓</span>
           <% end %>
         </div>
-
-        <div class="flex items-center gap-3">
-          <.link
-            href={~p"/users/log-out"}
-            method="delete"
-            class="text-sm hover:underline shrink-0"
-            style="color: var(--reader-fg-muted)"
-          >
-            Log out
-          </.link>
-          <button
-            phx-click="toggle_settings"
-            class="shrink-0 px-3 py-1 rounded-md text-sm font-medium border transition-opacity hover:opacity-70"
-            style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-surface)"
-            aria-label="Reading settings"
-          >
-            Aa
-          </button>
-        </div>
       </header>
-
-      <%!-- Settings panel (slide-in overlay) --%>
-      <%= if @show_settings do %>
-        <%!-- Backdrop: sits behind the panel, closes on click --%>
-        <div class="fixed inset-0 z-20" phx-click="toggle_settings"></div>
-        <%!-- Panel: sits in front of backdrop, clicks don't reach backdrop --%>
-        <div
-          class="fixed right-0 top-0 z-30 w-80 h-full overflow-y-auto p-6 shadow-xl"
-          style="background-color: var(--reader-surface); border-left: 1px solid var(--reader-border)"
-        >
-          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">
-            Reading Settings
-          </h2>
-
-          <%!-- Theme selection --%>
-          <.settings_section label="Theme">
-            <div class="grid grid-cols-5 gap-2">
-              <%= for {name, label, bg, fg} <- themes() do %>
-                <button
-                  phx-click={JS.dispatch("reader:update-pref", detail: %{key: "theme", value: name})}
-                  class="flex flex-col items-center gap-1 p-2 rounded-lg border-2 transition-all hover:opacity-80"
-                  style={"background-color: #{bg}; border-color: #{fg}20"}
-                  title={label}
-                >
-                  <span class="text-xs font-medium" style={"color: #{fg}"}>{label}</span>
-                </button>
-              <% end %>
-            </div>
-          </.settings_section>
-
-          <%!-- Font selection --%>
-          <.settings_section label="Font">
-            <div class="flex flex-col gap-1">
-              <%= for {key, label, style} <- fonts() do %>
-                <button
-                  phx-click={JS.dispatch("reader:update-pref", detail: %{key: "font", value: key})}
-                  class="text-left px-3 py-2 rounded-md border transition-opacity hover:opacity-70"
-                  style={"#{style}; background-color: var(--reader-bg); border-color: var(--reader-border); color: var(--reader-fg)"}
-                >
-                  {label}
-                </button>
-              <% end %>
-            </div>
-          </.settings_section>
-
-          <%!-- Font size --%>
-          <.settings_section label="Font Size">
-            <div class="flex items-center gap-3">
-              <button
-                phx-click={
-                  JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "dec"})
-                }
-                class="px-3 py-2 rounded border text-base font-bold leading-none hover:opacity-70"
-                style="border-color: var(--reader-border); color: var(--reader-fg)"
-              >
-                −
-              </button>
-              <span
-                id="reader-font-size-display"
-                class="text-sm font-medium w-14 text-center"
-                style="color: var(--reader-fg)"
-              >
-                18px
-              </span>
-              <button
-                phx-click={
-                  JS.dispatch("reader:update-pref", detail: %{key: "fontSize", value: "inc"})
-                }
-                class="px-3 py-2 rounded border text-base font-bold leading-none hover:opacity-70"
-                style="border-color: var(--reader-border); color: var(--reader-fg)"
-              >
-                +
-              </button>
-            </div>
-          </.settings_section>
-
-          <%!-- Line height --%>
-          <.settings_section label="Line Spacing">
-            <div class="flex gap-2">
-              <%= for {value, label} <- [{"1.5", "Tight"}, {"1.8", "Normal"}, {"2.2", "Loose"}] do %>
-                <button
-                  phx-click={
-                    JS.dispatch("reader:update-pref", detail: %{key: "lineHeight", value: value})
-                  }
-                  class="flex-1 px-3 py-2 rounded border text-sm hover:opacity-70"
-                  style="border-color: var(--reader-border); color: var(--reader-fg); background-color: var(--reader-bg)"
-                >
-                  {label}
-                </button>
-              <% end %>
-            </div>
-          </.settings_section>
-        </div>
-      <% end %>
 
       <%!-- Chapter content --%>
       <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-10">
@@ -300,48 +181,7 @@ defmodule RpdReaderWeb.ChapterLive do
     """
   end
 
-  # ── Components ────────────────────────────────────────────────────────────
-
-  attr :label, :string, required: true
-  slot :inner_block, required: true
-
-  defp settings_section(assigns) do
-    ~H"""
-    <div class="mb-6">
-      <p
-        class="text-xs font-semibold uppercase tracking-wider mb-2"
-        style="color: var(--reader-fg-muted)"
-      >
-        {@label}
-      </p>
-      {render_slot(@inner_block)}
-    </div>
-    """
-  end
-
   # ── Helpers ───────────────────────────────────────────────────────────────
-
-  @spec themes() :: [{String.t(), String.t(), String.t(), String.t()}]
-  defp themes do
-    [
-      {"light", "Light", "#ffffff", "#1a1a1a"},
-      {"dark", "Dark", "#121212", "#e8e8e8"},
-      {"sepia", "Sepia", "#f5e6c8", "#3d2b1f"},
-      {"forest", "Forest", "#1a2418", "#c8d8c0"},
-      {"ocean", "Ocean", "#0d1b2a", "#c8dff0"}
-    ]
-  end
-
-  @spec fonts() :: [{String.t(), String.t(), String.t()}]
-  defp fonts do
-    [
-      {"literata", "Literata", "font-family: 'Literata', Georgia, serif"},
-      {"merriweather", "Merriweather", "font-family: 'Merriweather', Georgia, serif"},
-      {"inter", "Inter", "font-family: 'Inter', system-ui, sans-serif"},
-      {"open-sans", "Open Sans", "font-family: 'Open Sans', system-ui, sans-serif"},
-      {"jetbrains", "JetBrains Mono", "font-family: 'JetBrains Mono', monospace"}
-    ]
-  end
 
   @spec preload_adjacent(Phoenix.LiveView.Socket.t(), String.t(), pos_integer()) ::
           Phoenix.LiveView.Socket.t()
