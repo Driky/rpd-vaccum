@@ -2,18 +2,23 @@ defmodule RpdReaderWeb.SeriesLive do
   @moduledoc """
   Lists all available series (:index) or the chapter list for a single series (:show).
 
+  The :index action renders an image card grid with a "recently read" compact row
+  at the top. Cards show the cover image (or a gradient placeholder), chapter count,
+  and an info icon that opens a detail modal.  Loading is paginated: 12 series are
+  shown initially; an IntersectionObserver sentinel at the bottom triggers loading
+  12 more rows when the last row enters the viewport.
+
   For the `:show` action, reading progress is loaded from the database and displayed
   next to each chapter. Users can toggle individual chapters as read/unread and use
   the "Continue reading" button to jump to the next unread chapter.
-
-  Cover images and synopsis are displayed when a meta.json / cover file is present
-  (written by the scrapper).
   """
 
   use RpdReaderWeb, :live_view
 
   alias RpdReader.Catalog
   alias RpdReader.Reading
+
+  @per_page 12
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -32,8 +37,28 @@ defmodule RpdReaderWeb.SeriesLive do
   end
 
   defp assign_series_list(socket) do
-    series = Catalog.list_series()
-    socket |> assign(:page_title, "RPD Reader") |> assign(:series, series)
+    user = socket.assigns.current_scope.user
+    all_series = Catalog.list_series()
+
+    first_page = Enum.take(all_series, @per_page)
+    has_more = length(all_series) > @per_page
+
+    slug_to_series = Map.new(all_series, fn s -> {s.slug, s} end)
+
+    recently_read =
+      user.id
+      |> Reading.recently_read_series(4)
+      |> Enum.map(fn slug -> Map.get(slug_to_series, slug) end)
+      |> Enum.reject(&is_nil/1)
+
+    socket
+    |> assign(:page_title, "RPD Reader")
+    |> assign(:all_series, all_series)
+    |> assign(:page, 1)
+    |> assign(:has_more, has_more)
+    |> assign(:recently_read, recently_read)
+    |> assign(:modal_series, nil)
+    |> stream(:series, first_page, reset: true, dom_id: fn s -> "series-#{s.slug}" end)
   end
 
   defp assign_chapter_list(socket, series_slug) do
@@ -56,6 +81,42 @@ defmodule RpdReaderWeb.SeriesLive do
   end
 
   @impl Phoenix.LiveView
+  def handle_event("load_more", _, socket) do
+    next_page = socket.assigns.page + 1
+    all_series = socket.assigns.all_series
+    start = socket.assigns.page * @per_page
+    next_batch = Enum.slice(all_series, start, @per_page)
+    has_more = length(all_series) > next_page * @per_page
+
+    socket =
+      socket
+      |> assign(:page, next_page)
+      |> assign(:has_more, has_more)
+      |> stream(:series, next_batch, dom_id: fn s -> "series-#{s.slug}" end)
+
+    {:noreply, socket}
+  end
+
+  def handle_event("open_modal", %{"slug" => slug}, socket) do
+    user = socket.assigns.current_scope.user
+    series = Enum.find(socket.assigns.all_series, fn s -> s.slug == slug end)
+
+    socket =
+      if series do
+        next_chapter = Reading.next_to_read(user.id, slug)
+        assign(socket, :modal_series, Map.put(series, :next_chapter, next_chapter))
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  def handle_event("close_modal", _, socket) do
+    {:noreply, assign(socket, :modal_series, nil)}
+  end
+
+  @impl Phoenix.LiveView
   def handle_event("toggle_read", %{"number" => n}, socket) do
     number = String.to_integer(n)
     user = socket.assigns.current_scope.user
@@ -75,70 +136,264 @@ defmodule RpdReaderWeb.SeriesLive do
     {:noreply, assign(socket, read_numbers: read_numbers, next_chapter: next_chapter)}
   end
 
+  # ── Function components ───────────────────────────────────────────────────
+
+  attr :series, :map, required: true
+
+  defp series_card(assigns) do
+    ~H"""
+    <div class="relative transition-transform duration-200 ease-out hover:scale-[1.03] hover:shadow-xl cursor-pointer">
+      <div class="relative overflow-hidden rounded-lg aspect-[2/3]">
+        <%!-- Full-card navigation link --%>
+        <.link navigate={~p"/serie/#{@series.slug}"} class="absolute inset-0 z-0 block">
+          <%!-- Cover image or gradient placeholder --%>
+          <%= if @series.cover_filename do %>
+            <img
+              src={~p"/covers/#{@series.slug}"}
+              alt={@series.title}
+              width="200"
+              height="300"
+              loading="lazy"
+              decoding="async"
+              class="w-full h-full object-cover"
+            />
+          <% else %>
+            <div
+              class="w-full h-full"
+              style={"background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
+            />
+          <% end %>
+          <%!-- Bottom gradient scrim + title --%>
+          <div
+            class="absolute bottom-0 left-0 right-0 p-2 sm:p-3"
+            style="background: linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.45) 55%, transparent 100%)"
+          >
+            <p
+              class="text-white text-xs sm:text-sm font-semibold leading-tight line-clamp-2"
+              style="text-shadow: 0 1px 3px rgba(0,0,0,0.6)"
+            >
+              {@series.title}
+            </p>
+          </div>
+        </.link>
+        <%!-- Chapter count badge (top-left, no pointer events so clicks pass to link) --%>
+        <div
+          class="absolute top-2 left-2 z-10 pointer-events-none px-1.5 py-0.5 rounded-full text-xs font-semibold text-white"
+          style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
+        >
+          {@series.chapter_count}
+        </div>
+        <%!-- Info icon button (top-right, above the link) --%>
+        <button
+          id={"info-#{@series.slug}"}
+          phx-click="open_modal"
+          phx-value-slug={@series.slug}
+          class="absolute top-2 right-2 z-10 p-1 rounded-full transition-opacity opacity-70 hover:opacity-100"
+          style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
+          aria-label={"More info about #{@series.title}"}
+        >
+          <.icon name="hero-information-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+        </button>
+      </div>
+    </div>
+    """
+  end
+
+  attr :series, :map, required: true
+
+  defp series_modal(assigns) do
+    ~H"""
+    <div
+      id="series-modal"
+      class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+      phx-window-keydown="close_modal"
+      phx-key="Escape"
+    >
+      <%!-- Backdrop --%>
+      <div
+        class="absolute inset-0 bg-black/60"
+        style="backdrop-filter: blur(4px)"
+        phx-click="close_modal"
+      />
+      <%!-- Modal panel --%>
+      <div
+        class="relative w-full max-w-lg rounded-2xl overflow-hidden shadow-2xl"
+        style="background-color: var(--reader-surface)"
+      >
+        <%!-- Faded cover / gradient background layer --%>
+        <%= if @series.cover_filename do %>
+          <div
+            class="absolute inset-0 opacity-20 blur-xl scale-110"
+            style={"background-image: url('/covers/#{@series.slug}'); background-size: cover; background-position: center"}
+          />
+        <% else %>
+          <div
+            class="absolute inset-0 opacity-30 blur-xl scale-110"
+            style={"background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
+          />
+        <% end %>
+        <%!-- Scrollable content --%>
+        <div class="relative z-10 overflow-y-auto max-h-[85vh]">
+          <%!-- Close button --%>
+          <button
+            id="modal-close-btn"
+            phx-click="close_modal"
+            class="absolute top-4 right-4 z-20 p-1.5 rounded-full transition-opacity hover:opacity-70"
+            style="background: rgba(0,0,0,0.35)"
+            aria-label="Close"
+          >
+            <.icon name="hero-x-mark" class="w-5 h-5 text-white" />
+          </button>
+          <%!-- Header: cover thumbnail + chapter count + title --%>
+          <div class="flex gap-5 p-6 pb-4">
+            <%= if @series.cover_filename do %>
+              <img
+                src={~p"/covers/#{@series.slug}"}
+                alt={@series.title}
+                class="shrink-0 w-20 rounded-lg object-cover shadow-lg"
+                style="height: 6.67rem"
+              />
+            <% else %>
+              <div
+                class="shrink-0 w-20 rounded-lg"
+                style={"height: 6.67rem; background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
+              />
+            <% end %>
+            <div class="flex-1 min-w-0 pt-1">
+              <div
+                class="inline-flex items-center mb-2 px-2 py-0.5 rounded-full text-xs font-semibold"
+                style="background: rgba(128,128,128,0.2); color: var(--reader-fg-muted)"
+              >
+                {@series.chapter_count} {if @series.chapter_count == 1,
+                  do: "chapter",
+                  else: "chapters"}
+              </div>
+              <h2 class="text-xl font-bold leading-tight" style="color: var(--reader-fg)">
+                {@series.title}
+              </h2>
+            </div>
+          </div>
+          <%!-- Synopsis --%>
+          <%= if @series.synopsis do %>
+            <div class="px-6 pb-4">
+              <p
+                class="text-xs font-semibold uppercase tracking-widest mb-2"
+                style="color: var(--reader-fg-muted)"
+              >
+                Synopsis
+              </p>
+              <p class="text-sm leading-relaxed" style="color: var(--reader-fg)">
+                {@series.synopsis}
+              </p>
+            </div>
+          <% end %>
+          <%!-- Action buttons --%>
+          <div class="px-6 pb-6 flex flex-col gap-3 mt-2">
+            <.link
+              navigate={~p"/serie/#{@series.slug}/#{@series.next_chapter}"}
+              class="flex items-center justify-center gap-3 py-4 rounded-xl font-semibold text-white transition-opacity hover:opacity-90"
+              style="background-color: rgba(128,128,128,0.25)"
+            >
+              <span>
+                {if @series.next_chapter == 1, do: "Start Reading", else: "Continue Reading"}
+              </span>
+              <span
+                class="px-2 py-0.5 rounded-full text-sm font-medium"
+                style="background: rgba(0,0,0,0.35)"
+              >
+                Ch. {@series.next_chapter}
+              </span>
+            </.link>
+            <.link
+              navigate={~p"/serie/#{@series.slug}"}
+              class="flex items-center justify-center py-4 rounded-xl font-semibold transition-opacity hover:opacity-80"
+              style="background-color: rgba(128,128,128,0.12); color: var(--reader-fg)"
+            >
+              View Series
+            </.link>
+          </div>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  # ── Render ────────────────────────────────────────────────────────────────
+
   @impl Phoenix.LiveView
   def render(%{live_action: :index} = assigns) do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
-      <div class="max-w-3xl mx-auto px-4 py-12">
-        <div class="mb-8">
-          <h1 class="text-3xl font-bold mb-2" style="color: var(--reader-fg)">RPD Reader</h1>
-          <p style="color: var(--reader-fg-muted)">Your personal webnovel library</p>
-        </div>
-
-        <%= if @series == [] do %>
-          <div
-            class="rounded-lg p-8 text-center"
-            style="background-color: var(--reader-surface); color: var(--reader-fg-muted)"
+      <div class="max-w-screen-xl mx-auto px-4 py-8">
+        <%!-- Recently Read section --%>
+        <section class="mb-10">
+          <h2
+            class="text-xs font-semibold uppercase tracking-widest mb-4"
+            style="color: var(--reader-fg-muted)"
           >
-            <p class="text-lg">No series found.</p>
-            <p class="text-sm mt-2">
-              Go to
-              <.link
-                navigate={~p"/scrapper"}
-                class="hover:underline"
-                style="color: var(--reader-accent)"
-              >
-                Scrapper
-              </.link>
-              to download your first series.
-            </p>
-          </div>
-        <% else %>
-          <div class="grid gap-4">
-            <%= for s <- @series do %>
-              <.link
-                navigate={~p"/serie/#{s.slug}"}
-                class="flex items-center gap-4 rounded-lg p-4 border transition-opacity hover:opacity-80"
-                style="background-color: var(--reader-surface); border-color: var(--reader-border)"
-              >
-                <%!-- Cover thumbnail --%>
-                <%= if s.cover_filename do %>
-                  <img
-                    src={~p"/covers/#{s.slug}"}
-                    alt={s.title}
-                    class="shrink-0 rounded object-cover"
-                    style="width: 3rem; height: 4rem"
-                  />
-                <% else %>
-                  <div
-                    class="shrink-0 rounded"
-                    style="width: 3rem; height: 4rem; background-color: var(--reader-border)"
-                  />
-                <% end %>
-
-                <div>
-                  <h2 class="text-lg font-semibold mb-1" style="color: var(--reader-fg)">
-                    {s.title}
-                  </h2>
-                  <p class="text-sm" style="color: var(--reader-fg-muted)">
-                    {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
-                  </p>
+            Recently Read
+          </h2>
+          <%= if @recently_read == [] do %>
+            <p class="text-sm" style="color: var(--reader-fg-muted)">No chapters read yet.</p>
+          <% else %>
+            <div
+              class="flex gap-3"
+              style="overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch"
+            >
+              <%= for s <- @recently_read do %>
+                <div class="shrink-0 w-[120px]">
+                  <.series_card series={s} />
                 </div>
-              </.link>
+              <% end %>
+            </div>
+          <% end %>
+        </section>
+        <%!-- All Series grid --%>
+        <section>
+          <h2
+            class="text-xs font-semibold uppercase tracking-widest mb-4"
+            style="color: var(--reader-fg-muted)"
+          >
+            All Series
+          </h2>
+          <div
+            id="series-grid"
+            phx-update="stream"
+            class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 md:gap-4"
+          >
+            <div
+              class="hidden only:block col-span-full rounded-lg p-8 text-center"
+              style="background-color: var(--reader-surface); color: var(--reader-fg-muted)"
+            >
+              <p class="text-lg">No series found.</p>
+              <p class="text-sm mt-2">
+                Go to
+                <.link
+                  navigate={~p"/scrapper"}
+                  class="hover:underline"
+                  style="color: var(--reader-accent)"
+                >
+                  Scrapper
+                </.link>
+                to download your first series.
+              </p>
+            </div>
+            <%= for {dom_id, s} <- @streams.series do %>
+              <div id={dom_id}>
+                <.series_card series={s} />
+              </div>
             <% end %>
           </div>
-        <% end %>
+          <%!-- IntersectionObserver sentinel: triggers load_more when visible --%>
+          <%= if @has_more do %>
+            <div id="series-sentinel" phx-hook="SeriesScroll" class="h-1 mt-2" />
+          <% end %>
+        </section>
       </div>
+      <%!-- Detail modal --%>
+      <%= if @modal_series do %>
+        <.series_modal series={@modal_series} />
+      <% end %>
     </div>
     """
   end

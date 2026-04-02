@@ -135,6 +135,28 @@ Hooks.PasskeyAuth = {
   }
 }
 
+// SeriesScroll: triggers "load_more" when the sentinel div enters the viewport.
+// Disconnects after firing to prevent double-loads, then reconnects on updated()
+// (which LiveView calls after the server re-renders the sentinel with more items).
+// When has_more becomes false the sentinel is removed and destroyed() cleans up.
+Hooks.SeriesScroll = {
+  mounted() { this.setupObserver() },
+  updated() { this.setupObserver() },
+  destroyed() {
+    if (this.observer) this.observer.disconnect()
+  },
+  setupObserver() {
+    if (this.observer) this.observer.disconnect()
+    this.observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        this.observer.disconnect()
+        this.pushEvent("load_more", {})
+      }
+    }, { rootMargin: "100px" })
+    this.observer.observe(this.el)
+  }
+}
+
 // ChapterProgress: fires "chapter_read" server event when 75% of chapter is scrolled
 Hooks.ChapterProgress = {
   mounted() {

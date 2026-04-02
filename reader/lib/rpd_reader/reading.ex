@@ -62,6 +62,23 @@ defmodule RpdReader.Reading do
   end
 
   @doc """
+  Returns the slugs of the last `limit` series that the user has read at least one
+  chapter of, ordered by most-recently-read first.
+  """
+  @spec recently_read_series(integer(), pos_integer()) :: [String.t()]
+  def recently_read_series(user_id, limit \\ 4) do
+    Repo.all(
+      from(rc in ReadChapter,
+        where: rc.user_id == ^user_id,
+        group_by: rc.series_slug,
+        order_by: [desc: max(rc.read_at)],
+        select: rc.series_slug,
+        limit: ^limit
+      )
+    )
+  end
+
+  @doc """
   Deletes all read-progress records for a series.
 
   Called when a series is deleted so no orphaned rows remain.

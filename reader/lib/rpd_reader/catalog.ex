@@ -24,6 +24,7 @@ defmodule RpdReader.Catalog do
           chapter_count: non_neg_integer(),
           synopsis: String.t() | nil,
           cover_filename: String.t() | nil,
+          cover_hue: non_neg_integer(),
           last_scraped_at: String.t() | nil,
           last_chapter: non_neg_integer() | nil
         }
@@ -196,6 +197,7 @@ defmodule RpdReader.Catalog do
       chapter_count: count,
       synopsis: meta["synopsis_override"] || meta["synopsis"],
       cover_filename: cover,
+      cover_hue: slug_hue(slug),
       last_scraped_at: meta["last_scraped_at"],
       last_chapter: meta["last_chapter"]
     }
@@ -216,6 +218,9 @@ defmodule RpdReader.Catalog do
       if File.exists?(Path.join([@chapters_dir, slug, filename])), do: filename
     end)
   end
+
+  @spec slug_hue(String.t()) :: non_neg_integer()
+  defp slug_hue(slug), do: :erlang.phash2(slug, 360)
 
   @spec humanize(String.t()) :: String.t()
   defp humanize(slug) do
