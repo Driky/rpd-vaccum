@@ -127,6 +127,62 @@ defmodule RpdReader.Catalog do
 
   # ── Private helpers ───────────────────────────────────────────────────────
 
+  @doc """
+  Delete a series directory and all its contents from the filesystem.
+
+  Returns `:ok` on success, `{:error, reason}` on failure.
+  """
+  @spec delete_series(String.t()) :: :ok | {:error, term()}
+  def delete_series(slug) do
+    dir = Path.join(@chapters_dir, slug)
+
+    case File.rm_rf(dir) do
+      {:ok, _} -> :ok
+      {:error, reason, _path} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  Write title/synopsis overrides to meta.json for the given series.
+
+  - An empty or blank string clears the override key (scraped value takes effect again).
+  - `nil` leaves the existing key untouched.
+  - If meta.json does not yet exist, a new file is written containing only the given overrides.
+  """
+  @spec update_series_overrides(String.t(), String.t() | nil, String.t() | nil) ::
+          :ok | {:error, term()}
+  def update_series_overrides(slug, title_override, synopsis_override) do
+    path = Path.join([@chapters_dir, slug, "meta.json"])
+    current = read_meta(slug)
+
+    updated =
+      current
+      |> maybe_put("title_override", title_override)
+      |> maybe_put("synopsis_override", synopsis_override)
+
+    with {:ok, json} <- Jason.encode(updated, pretty: true) do
+      File.write(path, json)
+    end
+  end
+
+  @doc """
+  Read the raw meta.json map for a series.
+
+  Returns `%{}` if the file does not exist or cannot be parsed.
+  Useful for distinguishing scraped values from overrides when pre-filling forms.
+  """
+  @spec read_meta(String.t()) :: map()
+  def read_meta(slug) do
+    path = Path.join([@chapters_dir, slug, "meta.json"])
+
+    with {:ok, content} <- File.read(path),
+         {:ok, map} <- Jason.decode(content) do
+      map
+    else
+      _ -> %{}
+    end
+  end
+
   @spec build_series_info(String.t()) :: series_info()
   defp build_series_info(slug) do
     dir = Path.join(@chapters_dir, slug)
@@ -136,25 +192,22 @@ defmodule RpdReader.Catalog do
 
     %{
       slug: slug,
-      title: meta["title"] || humanize(slug),
+      title: meta["title_override"] || meta["title"] || humanize(slug),
       chapter_count: count,
-      synopsis: meta["synopsis"],
+      synopsis: meta["synopsis_override"] || meta["synopsis"],
       cover_filename: cover,
       last_scraped_at: meta["last_scraped_at"],
       last_chapter: meta["last_chapter"]
     }
   end
 
-  @spec read_meta(String.t()) :: map()
-  defp read_meta(slug) do
-    path = Path.join([@chapters_dir, slug, "meta.json"])
+  @spec maybe_put(map(), String.t(), String.t() | nil) :: map()
+  defp maybe_put(map, _key, nil), do: map
 
-    with {:ok, content} <- File.read(path),
-         {:ok, map} <- Jason.decode(content) do
-      map
-    else
-      _ -> %{}
-    end
+  defp maybe_put(map, key, value) when is_binary(value) do
+    if String.trim(value) == "",
+      do: Map.delete(map, key),
+      else: Map.put(map, key, String.trim(value))
   end
 
   @spec find_cover_filename(String.t()) :: String.t() | nil

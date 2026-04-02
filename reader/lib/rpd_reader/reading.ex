@@ -62,6 +62,17 @@ defmodule RpdReader.Reading do
   end
 
   @doc """
+  Deletes all read-progress records for a series.
+
+  Called when a series is deleted so no orphaned rows remain.
+  """
+  @spec delete_series_progress(String.t()) :: :ok
+  def delete_series_progress(series_slug) do
+    Repo.delete_all(from(rc in ReadChapter, where: rc.series_slug == ^series_slug))
+    :ok
+  end
+
+  @doc """
   Returns the next chapter number to read: the chapter immediately after the
   highest-numbered read chapter, or 1 if none has been read.
   """
