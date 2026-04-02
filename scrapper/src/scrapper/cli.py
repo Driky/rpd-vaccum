@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -14,7 +15,13 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn
 from rich.table import Table
 
 from scrapper.client import RapidClient
-from scrapper.writer import chapter_exists, write_chapter, write_cover, write_meta
+from scrapper.writer import (
+    chapter_exists,
+    find_existing_series_dir,
+    write_chapter,
+    write_cover,
+    write_meta,
+)
 
 console = Console()
 
@@ -30,6 +37,38 @@ DELAY_CHAPTERS = 0.3
 def _slug_from_url(url: str) -> str:
     """Extract the last path segment from a series URL as the slug."""
     return urlparse(url).path.rstrip("/").split("/")[-1]
+
+
+def _find_or_default_target(
+    client: RapidClient,
+    chapters_dir: Path,
+    series_id: str,
+    slug: str,
+) -> Path:
+    # Pass 1: fast — check directories that already have series_id in meta.json
+    found = find_existing_series_dir(chapters_dir, series_id)
+    if found:
+        return found
+
+    # Pass 2: for directories without series_id, try resolving their slug via API
+    if chapters_dir.is_dir():
+        for d in chapters_dir.iterdir():
+            if not d.is_dir() or d.name == slug:
+                continue
+            meta_path = d / "meta.json"
+            try:
+                if meta_path.exists():
+                    data = json.loads(meta_path.read_text(encoding="utf-8"))
+                    if data.get("series_id"):
+                        continue  # already handled in pass 1
+                # Treat directory name as slug and resolve
+                candidate_id = client.get_series_id(d.name)
+                if candidate_id == series_id:
+                    return d
+            except Exception:  # noqa: BLE001
+                pass
+
+    return chapters_dir / slug
 
 
 def _resolve_series(client: RapidClient, url: str) -> tuple[str, str]:
@@ -68,7 +107,12 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
         series_id, slug = _resolve_series(client, url)
         chapters = client.list_chapters(series_id)
 
-        target = Path(out_dir) if out_dir else CHAPTERS_DIR / slug
+        target = (
+            Path(out_dir) if out_dir
+            else _find_or_default_target(client, CHAPTERS_DIR, series_id, slug)
+        )
+        if not out_dir and target.name != slug:
+            console.print(f"[dim]Matched existing directory '{target.name}' for this series.[/dim]")
         target.mkdir(parents=True, exist_ok=True)
 
         # ── Metadata + cover ──────────────────────────────────────────────────
@@ -78,6 +122,7 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
 
             last_chapter = chapters[-1]["chapter_number"] if chapters else 0
             meta_payload = {
+                "series_id": series_id,
                 "slug": slug,
                 "title": meta.get("title"),
                 "synopsis": meta.get("synopsis"),

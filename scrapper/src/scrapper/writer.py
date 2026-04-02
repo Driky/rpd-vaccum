@@ -45,6 +45,25 @@ def write_cover(out_dir: Path, image_bytes: bytes, ext: str) -> Path:
     return path
 
 
+def find_existing_series_dir(chapters_dir: Path, series_id: str) -> Path | None:
+    """Return the first subdirectory of chapters_dir whose meta.json has the given series_id."""
+    if not chapters_dir.is_dir():
+        return None
+    for d in chapters_dir.iterdir():
+        if not d.is_dir():
+            continue
+        meta = d / "meta.json"
+        if not meta.exists():
+            continue
+        try:
+            data = json.loads(meta.read_text(encoding="utf-8"))
+            if data.get("series_id") == series_id:
+                return d
+        except (json.JSONDecodeError, OSError):
+            pass
+    return None
+
+
 def write_chapter(out_dir: Path, chapter: dict, content: str) -> Path:
     """Write a chapter's markdown to disk. Returns the written path."""
     out_dir.mkdir(parents=True, exist_ok=True)
