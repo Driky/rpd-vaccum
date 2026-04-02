@@ -155,7 +155,7 @@ defmodule RpdReaderWeb.SeriesLive do
               height="300"
               loading="lazy"
               decoding="async"
-              class="w-full h-full object-cover transition-[transform,filter] duration-500 ease-out group-hover:scale-[1.08] group-hover:brightness-[1.08]"
+              class="w-full h-full object-cover transition duration-500 ease-out group-hover:scale-[1.08] group-hover:brightness-[1.08]"
             />
           <% else %>
             <div
@@ -188,7 +188,7 @@ defmodule RpdReaderWeb.SeriesLive do
           id={"info-#{@series.slug}"}
           phx-click="open_modal"
           phx-value-slug={@series.slug}
-          class="absolute top-2 right-2 z-10 w-7 h-7 flex items-center justify-center rounded-full opacity-70 group-hover:opacity-100 group-hover:scale-105 transition-[opacity,transform] duration-300"
+          class="absolute top-2 right-2 z-10 w-7 h-7 flex items-center justify-center rounded-full cursor-pointer opacity-70 group-hover:opacity-100 group-hover:scale-105 transition-[opacity,transform] duration-300"
           style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
           aria-label={"More info about #{@series.title}"}
         >
