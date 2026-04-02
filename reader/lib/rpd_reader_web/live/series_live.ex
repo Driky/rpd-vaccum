@@ -142,7 +142,7 @@ defmodule RpdReaderWeb.SeriesLive do
 
   defp series_card(assigns) do
     ~H"""
-    <div class="relative transition-transform duration-200 ease-out hover:scale-[1.03] hover:shadow-xl cursor-pointer">
+    <div class="group relative cursor-pointer rounded-lg transition-shadow duration-300 hover:shadow-[0_8px_30px_rgba(0,0,0,0.35)]">
       <div class="relative overflow-hidden rounded-lg aspect-[2/3]">
         <%!-- Full-card navigation link --%>
         <.link navigate={~p"/serie/#{@series.slug}"} class="absolute inset-0 z-0 block">
@@ -155,11 +155,11 @@ defmodule RpdReaderWeb.SeriesLive do
               height="300"
               loading="lazy"
               decoding="async"
-              class="w-full h-full object-cover"
+              class="w-full h-full object-cover transition-[transform,filter] duration-500 ease-out group-hover:scale-[1.08] group-hover:brightness-[1.08]"
             />
           <% else %>
             <div
-              class="w-full h-full"
+              class="w-full h-full transition-[filter] duration-500 ease-out group-hover:brightness-110"
               style={"background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
             />
           <% end %>
@@ -178,7 +178,7 @@ defmodule RpdReaderWeb.SeriesLive do
         </.link>
         <%!-- Chapter count badge: fixed 28px height, flex-centered, no pointer events --%>
         <div
-          class="absolute top-2 left-2 z-10 pointer-events-none min-w-[1.75rem] h-7 flex items-center justify-center px-2 rounded-full text-xs font-semibold text-white"
+          class="absolute top-2 left-2 z-10 pointer-events-none min-w-[1.75rem] h-7 flex items-center justify-center px-2 rounded-full text-xs font-semibold text-white opacity-80 group-hover:opacity-100 transition-opacity duration-300"
           style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
         >
           {@series.chapter_count}
@@ -188,7 +188,7 @@ defmodule RpdReaderWeb.SeriesLive do
           id={"info-#{@series.slug}"}
           phx-click="open_modal"
           phx-value-slug={@series.slug}
-          class="absolute top-2 right-2 z-10 w-7 h-7 flex items-center justify-center rounded-full transition-opacity opacity-70 hover:opacity-100"
+          class="absolute top-2 right-2 z-10 w-7 h-7 flex items-center justify-center rounded-full opacity-70 group-hover:opacity-100 group-hover:scale-105 transition-[opacity,transform] duration-300"
           style="background: rgba(0,0,0,0.55); backdrop-filter: blur(4px)"
           aria-label={"More info about #{@series.title}"}
         >
@@ -251,8 +251,8 @@ defmodule RpdReaderWeb.SeriesLive do
           >
             <.icon name="hero-x-mark" class="w-5 h-5 text-white" />
           </button>
-          <%!-- Thumbnail + chapter count + title at the bottom of the hero --%>
-          <div class="absolute bottom-0 left-0 right-0 flex gap-4 px-6 pb-5 items-end">
+          <%!-- Thumbnail + chapter count + title aligned to X button top --%>
+          <div class="absolute top-4 left-6 right-16 flex gap-4 items-start">
             <%= if @series.cover_filename do %>
               <img
                 src={~p"/covers/#{@series.slug}"}
@@ -266,7 +266,7 @@ defmodule RpdReaderWeb.SeriesLive do
                 style={"height: 6.67rem; background: linear-gradient(135deg, hsl(#{@series.cover_hue}deg 40% 25%), hsl(#{rem(@series.cover_hue + 40, 360)}deg 35% 15%))"}
               />
             <% end %>
-            <div class="flex-1 min-w-0 pb-1">
+            <div class="flex-1 min-w-0">
               <%!-- Chapter count badge: inline-flex centered --%>
               <div
                 class="inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-semibold mb-2"
