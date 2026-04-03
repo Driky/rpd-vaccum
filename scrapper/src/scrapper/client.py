@@ -188,7 +188,7 @@ class RapidClient:
             self._url("/api/db/rest/v1/chapters"),
             params={
                 "series_id": f"eq.{series_id}",
-                "select": "id,chapter_number,title,slug",
+                "select": "id,chapter_number,title,slug,access_type",
                 "order": "chapter_number.asc",
                 "limit": "1000",
             },

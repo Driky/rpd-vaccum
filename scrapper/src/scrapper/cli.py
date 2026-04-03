@@ -139,14 +139,19 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
         except Exception as exc:  # noqa: BLE001
             console.print(f"[yellow]Could not fetch metadata: {exc}[/yellow]")
 
-        todo = [c for c in chapters if not chapter_exists(target, c["chapter_number"])]
-        done_count = len(chapters) - len(todo)
+        free_chapters = [c for c in chapters if c.get("access_type", "FREE") == "FREE"]
+        premium_count = len(chapters) - len(free_chapters)
+
+        todo = [c for c in free_chapters if not chapter_exists(target, c["chapter_number"])]
+        done_count = len(free_chapters) - len(todo)
 
         console.print(f"[bold]Series:[/bold] {slug}")
         console.print(f"[bold]Output:[/bold] {target.resolve()}")
         console.print(
             f"[green]{done_count}[/green] already downloaded, "
-            f"[yellow]{len(todo)}[/yellow] remaining of {len(chapters)} total"
+            f"[yellow]{len(todo)}[/yellow] remaining"
+            + (f", [dim]{premium_count} paywalled[/dim]" if premium_count else "")
+            + f" of {len(chapters)} total"
         )
 
         if not todo:
@@ -181,7 +186,7 @@ def scrape(url: str, out_dir: str | None, delay: float) -> None:
                 time.sleep(delay)
 
         if errors:
-            console.print(f"\n[yellow]{len(errors)} chapter(s) failed (likely paywalled):[/yellow]")
+            console.print(f"\n[yellow]{len(errors)} chapter(s) failed:[/yellow]")
             for num, msg in errors[:5]:
                 console.print(f"  Ch {num}: {msg}")
             if len(errors) > 5:
@@ -202,9 +207,14 @@ def list_chapters(url: str) -> None:
     table.add_column("#", style="dim", width=6)
     table.add_column("Title")
     table.add_column("ID", style="dim")
+    table.add_column("Access", width=9)
 
     for ch in chapters:
-        table.add_row(str(ch["chapter_number"]), ch["title"], ch["id"])
+        access = ch.get("access_type", "?")
+        style = "green" if access == "FREE" else "yellow"
+        table.add_row(
+            str(ch["chapter_number"]), ch["title"], ch["id"], f"[{style}]{access}[/{style}]"
+        )
 
     console.print(table)
     console.print(f"Total: [bold]{len(chapters)}[/bold] chapters")
