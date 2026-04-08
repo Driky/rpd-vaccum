@@ -24,7 +24,9 @@ config :rpd_reader,
   generators: [timestamp_type: :utc_datetime],
   chapters_dir: Path.expand("../../chapters", __DIR__),
   scrapper_dir: Path.expand("../../scrapper", __DIR__),
-  ecto_repos: [RpdReader.Repo]
+  ecto_repos: [RpdReader.Repo],
+  pdf_extractor: RpdReader.PdfExtractor.Pdftotext,
+  pdf_processor: RpdReader.PdfProcessor.Standard
 
 config :rpd_reader, RpdReader.Repo,
   database: Path.expand("../rpd_reader.db", __DIR__),

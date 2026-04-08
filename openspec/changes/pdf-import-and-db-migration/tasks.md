@@ -51,19 +51,19 @@
 
 ## 6. PdfExtractor Behaviour
 
-- [ ] 6.1 Implement `RpdReader.PdfExtractor` behaviour (`@callback extract(path :: String.t()) :: {:ok, String.t()} | {:error, term()}`)
-- [ ] 6.2 Write tests for `RpdReader.PdfExtractor.Pdftotext`: mock `System.cmd` — success path returns `{:ok, text}`, non-zero exit returns `{:error, _}`, missing file returns `{:error, _}`
-- [ ] 6.3 Implement `RpdReader.PdfExtractor.Pdftotext` using `System.cmd("pdftotext", ["-layout", path, "-"])`
-- [ ] 6.4 Add `config :rpd_reader, :pdf_extractor, RpdReader.PdfExtractor.Pdftotext` to `config.exs`
+- [x] 6.1 Implement `RpdReader.PdfExtractor` behaviour (`@callback extract(path :: String.t()) :: {:ok, String.t()} | {:error, term()}`)
+- [x] 6.2 Write tests for `RpdReader.PdfExtractor.Pdftotext`: mock `System.cmd` — success path returns `{:ok, text}`, non-zero exit returns `{:error, _}`, missing file returns `{:error, _}`
+- [x] 6.3 Implement `RpdReader.PdfExtractor.Pdftotext` using `System.cmd("pdftotext", ["-layout", path, "-"])`
+- [x] 6.4 Add `config :rpd_reader, :pdf_extractor, RpdReader.PdfExtractor.Pdftotext` to `config.exs`
 
 ## 7. PdfProcessor Behaviour
 
-- [ ] 7.1 Implement `RpdReader.PdfProcessor` behaviour (`@callback process(raw_text :: String.t()) :: {:ok, %{title: String.t(), content: String.t(), word_count: non_neg_integer()}} | {:error, term()}`)
-- [ ] 7.2 Write tests for `RpdReader.PdfProcessor.Standard`: strips lone-number lines (page numbers); strips `N,NNN words` / `N words` lines; extracts title from first non-blank line; returns correct word_count; returns `{:error, _}` for blank input
-- [ ] 7.3 Implement `RpdReader.PdfProcessor.Standard`
-- [ ] 7.4 Add `config :rpd_reader, :pdf_processor, RpdReader.PdfProcessor.Standard` to `config.exs`
-- [ ] 7.5 Write tests for `RpdReader.PdfImporter.import/2` (series struct, pdf path): success path returns chapter attrs; respects per-series `pdf_processor` override; propagates extractor errors; propagates processor errors
-- [ ] 7.6 Implement `RpdReader.PdfImporter`: resolves extractor (from config) + processor (per-series override or config default), runs pipeline, renders `content_html` via Earmark, returns chapter attrs map
+- [x] 7.1 Implement `RpdReader.PdfProcessor` behaviour (`@callback process(raw_text :: String.t()) :: {:ok, %{title: String.t(), content: String.t(), word_count: non_neg_integer()}} | {:error, term()}`)
+- [x] 7.2 Write tests for `RpdReader.PdfProcessor.Standard`: strips lone-number lines (page numbers); strips `N,NNN words` / `N words` lines; extracts title from first non-blank line; returns correct word_count; returns `{:error, _}` for blank input
+- [x] 7.3 Implement `RpdReader.PdfProcessor.Standard`
+- [x] 7.4 Add `config :rpd_reader, :pdf_processor, RpdReader.PdfProcessor.Standard` to `config.exs`
+- [x] 7.5 Write tests for `RpdReader.PdfImporter.import/2` (series struct, pdf path): success path returns chapter attrs; respects per-series `pdf_processor` override; propagates extractor errors; propagates processor errors
+- [x] 7.6 Implement `RpdReader.PdfImporter`: resolves extractor (from config) + processor (per-series override or config default), runs pipeline, renders `content_html` via Earmark, returns chapter attrs map
 
 ## 8. Series Management UI Extension
 
