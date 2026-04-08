@@ -36,10 +36,11 @@ defmodule RpdReader.Catalog.Chapter do
       :series_id,
       :volume_id
     ])
-    |> validate_required([:global_number, :title, :content, :content_html, :series_id])
+    |> validate_required([:title, :content, :content_html, :series_id])
     |> validate_inclusion(:source, @valid_sources,
       message: "must be one of: #{Enum.join(@valid_sources, ", ")}"
     )
     |> unique_constraint([:series_id, :global_number])
+    |> unique_constraint([:series_id, :volume_id, :volume_number])
   end
 end

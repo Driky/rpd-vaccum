@@ -27,11 +27,11 @@ defmodule RpdReader.Catalog.ChapterTest do
       assert changeset.valid?
     end
 
-    test "global_number is required" do
+    test "global_number is optional (nullable for volumed chapters)" do
       series = series_fixture()
       attrs = valid_attrs(series) |> Map.delete(:global_number)
       changeset = Chapter.changeset(%Chapter{}, attrs)
-      assert %{global_number: ["can't be blank"]} = errors_on(changeset)
+      assert changeset.valid?
     end
 
     test "title is required" do
