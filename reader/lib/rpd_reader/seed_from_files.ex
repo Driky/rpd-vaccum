@@ -54,14 +54,12 @@ defmodule RpdReader.SeedFromFiles do
   """
   @spec finalize_read_chapters() :: :ok
   def finalize_read_chapters do
-    unless column_exists?("read_chapters", "series_slug") do
-      # Already finalized
-      :ok
-    else
+    if column_exists?("read_chapters", "series_slug") do
       backfill_read_chapters()
       drop_old_read_chapter_columns()
-      :ok
     end
+
+    :ok
   end
 
   # ── Private ───────────────────────────────────────────────────────────────
@@ -91,7 +89,13 @@ defmodule RpdReader.SeedFromFiles do
 
     {:ok, series} =
       Repo.insert(changeset,
-        on_conflict: [set: [title: attrs.title, synopsis: attrs[:synopsis], updated_at: DateTime.utc_now(:second)]],
+        on_conflict: [
+          set: [
+            title: attrs.title,
+            synopsis: attrs[:synopsis],
+            updated_at: DateTime.utc_now(:second)
+          ]
+        ],
         conflict_target: :slug,
         returning: true
       )
@@ -103,21 +107,21 @@ defmodule RpdReader.SeedFromFiles do
   defp seed_chapters(series, slug) do
     dir = Path.join(@chapters_dir, slug)
 
-    case File.ls(dir) do
-      {:ok, files} ->
-        files
-        |> Enum.filter(&String.ends_with?(&1, ".md"))
-        |> Enum.each(fn filename ->
-          number = parse_chapter_number(filename)
+    with {:ok, files} <- File.ls(dir) do
+      files
+      |> Enum.filter(&String.ends_with?(&1, ".md"))
+      |> Enum.each(&seed_chapter_file(series, dir, &1))
+    end
 
-          if number > 0 do
-            path = Path.join(dir, filename)
-            seed_chapter(series, number, path)
-          end
-        end)
+    :ok
+  end
 
-      {:error, _} ->
-        :ok
+  @spec seed_chapter_file(Series.t(), String.t(), String.t()) :: :ok
+  defp seed_chapter_file(series, dir, filename) do
+    number = parse_chapter_number(filename)
+
+    if number > 0 do
+      seed_chapter(series, number, Path.join(dir, filename))
     end
 
     :ok
@@ -145,7 +149,13 @@ defmodule RpdReader.SeedFromFiles do
 
         Repo.insert(changeset,
           on_conflict: [
-            set: [title: title, content: content, content_html: content_html, word_count: word_count, updated_at: DateTime.utc_now(:second)]
+            set: [
+              title: title,
+              content: content,
+              content_html: content_html,
+              word_count: word_count,
+              updated_at: DateTime.utc_now(:second)
+            ]
           ],
           conflict_target: [:series_id, :global_number]
         )

@@ -144,10 +144,11 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
     case result do
       [{:ok, attrs}] ->
-        preview = Map.merge(attrs, %{
-          global_number: parse_int(params["global_number"]),
-          volume_number: parse_int(params["volume_number"])
-        })
+        preview =
+          Map.merge(attrs, %{
+            global_number: parse_int(params["global_number"]),
+            volume_number: parse_int(params["volume_number"])
+          })
 
         {:noreply,
          socket
@@ -500,7 +501,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
           onclick="event.stopPropagation()"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
-          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Chapter via PDF</h2>
+          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">
+            Add Chapter via PDF
+          </h2>
 
           <%= if @upload_preview do %>
             <%!-- Preview step --%>
@@ -551,7 +554,11 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                   style="border-color: var(--reader-border)"
                   phx-drop-target={@uploads.chapter_pdf.ref}
                 >
-                  <.live_file_input upload={@uploads.chapter_pdf} class="hidden" id="chapter-pdf-input" />
+                  <.live_file_input
+                    upload={@uploads.chapter_pdf}
+                    class="hidden"
+                    id="chapter-pdf-input"
+                  />
                   <label
                     for="chapter-pdf-input"
                     class="cursor-pointer text-sm"

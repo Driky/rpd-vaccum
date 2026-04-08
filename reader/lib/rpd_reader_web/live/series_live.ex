@@ -65,22 +65,26 @@ defmodule RpdReaderWeb.SeriesLive do
     chapters = Catalog.list_chapters(series_slug)
     user = socket.assigns.current_scope.user
     meta = Catalog.get_series_meta(series_slug)
-
-    series_id = if meta, do: meta.id, else: nil
-
-    read_numbers = if series_id, do: Reading.list_read_numbers(user.id, series_id), else: MapSet.new()
-    next_chapter = if series_id, do: Reading.next_to_read(user.id, series_id), else: 1
+    {read_numbers, next_chapter} = fetch_reading_progress(user, meta)
 
     socket
     |> assign(:page_title, (meta && meta.title) || series_slug)
     |> assign(:series_slug, series_slug)
-    |> assign(:series_id, series_id)
+    |> assign(:series_id, meta && meta.id)
     |> assign(:series_title, (meta && meta.title) || series_slug)
     |> assign(:synopsis, meta && meta.synopsis)
     |> assign(:cover_filename, meta && meta.cover_filename)
     |> assign(:chapters, chapters)
     |> assign(:read_numbers, read_numbers)
     |> assign(:next_chapter, next_chapter)
+  end
+
+  defp fetch_reading_progress(_user, nil), do: {MapSet.new(), 1}
+
+  defp fetch_reading_progress(user, meta) do
+    read_numbers = Reading.list_read_numbers(user.id, meta.id)
+    next_chapter = Reading.next_to_read(user.id, meta.id)
+    {read_numbers, next_chapter}
   end
 
   @impl Phoenix.LiveView

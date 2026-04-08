@@ -42,6 +42,7 @@ RUN apt-get update -y && \
       libssl3 \
       libncurses6 \
       locales \
+      poppler-utils \
       python3 \
       python3-pip && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \

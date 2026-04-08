@@ -73,13 +73,13 @@
 - [x] 8.4 Write tests for "Add Volume": creates volume for volumed series; rejects duplicate number; action absent for flat series
 - [x] 8.5 Add "Add Volume" form/modal to `SeriesManagementLive` (shown only when series.format == "volumed")
 - [x] 8.6 Wire `handle_event("create_volume", ...)` → `Catalog.create_volume/2`
-- [ ] 8.7 Write tests for PDF upload flow: successful upload + confirm creates chapter with correct attrs; extraction failure shows error message; temp file deleted on both success and failure
-- [ ] 8.8 Add `allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)` to `SeriesManagementLive` mount
-- [ ] 8.9 Add upload zone UI: file input / drag-and-drop area, `global_number` integer field, optional `volume_number` field (shown only for volumed series)
-- [ ] 8.10 Implement `handle_event("validate_upload", ...)` for LiveView upload validation
-- [ ] 8.11 Implement preview step: on upload, run `consume_uploaded_entries` → `PdfImporter.import/2`; display extracted title + word_count; hold result in socket assigns pending confirmation
-- [ ] 8.12 Implement `handle_event("confirm_chapter", ...)`: call `Catalog.create_chapter/3` with previewed attrs; show success flash; reset upload state
-- [ ] 8.13 Run full test suite; fix any regressions
+- [x] 8.7 Write tests for PDF upload flow: successful upload + confirm creates chapter with correct attrs; extraction failure shows error message; temp file deleted on both success and failure
+- [x] 8.8 Add `allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)` to `SeriesManagementLive` mount
+- [x] 8.9 Add upload zone UI: file input / drag-and-drop area, `global_number` integer field, optional `volume_number` field (shown only for volumed series)
+- [x] 8.10 Implement `handle_event("validate_upload", ...)` for LiveView upload validation
+- [x] 8.11 Implement preview step: on upload, run `consume_uploaded_entries` → `PdfImporter.import/2`; display extracted title + word_count; hold result in socket assigns pending confirmation
+- [x] 8.12 Implement `handle_event("confirm_chapter", ...)`: call `Catalog.create_chapter/3` with previewed attrs; show success flash; reset upload state
+- [x] 8.13 Run full test suite; fix any regressions
 
 ## 9. Docker
 

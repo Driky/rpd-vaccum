@@ -56,9 +56,7 @@ defmodule RpdReader.Catalog do
   @spec list_series() :: [series_info()]
   def list_series do
     chapter_counts =
-      Repo.all(
-        from(c in Chapter, group_by: c.series_id, select: {c.series_id, count(c.id)})
-      )
+      Repo.all(from(c in Chapter, group_by: c.series_id, select: {c.series_id, count(c.id)}))
       |> Map.new()
 
     Repo.all(from(s in Series, order_by: s.slug))
@@ -73,7 +71,9 @@ defmodule RpdReader.Catalog do
   @spec get_series_meta(String.t()) :: series_info() | nil
   def get_series_meta(slug) do
     case Repo.get_by(Series, slug: slug) do
-      nil -> nil
+      nil ->
+        nil
+
       series ->
         count = Repo.aggregate(from(c in Chapter, where: c.series_id == ^series.id), :count)
         build_series_info(series, count)

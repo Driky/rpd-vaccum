@@ -34,10 +34,7 @@ defmodule RpdReader.PdfProcessor.Standard do
       [title_line | rest] ->
         title = String.trim(title_line)
 
-        body_lines =
-          rest
-          |> Enum.reject(&page_number_line?/1)
-          |> Enum.reject(&word_count_line?/1)
+        body_lines = Enum.reject(rest, &(page_number_line?(&1) or word_count_line?(&1)))
 
         content = Enum.join(body_lines, "\n") |> String.trim()
         word_count = count_words(content)

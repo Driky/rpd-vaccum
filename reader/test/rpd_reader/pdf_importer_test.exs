@@ -27,7 +27,14 @@ defmodule RpdReader.PdfImporterTest do
   end
 
   defp flat_series do
-    %Series{id: 1, slug: "test", title: "Test", format: "flat", source: "scraped", pdf_processor: nil}
+    %Series{
+      id: 1,
+      slug: "test",
+      title: "Test",
+      format: "flat",
+      source: "scraped",
+      pdf_processor: nil
+    }
   end
 
   describe "import/2" do
@@ -76,7 +83,8 @@ defmodule RpdReader.PdfImporterTest do
     end
 
     test "propagates processor errors" do
-      mock_extractor("")  # blank text → Standard returns {:error, :blank_input}
+      # blank text → Standard returns {:error, :blank_input}
+      mock_extractor("")
 
       assert {:error, _} = PdfImporter.import(flat_series(), "/fake/path.pdf")
     end

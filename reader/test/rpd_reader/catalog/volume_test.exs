@@ -6,7 +6,9 @@ defmodule RpdReader.Catalog.VolumeTest do
   alias RpdReader.Repo
 
   defp series_fixture do
-    Repo.insert!(Series.changeset(%Series{}, %{slug: "test-series", title: "Test", format: "volumed"}))
+    Repo.insert!(
+      Series.changeset(%Series{}, %{slug: "test-series", title: "Test", format: "volumed"})
+    )
   end
 
   describe "changeset/2" do

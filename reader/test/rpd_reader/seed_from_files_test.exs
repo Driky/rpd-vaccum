@@ -21,7 +21,9 @@ defmodule RpdReader.SeedFromFilesTest do
       test_series = Repo.get_by!(Series, slug: "test-series")
 
       chapters =
-        Repo.all(from(c in Chapter, where: c.series_id == ^test_series.id, order_by: c.global_number))
+        Repo.all(
+          from(c in Chapter, where: c.series_id == ^test_series.id, order_by: c.global_number)
+        )
 
       assert length(chapters) == 2
       assert Enum.at(chapters, 0).global_number == 1

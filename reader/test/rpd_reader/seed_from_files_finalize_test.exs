@@ -25,7 +25,14 @@ defmodule RpdReader.SeedFromFiles.FinalizeTest do
       INSERT INTO read_chapters (user_id, series_slug, chapter_number, series_id, global_number, read_at, inserted_at, updated_at)
       VALUES (?, ?, ?, NULL, NULL, ?, ?, ?)
       """,
-      [user.id, "legacy-series", 3, DateTime.utc_now(:second), DateTime.utc_now(:second), DateTime.utc_now(:second)]
+      [
+        user.id,
+        "legacy-series",
+        3,
+        DateTime.utc_now(:second),
+        DateTime.utc_now(:second),
+        DateTime.utc_now(:second)
+      ]
     )
 
     {series, user}

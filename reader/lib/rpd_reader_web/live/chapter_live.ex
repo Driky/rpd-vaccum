@@ -41,7 +41,11 @@ defmodule RpdReaderWeb.ChapterLive do
     series_id = if series_meta, do: series_meta.id, else: nil
 
     chapter = Catalog.get_chapter(series_slug, number)
-    is_read = if series_id, do: MapSet.member?(Reading.list_read_numbers(user.id, series_id), number), else: false
+
+    is_read =
+      if series_id,
+        do: MapSet.member?(Reading.list_read_numbers(user.id, series_id), number),
+        else: false
 
     socket =
       socket

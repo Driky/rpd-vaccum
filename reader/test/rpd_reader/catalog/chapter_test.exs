@@ -5,7 +5,9 @@ defmodule RpdReader.Catalog.ChapterTest do
   alias RpdReader.Repo
 
   defp series_fixture do
-    Repo.insert!(Series.changeset(%Series{}, %{slug: "test-series", title: "Test", format: "flat"}))
+    Repo.insert!(
+      Series.changeset(%Series{}, %{slug: "test-series", title: "Test", format: "flat"})
+    )
   end
 
   defp valid_attrs(series) do
@@ -62,7 +64,10 @@ defmodule RpdReader.Catalog.ChapterTest do
 
     test "source scraped is valid" do
       series = series_fixture()
-      changeset = Chapter.changeset(%Chapter{}, valid_attrs(series) |> Map.put(:source, "scraped"))
+
+      changeset =
+        Chapter.changeset(%Chapter{}, valid_attrs(series) |> Map.put(:source, "scraped"))
+
       assert changeset.valid?
     end
 
@@ -86,8 +91,11 @@ defmodule RpdReader.Catalog.ChapterTest do
     end
 
     test "same global_number in different series is allowed" do
-      series1 = Repo.insert!(Series.changeset(%Series{}, %{slug: "s1", title: "S1", format: "flat"}))
-      series2 = Repo.insert!(Series.changeset(%Series{}, %{slug: "s2", title: "S2", format: "flat"}))
+      series1 =
+        Repo.insert!(Series.changeset(%Series{}, %{slug: "s1", title: "S1", format: "flat"}))
+
+      series2 =
+        Repo.insert!(Series.changeset(%Series{}, %{slug: "s2", title: "S2", format: "flat"}))
 
       Repo.insert!(Chapter.changeset(%Chapter{}, valid_attrs(series1)))
       {:ok, _} = Repo.insert(Chapter.changeset(%Chapter{}, valid_attrs(series2)))

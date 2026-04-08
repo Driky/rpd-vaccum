@@ -8,7 +8,12 @@ defmodule RpdReader.CatalogTest do
   # ── Fixtures ──────────────────────────────────────────────────────────────
 
   defp series_fixture(attrs \\ %{}) do
-    defaults = %{slug: "test-series-#{System.unique_integer([:positive])}", title: "Test Series", format: "flat"}
+    defaults = %{
+      slug: "test-series-#{System.unique_integer([:positive])}",
+      title: "Test Series",
+      format: "flat"
+    }
+
     Repo.insert!(Series.changeset(%Series{}, Map.merge(defaults, attrs)))
   end
 
@@ -72,7 +77,12 @@ defmodule RpdReader.CatalogTest do
 
   describe "get_series_meta/1" do
     test "returns series_info map for existing series" do
-      series_fixture(%{slug: "my-slug", title: "My Title", format: "flat", synopsis: "A synopsis"})
+      series_fixture(%{
+        slug: "my-slug",
+        title: "My Title",
+        format: "flat",
+        synopsis: "A synopsis"
+      })
 
       info = Catalog.get_series_meta("my-slug")
 
