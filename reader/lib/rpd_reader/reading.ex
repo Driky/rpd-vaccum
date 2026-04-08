@@ -3,6 +3,7 @@ defmodule RpdReader.Reading do
 
   import Ecto.Query, warn: false
 
+  alias RpdReader.Catalog.Series
   alias RpdReader.Reading.ReadChapter
   alias RpdReader.Repo
 
@@ -11,20 +12,20 @@ defmodule RpdReader.Reading do
 
   Uses an upsert so calling this multiple times is idempotent.
   """
-  @spec mark_read(integer(), String.t(), integer()) :: :ok
-  def mark_read(user_id, series_slug, chapter_number) do
+  @spec mark_read(integer(), integer(), integer()) :: :ok
+  def mark_read(user_id, series_id, global_number) do
     now = DateTime.utc_now(:second)
 
     %ReadChapter{}
     |> ReadChapter.changeset(%{
       user_id: user_id,
-      series_slug: series_slug,
-      chapter_number: chapter_number,
+      series_id: series_id,
+      global_number: global_number,
       read_at: now
     })
     |> Repo.insert!(
       on_conflict: :nothing,
-      conflict_target: [:user_id, :series_slug, :chapter_number]
+      conflict_target: [:user_id, :series_id, :global_number]
     )
 
     :ok
@@ -33,14 +34,14 @@ defmodule RpdReader.Reading do
   @doc """
   Removes the read marker for a chapter.
   """
-  @spec mark_unread(integer(), String.t(), integer()) :: :ok
-  def mark_unread(user_id, series_slug, chapter_number) do
+  @spec mark_unread(integer(), integer(), integer()) :: :ok
+  def mark_unread(user_id, series_id, global_number) do
     Repo.delete_all(
       from(rc in ReadChapter,
         where:
           rc.user_id == ^user_id and
-            rc.series_slug == ^series_slug and
-            rc.chapter_number == ^chapter_number
+            rc.series_id == ^series_id and
+            rc.global_number == ^global_number
       )
     )
 
@@ -48,14 +49,14 @@ defmodule RpdReader.Reading do
   end
 
   @doc """
-  Returns a MapSet of chapter numbers that have been read by the user for a series.
+  Returns a MapSet of global chapter numbers that have been read by the user for a series.
   """
-  @spec list_read_numbers(integer(), String.t()) :: MapSet.t(integer())
-  def list_read_numbers(user_id, series_slug) do
+  @spec list_read_numbers(integer(), integer()) :: MapSet.t(integer())
+  def list_read_numbers(user_id, series_id) do
     Repo.all(
       from(rc in ReadChapter,
-        where: rc.user_id == ^user_id and rc.series_slug == ^series_slug,
-        select: rc.chapter_number
+        where: rc.user_id == ^user_id and rc.series_id == ^series_id,
+        select: rc.global_number
       )
     )
     |> MapSet.new()
@@ -69,10 +70,12 @@ defmodule RpdReader.Reading do
   def recently_read_series(user_id, limit \\ 4) do
     Repo.all(
       from(rc in ReadChapter,
+        join: s in Series,
+        on: rc.series_id == s.id,
         where: rc.user_id == ^user_id,
-        group_by: rc.series_slug,
+        group_by: s.slug,
         order_by: [desc: max(rc.read_at)],
-        select: rc.series_slug,
+        select: s.slug,
         limit: ^limit
       )
     )
@@ -83,9 +86,9 @@ defmodule RpdReader.Reading do
 
   Called when a series is deleted so no orphaned rows remain.
   """
-  @spec delete_series_progress(String.t()) :: :ok
-  def delete_series_progress(series_slug) do
-    Repo.delete_all(from(rc in ReadChapter, where: rc.series_slug == ^series_slug))
+  @spec delete_series_progress(integer()) :: :ok
+  def delete_series_progress(series_id) do
+    Repo.delete_all(from(rc in ReadChapter, where: rc.series_id == ^series_id))
     :ok
   end
 
@@ -93,13 +96,13 @@ defmodule RpdReader.Reading do
   Returns the next chapter number to read: the chapter immediately after the
   highest-numbered read chapter, or 1 if none has been read.
   """
-  @spec next_to_read(integer(), String.t()) :: integer()
-  def next_to_read(user_id, series_slug) do
+  @spec next_to_read(integer(), integer()) :: integer()
+  def next_to_read(user_id, series_id) do
     max_read =
       Repo.one(
         from(rc in ReadChapter,
-          where: rc.user_id == ^user_id and rc.series_slug == ^series_slug,
-          select: max(rc.chapter_number)
+          where: rc.user_id == ^user_id and rc.series_id == ^series_id,
+          select: max(rc.global_number)
         )
       )
 

@@ -22,22 +22,22 @@
 
 ## 4. Catalog Module Rewrite
 
-- [ ] 4.1 Write tests for `Catalog.list_series/0` against DB fixtures; verify return type matches existing `series_info` map shape
-- [ ] 4.2 Rewrite `Catalog.list_series/0` to query DB; keep return type identical
-- [ ] 4.3 Write tests for `Catalog.get_series_meta/1` against DB fixtures
-- [ ] 4.4 Rewrite `Catalog.get_series_meta/1` to query DB
-- [ ] 4.5 Write tests for `Catalog.list_chapters/1` against DB fixtures
-- [ ] 4.6 Rewrite `Catalog.list_chapters/1` to query DB; keep return type identical (list of `%{number, title}`)
-- [ ] 4.7 Write tests for `Catalog.get_chapter/2` (found by slug + global_number, not found returns nil)
-- [ ] 4.8 Rewrite `Catalog.get_chapter/2` to query DB; keep return type identical (`%{number, title, html}`)
-- [ ] 4.9 Write tests for `Catalog.create_series/1` (success, duplicate slug error)
-- [ ] 4.10 Implement `Catalog.create_series/1`
-- [ ] 4.11 Write tests for `Catalog.create_volume/2` (success, duplicate number error, flat-series guard)
-- [ ] 4.12 Implement `Catalog.create_volume/2`
-- [ ] 4.13 Write tests for `Catalog.create_chapter/3` (success, duplicate global_number error)
-- [ ] 4.14 Implement `Catalog.create_chapter/3`
-- [ ] 4.15 Update `Reading` context: replace `series_slug` string lookups with `series_id` integer lookups; update `delete_series_progress/1` accordingly
-- [ ] 4.16 Run full test suite; fix any regressions in `SeriesLive`, `ChapterLive`, `SeriesManagementLive`
+- [x] 4.1 Write tests for `Catalog.list_series/0` against DB fixtures; verify return type matches existing `series_info` map shape
+- [x] 4.2 Rewrite `Catalog.list_series/0` to query DB; keep return type identical
+- [x] 4.3 Write tests for `Catalog.get_series_meta/1` against DB fixtures
+- [x] 4.4 Rewrite `Catalog.get_series_meta/1` to query DB
+- [x] 4.5 Write tests for `Catalog.list_chapters/1` against DB fixtures
+- [x] 4.6 Rewrite `Catalog.list_chapters/1` to query DB; keep return type identical (list of `%{number, title}`)
+- [x] 4.7 Write tests for `Catalog.get_chapter/2` (found by slug + global_number, not found returns nil)
+- [x] 4.8 Rewrite `Catalog.get_chapter/2` to query DB; keep return type identical (`%{number, title, html}`)
+- [x] 4.9 Write tests for `Catalog.create_series/1` (success, duplicate slug error)
+- [x] 4.10 Implement `Catalog.create_series/1`
+- [x] 4.11 Write tests for `Catalog.create_volume/2` (success, duplicate number error, flat-series guard)
+- [x] 4.12 Implement `Catalog.create_volume/2`
+- [x] 4.13 Write tests for `Catalog.create_chapter/3` (success, duplicate global_number error)
+- [x] 4.14 Implement `Catalog.create_chapter/3`
+- [x] 4.15 Update `Reading` context: replace `series_slug` string lookups with `series_id` integer lookups; update `delete_series_progress/1` accordingly
+- [x] 4.16 Run full test suite; fix any regressions in `SeriesLive`, `ChapterLive`, `SeriesManagementLive`
 
 ## 5. Seed Logic and Release Orchestration
 

@@ -66,15 +66,18 @@ defmodule RpdReaderWeb.SeriesLive do
     user = socket.assigns.current_scope.user
     meta = Catalog.get_series_meta(series_slug)
 
-    read_numbers = Reading.list_read_numbers(user.id, series_slug)
-    next_chapter = Reading.next_to_read(user.id, series_slug)
+    series_id = if meta, do: meta.id, else: nil
+
+    read_numbers = if series_id, do: Reading.list_read_numbers(user.id, series_id), else: MapSet.new()
+    next_chapter = if series_id, do: Reading.next_to_read(user.id, series_id), else: 1
 
     socket
-    |> assign(:page_title, meta.title)
+    |> assign(:page_title, (meta && meta.title) || series_slug)
     |> assign(:series_slug, series_slug)
-    |> assign(:series_title, meta.title)
-    |> assign(:synopsis, meta.synopsis)
-    |> assign(:cover_filename, meta.cover_filename)
+    |> assign(:series_id, series_id)
+    |> assign(:series_title, (meta && meta.title) || series_slug)
+    |> assign(:synopsis, meta && meta.synopsis)
+    |> assign(:cover_filename, meta && meta.cover_filename)
     |> assign(:chapters, chapters)
     |> assign(:read_numbers, read_numbers)
     |> assign(:next_chapter, next_chapter)
@@ -103,7 +106,7 @@ defmodule RpdReaderWeb.SeriesLive do
 
     socket =
       if series do
-        next_chapter = Reading.next_to_read(user.id, slug)
+        next_chapter = Reading.next_to_read(user.id, series.id)
         assign(socket, :modal_series, Map.put(series, :next_chapter, next_chapter))
       else
         socket
@@ -120,18 +123,18 @@ defmodule RpdReaderWeb.SeriesLive do
   def handle_event("toggle_read", %{"number" => n}, socket) do
     number = String.to_integer(n)
     user = socket.assigns.current_scope.user
-    series = socket.assigns.series_slug
+    series_id = socket.assigns.series_id
 
     read_numbers =
       if MapSet.member?(socket.assigns.read_numbers, number) do
-        Reading.mark_unread(user.id, series, number)
+        if series_id, do: Reading.mark_unread(user.id, series_id, number)
         MapSet.delete(socket.assigns.read_numbers, number)
       else
-        Reading.mark_read(user.id, series, number)
+        if series_id, do: Reading.mark_read(user.id, series_id, number)
         MapSet.put(socket.assigns.read_numbers, number)
       end
 
-    next_chapter = Reading.next_to_read(user.id, series)
+    next_chapter = if series_id, do: Reading.next_to_read(user.id, series_id), else: 1
 
     {:noreply, assign(socket, read_numbers: read_numbers, next_chapter: next_chapter)}
   end

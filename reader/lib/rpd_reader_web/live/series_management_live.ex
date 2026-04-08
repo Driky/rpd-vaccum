@@ -81,13 +81,18 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   end
 
   def handle_event("delete_series", %{"slug" => slug}, socket) do
-    with :ok <- Catalog.delete_series(slug),
-         :ok <- Reading.delete_series_progress(slug) do
-      {:noreply,
-       socket
-       |> assign(:series, Catalog.list_series())
-       |> put_flash(:info, "Series deleted.")}
-    else
+    series_entry = Enum.find(socket.assigns.series, &(&1.slug == slug))
+    series_id = series_entry && series_entry.id
+
+    if series_id, do: Reading.delete_series_progress(series_id)
+
+    case Catalog.delete_series(slug) do
+      :ok ->
+        {:noreply,
+         socket
+         |> assign(:series, Catalog.list_series())
+         |> put_flash(:info, "Series deleted.")}
+
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, "Failed to delete: #{inspect(reason)}")}
     end

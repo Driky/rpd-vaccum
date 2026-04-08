@@ -33,22 +33,26 @@ defmodule RpdReaderWeb.ChapterLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_params(%{"series" => series, "chapter" => chapter_str}, _uri, socket) do
+  def handle_params(%{"series" => series_slug, "chapter" => chapter_str}, _uri, socket) do
     number = parse_number(chapter_str)
     user = socket.assigns.current_scope.user
 
-    chapter = Catalog.get_chapter(series, number)
-    is_read = MapSet.member?(Reading.list_read_numbers(user.id, series), number)
+    series_meta = Catalog.get_series_meta(series_slug)
+    series_id = if series_meta, do: series_meta.id, else: nil
+
+    chapter = Catalog.get_chapter(series_slug, number)
+    is_read = if series_id, do: MapSet.member?(Reading.list_read_numbers(user.id, series_id), number), else: false
 
     socket =
       socket
-      |> assign(:series, series)
-      |> assign(:series_title, humanize(series))
+      |> assign(:series, series_slug)
+      |> assign(:series_id, series_id)
+      |> assign(:series_title, (series_meta && series_meta.title) || humanize(series_slug))
       |> assign(:number, number)
       |> assign(:chapter, chapter)
       |> assign(:is_read, is_read)
       |> assign(:page_title, chapter_title(chapter, number))
-      |> preload_adjacent(series, number)
+      |> preload_adjacent(series_slug, number)
 
     {:noreply, socket}
   end
@@ -92,7 +96,11 @@ defmodule RpdReaderWeb.ChapterLive do
 
   def handle_event("chapter_read", _params, socket) do
     user = socket.assigns.current_scope.user
-    Reading.mark_read(user.id, socket.assigns.series, socket.assigns.number)
+
+    if socket.assigns.series_id do
+      Reading.mark_read(user.id, socket.assigns.series_id, socket.assigns.number)
+    end
+
     {:noreply, assign(socket, :is_read, true)}
   end
 

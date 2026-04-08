@@ -19,8 +19,8 @@ defmodule RpdReader.Reading.ReadChapter do
   @doc false
   def changeset(read_chapter, attrs) do
     read_chapter
-    |> cast(attrs, [:user_id, :series_slug, :chapter_number, :read_at])
-    |> validate_required([:user_id, :series_slug, :chapter_number, :read_at])
-    |> unique_constraint([:user_id, :series_slug, :chapter_number])
+    |> cast(attrs, [:user_id, :series_id, :global_number, :read_at])
+    |> validate_required([:user_id, :series_id, :global_number, :read_at])
+    |> unique_constraint([:user_id, :series_id, :global_number])
   end
 end

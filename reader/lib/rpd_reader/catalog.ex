@@ -1,26 +1,31 @@
 defmodule RpdReader.Catalog do
   @moduledoc """
-  Reads series and chapter data from the chapters filesystem.
+  Context for series, volumes, and chapter data.
 
-  All data is read on demand from disk — no caching or database.
-  The chapters directory is configured via `Application.get_env(:rpd_reader, :chapters_dir)`.
+  Chapter content is stored in SQLite. Cover images and scrapper metadata
+  (`meta.json`) remain on the filesystem.
 
-  Directory structure expected:
+  Directory structure used for covers and meta:
       chapters/
         {series-slug}/
-          chapter-0001.md
-          chapter-0002.md
-          meta.json          (optional, written by the scrapper)
+          meta.json          (written by the scrapper)
           cover.jpg          (optional, written by the scrapper)
   """
+
+  import Ecto.Query, warn: false
+
+  alias RpdReader.Catalog.{Chapter, Series, Volume}
+  alias RpdReader.Repo
 
   @chapters_dir Application.compile_env(:rpd_reader, :chapters_dir)
 
   # ── Types ────────────────────────────────────────────────────────────────
 
   @type series_info :: %{
+          id: pos_integer(),
           slug: String.t(),
           title: String.t(),
+          format: String.t(),
           chapter_count: non_neg_integer(),
           synopsis: String.t() | nil,
           cover_filename: String.t() | nil,
@@ -43,98 +48,141 @@ defmodule RpdReader.Catalog do
   # ── Public API ───────────────────────────────────────────────────────────
 
   @doc """
-  List all available series from the chapters directory.
+  List all available series from the database.
 
   Returns a list of series sorted alphabetically by slug, each enriched with
-  metadata from meta.json (if present): title, synopsis, cover_filename,
-  last_scraped_at, last_chapter.
+  cover filename, cover hue and scrapper metadata from meta.json (if present).
   """
   @spec list_series() :: [series_info()]
   def list_series do
-    case File.ls(@chapters_dir) do
-      {:ok, entries} ->
-        entries
-        |> Enum.filter(fn entry ->
-          File.dir?(Path.join(@chapters_dir, entry))
-        end)
-        |> Enum.sort()
-        |> Enum.map(&build_series_info/1)
+    chapter_counts =
+      Repo.all(
+        from(c in Chapter, group_by: c.series_id, select: {c.series_id, count(c.id)})
+      )
+      |> Map.new()
 
-      {:error, _} ->
-        []
-    end
+    Repo.all(from(s in Series, order_by: s.slug))
+    |> Enum.map(&build_series_info(&1, Map.get(chapter_counts, &1.id, 0)))
   end
 
   @doc """
   Return enriched metadata for a single series.
 
-  Returns a series_info map for the given slug, reading meta.json if present.
-  Used by the series detail page.
+  Returns a `series_info` map for the given slug, or `nil` if not found.
   """
-  @spec get_series_meta(String.t()) :: series_info()
+  @spec get_series_meta(String.t()) :: series_info() | nil
   def get_series_meta(slug) do
-    build_series_info(slug)
+    case Repo.get_by(Series, slug: slug) do
+      nil -> nil
+      series ->
+        count = Repo.aggregate(from(c in Chapter, where: c.series_id == ^series.id), :count)
+        build_series_info(series, count)
+    end
   end
 
   @doc """
-  List all chapters for a series, sorted by chapter number.
+  List all chapters for a series, sorted by global_number.
 
   Returns an empty list if the series does not exist.
   """
   @spec list_chapters(String.t()) :: [chapter_summary()]
   def list_chapters(series_slug) do
-    dir = Path.join(@chapters_dir, series_slug)
-
-    case File.ls(dir) do
-      {:ok, files} ->
-        files
-        |> Enum.filter(&String.ends_with?(&1, ".md"))
-        |> Enum.sort()
-        |> Enum.map(fn filename ->
-          number = parse_chapter_number(filename)
-          path = Path.join(dir, filename)
-          title = read_title(path) || "Chapter #{number}"
-          %{number: number, title: title}
-        end)
-        |> Enum.filter(fn %{number: n} -> n > 0 end)
-
-      {:error, _} ->
+    case Repo.get_by(Series, slug: series_slug) do
+      nil ->
         []
+
+      series ->
+        Repo.all(
+          from(c in Chapter,
+            where: c.series_id == ^series.id,
+            order_by: c.global_number,
+            select: %{number: c.global_number, title: c.title}
+          )
+        )
     end
   end
 
   @doc """
-  Get the content of a single chapter, parsed to HTML.
+  Get the content of a single chapter by series slug and global number.
 
-  Returns `nil` if the series or chapter does not exist (e.g. paywalled chapters).
+  Returns `nil` if the series or chapter does not exist.
   """
   @spec get_chapter(String.t(), pos_integer()) :: chapter() | nil
   def get_chapter(series_slug, number) when is_integer(number) and number > 0 do
-    filename = "chapter-#{String.pad_leading(Integer.to_string(number), 4, "0")}.md"
-    path = Path.join([@chapters_dir, series_slug, filename])
+    result =
+      Repo.one(
+        from(c in Chapter,
+          join: s in Series,
+          on: c.series_id == s.id,
+          where: s.slug == ^series_slug and c.global_number == ^number,
+          select: %{number: c.global_number, title: c.title, html: c.content_html}
+        )
+      )
 
-    case File.read(path) do
-      {:ok, content} ->
-        title = read_title_from_content(content) || "Chapter #{number}"
-        html = markdown_to_html(content)
-        %{number: number, title: title, html: html}
-
-      {:error, _} ->
-        nil
-    end
+    result
   end
 
   def get_chapter(_series_slug, _number), do: nil
 
-  # ── Private helpers ───────────────────────────────────────────────────────
+  @doc """
+  Create a new series.
+
+  Returns `{:ok, series}` on success or `{:error, changeset}` on failure.
+  """
+  @spec create_series(map()) :: {:ok, Series.t()} | {:error, Ecto.Changeset.t()}
+  def create_series(attrs) do
+    %Series{}
+    |> Series.changeset(attrs)
+    |> Repo.insert()
+  end
+
+  @doc """
+  Create a volume for a volumed series.
+
+  Returns `{:error, :flat_series}` if the series is not volumed.
+  Returns `{:ok, volume}` on success or `{:error, changeset}` on failure.
+  """
+  @spec create_volume(Series.t(), map()) ::
+          {:ok, Volume.t()} | {:error, Ecto.Changeset.t()} | {:error, :flat_series}
+  def create_volume(%Series{format: "flat"}, _attrs), do: {:error, :flat_series}
+
+  def create_volume(%Series{} = series, attrs) do
+    %Volume{}
+    |> Volume.changeset(Map.put(attrs, :series_id, series.id))
+    |> Repo.insert()
+  end
+
+  @doc """
+  Create a chapter for a series, optionally in a volume.
+
+  `volume` may be `nil` for flat series or chapters without a volume assignment.
+  Returns `{:ok, chapter}` on success or `{:error, changeset}` on failure.
+  """
+  @spec create_chapter(Series.t(), Volume.t() | nil, map()) ::
+          {:ok, Chapter.t()} | {:error, Ecto.Changeset.t()}
+  def create_chapter(%Series{} = series, volume, attrs) do
+    volume_id = if volume, do: volume.id, else: nil
+
+    attrs
+    |> Map.put(:series_id, series.id)
+    |> Map.put(:volume_id, volume_id)
+    |> then(&Chapter.changeset(%Chapter{}, &1))
+    |> Repo.insert()
+  end
 
   @doc """
   Delete a series directory and all its contents from the filesystem.
+  Also deletes the series record from the database (cascades to volumes and chapters).
 
   Returns `:ok` on success, `{:error, reason}` on failure.
   """
   @spec delete_series(String.t()) :: :ok | {:error, term()}
   def delete_series(slug) do
+    case Repo.get_by(Series, slug: slug) do
+      nil -> :ok
+      series -> Repo.delete!(series)
+    end
+
     dir = Path.join(@chapters_dir, slug)
 
     case File.rm_rf(dir) do
@@ -184,23 +232,31 @@ defmodule RpdReader.Catalog do
     end
   end
 
-  @spec build_series_info(String.t()) :: series_info()
-  defp build_series_info(slug) do
-    dir = Path.join(@chapters_dir, slug)
-    count = dir |> File.ls!() |> Enum.count(&String.ends_with?(&1, ".md"))
-    meta = read_meta(slug)
-    cover = find_cover_filename(slug)
+  # ── Private helpers ───────────────────────────────────────────────────────
+
+  @spec build_series_info(Series.t(), non_neg_integer()) :: series_info()
+  defp build_series_info(%Series{} = series, chapter_count) do
+    meta = read_meta(series.slug)
+    cover = find_cover_filename(series.slug)
+    last_chapter = meta["last_chapter"] || max_global_number(series.id)
 
     %{
-      slug: slug,
-      title: meta["title_override"] || meta["title"] || humanize(slug),
-      chapter_count: count,
-      synopsis: meta["synopsis_override"] || meta["synopsis"],
+      id: series.id,
+      slug: series.slug,
+      title: series.title,
+      format: series.format,
+      chapter_count: chapter_count,
+      synopsis: series.synopsis,
       cover_filename: cover,
-      cover_hue: slug_hue(slug),
+      cover_hue: slug_hue(series.slug),
       last_scraped_at: meta["last_scraped_at"],
-      last_chapter: meta["last_chapter"]
+      last_chapter: last_chapter
     }
+  end
+
+  @spec max_global_number(integer()) :: non_neg_integer() | nil
+  defp max_global_number(series_id) do
+    Repo.aggregate(from(c in Chapter, where: c.series_id == ^series_id), :max, :global_number)
   end
 
   @spec maybe_put(map(), String.t(), String.t() | nil) :: map()
@@ -221,57 +277,4 @@ defmodule RpdReader.Catalog do
 
   @spec slug_hue(String.t()) :: non_neg_integer()
   defp slug_hue(slug), do: :erlang.phash2(slug, 360)
-
-  @spec humanize(String.t()) :: String.t()
-  defp humanize(slug) do
-    slug |> String.split("-") |> Enum.map_join(" ", &String.capitalize/1)
-  end
-
-  @spec parse_chapter_number(String.t()) :: non_neg_integer()
-  defp parse_chapter_number(filename) do
-    # Expects "chapter-0042.md" format
-    case Regex.run(~r/chapter-(\d+)\.md/, filename) do
-      [_, num_str] -> String.to_integer(num_str)
-      _ -> 0
-    end
-  end
-
-  @spec read_title(Path.t()) :: String.t() | nil
-  defp read_title(path) do
-    case File.open(path, [:read]) do
-      {:ok, io} ->
-        title = IO.read(io, :line) |> parse_h1_line()
-        File.close(io)
-        title
-
-      {:error, _} ->
-        nil
-    end
-  end
-
-  @spec read_title_from_content(String.t()) :: String.t() | nil
-  defp read_title_from_content(content) do
-    content
-    |> String.split("\n", parts: 2)
-    |> List.first("")
-    |> parse_h1_line()
-  end
-
-  @spec parse_h1_line(String.t() | :eof) :: String.t() | nil
-  defp parse_h1_line(:eof), do: nil
-
-  defp parse_h1_line(line) do
-    case Regex.run(~r/^#\s+(.+)$/, String.trim(line)) do
-      [_, title] -> String.trim(title)
-      _ -> nil
-    end
-  end
-
-  @spec markdown_to_html(String.t()) :: String.t()
-  defp markdown_to_html(markdown) do
-    case Earmark.as_html(markdown) do
-      {:ok, html, _warnings} -> html
-      {:error, html, _errors} -> html
-    end
-  end
 end
