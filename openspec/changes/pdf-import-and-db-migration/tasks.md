@@ -83,12 +83,12 @@
 
 ## 9. Docker
 
-- [ ] 9.1 Add `poppler-utils` to the `apt-get install` line in the runtime stage of the root `Dockerfile`
+- [x] 9.1 Add `poppler-utils` to the `apt-get install` line in the runtime stage of the root `Dockerfile`
 - [ ] 9.2 Verify locally: `docker build` succeeds and `pdftotext --version` is runnable in the image
 
 ## 10. Scrapper Handoff Document
 
-- [ ] 10.1 Write `docs/scrapper-db-migration-explore.md`: a ready-to-use `/opsx:explore` prompt for the follow-on scrapper DB integration change, covering current scrapper write path (`.md` files), new DB schema (series/volumes/chapters), integration options (Python SQLite client vs Phoenix API endpoint), and key open questions
+- [x] 10.1 Write `docs/scrapper-db-migration-explore.md`: a ready-to-use `/opsx:explore` prompt for the follow-on scrapper DB integration change, covering current scrapper write path (`.md` files), new DB schema (series/volumes/chapters), integration options (Python SQLite client vs Phoenix API endpoint), and key open questions
 
 ## 11. Deploy & Verify
 
