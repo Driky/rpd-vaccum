@@ -34,7 +34,7 @@ defmodule RpdReader.Catalog.VolumeTest do
       Repo.insert!(Volume.changeset(%Volume{}, attrs))
 
       {:error, changeset} = Repo.insert(Volume.changeset(%Volume{}, attrs))
-      assert %{series_id: ["has already been taken"]} = errors_on(changeset)
+      assert %{number: ["has already been taken"]} = errors_on(changeset)
     end
 
     test "title is optional" do

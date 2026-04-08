@@ -188,7 +188,7 @@ defmodule RpdReader.CatalogTest do
       Catalog.create_volume(series, %{number: 1})
 
       assert {:error, changeset} = Catalog.create_volume(series, %{number: 1})
-      assert %{series_id: ["has already been taken"]} = errors_on(changeset)
+      assert %{number: ["has already been taken"]} = errors_on(changeset)
     end
 
     test "returns error when trying to add volume to flat series" do

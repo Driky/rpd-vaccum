@@ -147,8 +147,10 @@ defmodule RpdReader.Catalog do
   def create_volume(%Series{format: "flat"}, _attrs), do: {:error, :flat_series}
 
   def create_volume(%Series{} = series, attrs) do
+    string_attrs = stringify_keys(attrs)
+
     %Volume{}
-    |> Volume.changeset(Map.put(attrs, :series_id, series.id))
+    |> Volume.changeset(Map.put(string_attrs, "series_id", series.id))
     |> Repo.insert()
   end
 
@@ -162,10 +164,11 @@ defmodule RpdReader.Catalog do
           {:ok, Chapter.t()} | {:error, Ecto.Changeset.t()}
   def create_chapter(%Series{} = series, volume, attrs) do
     volume_id = if volume, do: volume.id, else: nil
+    string_attrs = stringify_keys(attrs)
 
-    attrs
-    |> Map.put(:series_id, series.id)
-    |> Map.put(:volume_id, volume_id)
+    string_attrs
+    |> Map.put("series_id", series.id)
+    |> Map.put("volume_id", volume_id)
     |> then(&Chapter.changeset(%Chapter{}, &1))
     |> Repo.insert()
   end
@@ -277,4 +280,7 @@ defmodule RpdReader.Catalog do
 
   @spec slug_hue(String.t()) :: non_neg_integer()
   defp slug_hue(slug), do: :erlang.phash2(slug, 360)
+
+  @spec stringify_keys(map()) :: map()
+  defp stringify_keys(attrs), do: Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
 end

@@ -1,8 +1,11 @@
 defmodule RpdReaderWeb.SeriesManagementLive do
   @moduledoc """
-  Series management page.
+  Series management page (admin only).
 
-  Allows users to:
+  Allows admins to:
+  - Create a new series (slug, title, format).
+  - Create volumes for volumed series.
+  - Upload a PDF to import a chapter.
   - Delete a series (removes the filesystem directory + all reading-progress records).
   - Override the scraped title/synopsis stored in meta.json. Overrides survive
     re-scraping because the scrapper only writes `title`/`synopsis`, never
@@ -12,7 +15,10 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   use RpdReaderWeb, :live_view
 
   alias RpdReader.Catalog
+  alias RpdReader.Catalog.{Series, Volume}
+  alias RpdReader.PdfImporter
   alias RpdReader.Reading
+  alias RpdReader.Repo
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -22,7 +28,14 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:series, Catalog.list_series())
      |> assign(:editing_slug, nil)
      |> assign(:edit_form, nil)
-     |> assign(:modal_dirty, false)}
+     |> assign(:modal_dirty, false)
+     |> assign(:add_series_form, nil)
+     |> assign(:add_volume_form, nil)
+     |> assign(:add_volume_series_id, nil)
+     |> assign(:upload_series_id, nil)
+     |> assign(:upload_form, nil)
+     |> assign(:upload_preview, nil)
+     |> allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)}
   end
 
   @impl Phoenix.LiveView
@@ -30,12 +43,165 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     {:noreply, socket}
   end
 
+  # ── Add Series ────────────────────────────────────────────────────────────
+
   @impl Phoenix.LiveView
+  def handle_event("open_add_series", _params, socket) do
+    form = build_series_form(%{})
+    {:noreply, assign(socket, :add_series_form, form)}
+  end
+
+  def handle_event("close_add_series", _params, socket) do
+    {:noreply, assign(socket, :add_series_form, nil)}
+  end
+
+  def handle_event("create_series", %{"series" => params}, socket) do
+    case Catalog.create_series(params) do
+      {:ok, _series} ->
+        {:noreply,
+         socket
+         |> assign(:add_series_form, nil)
+         |> assign(:series, Catalog.list_series())
+         |> put_flash(:info, "Series created.")}
+
+      {:error, changeset} ->
+        {:noreply, assign(socket, :add_series_form, to_form(changeset, as: :series))}
+    end
+  end
+
+  # ── Add Volume ────────────────────────────────────────────────────────────
+
+  def handle_event("open_add_volume", %{"series-id" => series_id}, socket) do
+    series_id = String.to_integer(series_id)
+    form = build_volume_form(%{})
+
+    {:noreply,
+     socket
+     |> assign(:add_volume_series_id, series_id)
+     |> assign(:add_volume_form, form)}
+  end
+
+  def handle_event("close_add_volume", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:add_volume_series_id, nil)
+     |> assign(:add_volume_form, nil)}
+  end
+
+  def handle_event("create_volume", %{"volume" => params}, socket) do
+    series = Repo.get!(Series, socket.assigns.add_volume_series_id)
+
+    case Catalog.create_volume(series, params) do
+      {:ok, _volume} ->
+        {:noreply,
+         socket
+         |> assign(:add_volume_series_id, nil)
+         |> assign(:add_volume_form, nil)
+         |> assign(:series, Catalog.list_series())
+         |> put_flash(:info, "Volume created.")}
+
+      {:error, changeset} ->
+        {:noreply, assign(socket, :add_volume_form, to_form(changeset, as: :volume))}
+    end
+  end
+
+  # ── PDF Upload ────────────────────────────────────────────────────────────
+
+  def handle_event("open_upload", %{"series-id" => series_id}, socket) do
+    series_id = String.to_integer(series_id)
+    form = to_form(%{"global_number" => "", "volume_number" => ""}, as: :upload)
+
+    {:noreply,
+     socket
+     |> assign(:upload_series_id, series_id)
+     |> assign(:upload_form, form)
+     |> assign(:upload_preview, nil)}
+  end
+
+  def handle_event("close_upload", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:upload_series_id, nil)
+     |> assign(:upload_form, nil)
+     |> assign(:upload_preview, nil)}
+  end
+
+  def handle_event("validate_upload", %{"upload" => params}, socket) do
+    form = to_form(params, as: :upload)
+    {:noreply, assign(socket, :upload_form, form)}
+  end
+
+  def handle_event("process_upload", %{"upload" => params}, socket) do
+    series = Repo.get!(Series, socket.assigns.upload_series_id)
+
+    result =
+      consume_uploaded_entries(socket, :chapter_pdf, fn %{path: path}, _entry ->
+        case PdfImporter.import(series, path) do
+          {:ok, attrs} -> {:ok, {:ok, attrs}}
+          {:error, reason} -> {:ok, {:error, reason}}
+        end
+      end)
+
+    case result do
+      [{:ok, attrs}] ->
+        preview = Map.merge(attrs, %{
+          global_number: parse_int(params["global_number"]),
+          volume_number: parse_int(params["volume_number"])
+        })
+
+        {:noreply,
+         socket
+         |> assign(:upload_preview, preview)
+         |> assign(:upload_form, to_form(params, as: :upload))}
+
+      [{:error, reason}] ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "PDF extraction failed: #{inspect(reason)}")
+         |> assign(:upload_form, to_form(params, as: :upload))}
+
+      [] ->
+        {:noreply, put_flash(socket, :error, "No PDF file selected.")}
+    end
+  end
+
+  def handle_event("confirm_chapter", _params, socket) do
+    preview = socket.assigns.upload_preview
+    series = Repo.get!(Series, socket.assigns.upload_series_id)
+
+    attrs = %{
+      global_number: preview.global_number,
+      volume_number: preview.volume_number,
+      title: preview.title,
+      content: preview.content,
+      content_html: preview.content_html,
+      word_count: preview.word_count,
+      source: "pdf"
+    }
+
+    case Catalog.create_chapter(series, nil, attrs) do
+      {:ok, _chapter} ->
+        {:noreply,
+         socket
+         |> assign(:upload_series_id, nil)
+         |> assign(:upload_form, nil)
+         |> assign(:upload_preview, nil)
+         |> assign(:series, Catalog.list_series())
+         |> put_flash(:info, "Chapter imported.")}
+
+      {:error, changeset} ->
+        errors = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
+        msg = errors |> Enum.map_join(", ", fn {k, v} -> "#{k}: #{Enum.join(v, ", ")}" end)
+        {:noreply, put_flash(socket, :error, "Failed to save chapter: #{msg}")}
+    end
+  end
+
+  # ── Edit Series (existing) ────────────────────────────────────────────────
+
   def handle_event("open_edit", %{"slug" => slug}, socket) do
     meta = Catalog.read_meta(slug)
     series_info = Enum.find(socket.assigns.series, &(&1.slug == slug))
 
-    # Pre-fill with override if present, otherwise use the (possibly scraped) value
     title_value =
       meta["title_override"] || meta["title"] || (series_info && series_info.title) || ""
 
@@ -98,21 +264,33 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     end
   end
 
+  # ── Render ────────────────────────────────────────────────────────────────
+
   @impl Phoenix.LiveView
   def render(assigns) do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
         <%!-- Header --%>
-        <div class="mb-8">
-          <.link
-            navigate={~p"/"}
-            class="text-sm hover:underline mb-3 inline-block"
-            style="color: var(--reader-accent)"
+        <div class="flex items-center justify-between mb-8">
+          <div>
+            <.link
+              navigate={~p"/"}
+              class="text-sm hover:underline mb-3 inline-block"
+              style="color: var(--reader-accent)"
+            >
+              ← Library
+            </.link>
+            <h1 class="text-3xl font-bold" style="color: var(--reader-fg)">Series Management</h1>
+          </div>
+          <button
+            id="open-add-series"
+            phx-click="open_add_series"
+            class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+            style="background-color: var(--reader-accent); color: #fff"
           >
-            ← Library
-          </.link>
-          <h1 class="text-3xl font-bold" style="color: var(--reader-fg)">Series Management</h1>
+            + Add Series
+          </button>
         </div>
 
         <%!-- Flash --%>
@@ -131,6 +309,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
           <div class="grid gap-3">
             <%= for s <- @series do %>
               <div
+                data-series-slug={s.slug}
                 class="flex items-center gap-4 rounded-lg p-4"
                 style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
               >
@@ -155,12 +334,33 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                 <div class="flex-1 min-w-0">
                   <p class="font-semibold" style="color: var(--reader-fg)">{s.title}</p>
                   <p class="text-sm mt-0.5" style="color: var(--reader-fg-muted)">
-                    {s.slug} · {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
+                    {s.slug} · {s.format} · {s.chapter_count} chapter{if s.chapter_count != 1,
+                      do: "s",
+                      else: ""}
                   </p>
                 </div>
 
                 <%!-- Actions --%>
                 <div class="flex items-center gap-2 shrink-0">
+                  <%= if s.format == "volumed" do %>
+                    <button
+                      id={"open-add-volume-#{s.id}"}
+                      phx-click="open_add_volume"
+                      phx-value-series-id={s.id}
+                      class="px-3 py-1.5 rounded text-sm font-medium transition-opacity hover:opacity-70"
+                      style="background-color: var(--reader-border); color: var(--reader-fg)"
+                    >
+                      + Vol
+                    </button>
+                  <% end %>
+                  <button
+                    phx-click="open_upload"
+                    phx-value-series-id={s.id}
+                    class="px-3 py-1.5 rounded text-sm font-medium transition-opacity hover:opacity-70"
+                    style="background-color: var(--reader-border); color: var(--reader-fg)"
+                  >
+                    + Ch
+                  </button>
                   <button
                     phx-click="open_edit"
                     phx-value-slug={s.slug}
@@ -186,7 +386,227 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       </div>
     </div>
 
-    <%!-- Edit modal --%>
+    <%!-- Add Series modal --%>
+    <%= if @add_series_form do %>
+      <div
+        class="fixed inset-0 z-40 flex items-center justify-center p-4"
+        style="background-color: rgba(0,0,0,0.5)"
+        phx-click="close_add_series"
+      >
+        <div
+          class="w-full max-w-md rounded-xl p-6 shadow-2xl"
+          onclick="event.stopPropagation()"
+          style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+        >
+          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Series</h2>
+          <.form for={@add_series_form} id="add-series-form" phx-submit="create_series">
+            <div class="mb-4">
+              <.input
+                field={@add_series_form[:slug]}
+                type="text"
+                label="Slug"
+                placeholder="my-series-name"
+              />
+            </div>
+            <div class="mb-4">
+              <.input field={@add_series_form[:title]} type="text" label="Title" />
+            </div>
+            <div class="mb-6">
+              <.input
+                field={@add_series_form[:format]}
+                type="select"
+                label="Format"
+                options={[{"Flat (no volumes)", "flat"}, {"Volumed", "volumed"}]}
+              />
+            </div>
+            <div class="flex justify-end gap-3">
+              <button
+                type="button"
+                phx-click="close_add_series"
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
+                style="background-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+                style="background-color: var(--reader-accent); color: #fff"
+              >
+                Create
+              </button>
+            </div>
+          </.form>
+        </div>
+      </div>
+    <% end %>
+
+    <%!-- Add Volume modal --%>
+    <%= if @add_volume_form do %>
+      <div
+        class="fixed inset-0 z-40 flex items-center justify-center p-4"
+        style="background-color: rgba(0,0,0,0.5)"
+        phx-click="close_add_volume"
+      >
+        <div
+          class="w-full max-w-md rounded-xl p-6 shadow-2xl"
+          onclick="event.stopPropagation()"
+          style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+        >
+          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Volume</h2>
+          <.form for={@add_volume_form} id="add-volume-form" phx-submit="create_volume">
+            <div class="mb-4">
+              <.input field={@add_volume_form[:number]} type="number" label="Volume Number" min="1" />
+            </div>
+            <div class="mb-6">
+              <.input
+                field={@add_volume_form[:title]}
+                type="text"
+                label="Title (optional)"
+                placeholder="Volume 1"
+              />
+            </div>
+            <div class="flex justify-end gap-3">
+              <button
+                type="button"
+                phx-click="close_add_volume"
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
+                style="background-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+                style="background-color: var(--reader-accent); color: #fff"
+              >
+                Create
+              </button>
+            </div>
+          </.form>
+        </div>
+      </div>
+    <% end %>
+
+    <%!-- PDF Upload modal --%>
+    <%= if @upload_form do %>
+      <div
+        class="fixed inset-0 z-40 flex items-center justify-center p-4"
+        style="background-color: rgba(0,0,0,0.5)"
+        phx-click="close_upload"
+      >
+        <div
+          class="w-full max-w-md rounded-xl p-6 shadow-2xl"
+          onclick="event.stopPropagation()"
+          style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+        >
+          <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Chapter via PDF</h2>
+
+          <%= if @upload_preview do %>
+            <%!-- Preview step --%>
+            <div
+              class="mb-4 p-4 rounded-lg"
+              style="background-color: var(--reader-bg); border: 1px solid var(--reader-border)"
+            >
+              <p class="text-sm font-medium mb-1" style="color: var(--reader-fg-muted)">
+                Extracted title
+              </p>
+              <p class="font-semibold" style="color: var(--reader-fg)">{@upload_preview.title}</p>
+              <p class="text-sm mt-2" style="color: var(--reader-fg-muted)">
+                {@upload_preview.word_count} words · Ch. {@upload_preview.global_number}
+              </p>
+            </div>
+            <div class="flex justify-end gap-3">
+              <button
+                type="button"
+                phx-click="close_upload"
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
+                style="background-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                phx-click="confirm_chapter"
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+                style="background-color: var(--reader-accent); color: #fff"
+              >
+                Confirm & Save
+              </button>
+            </div>
+          <% else %>
+            <%!-- Upload step --%>
+            <.form
+              for={@upload_form}
+              id="upload-chapter-form"
+              phx-submit="process_upload"
+              phx-change="validate_upload"
+            >
+              <div class="mb-4">
+                <label class="block text-sm font-medium mb-2" style="color: var(--reader-fg)">
+                  PDF File
+                </label>
+                <div
+                  class="rounded-lg p-4 text-center border-2 border-dashed"
+                  style="border-color: var(--reader-border)"
+                  phx-drop-target={@uploads.chapter_pdf.ref}
+                >
+                  <.live_file_input upload={@uploads.chapter_pdf} class="hidden" id="chapter-pdf-input" />
+                  <label
+                    for="chapter-pdf-input"
+                    class="cursor-pointer text-sm"
+                    style="color: var(--reader-accent)"
+                  >
+                    Click to select or drag a PDF here
+                  </label>
+                  <%= for entry <- @uploads.chapter_pdf.entries do %>
+                    <p class="mt-2 text-sm" style="color: var(--reader-fg)">{entry.client_name}</p>
+                    <%= for err <- upload_errors(@uploads.chapter_pdf, entry) do %>
+                      <p class="text-sm text-red-500">{error_to_string(err)}</p>
+                    <% end %>
+                  <% end %>
+                </div>
+              </div>
+              <div class="mb-4">
+                <.input
+                  field={@upload_form[:global_number]}
+                  type="number"
+                  label="Chapter Number (global)"
+                  min="1"
+                />
+              </div>
+              <div class="mb-6">
+                <.input
+                  field={@upload_form[:volume_number]}
+                  type="number"
+                  label="Volume Chapter Number (optional)"
+                  min="1"
+                />
+              </div>
+              <div class="flex justify-end gap-3">
+                <button
+                  type="button"
+                  phx-click="close_upload"
+                  class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
+                  style="background-color: var(--reader-border); color: var(--reader-fg)"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+                  style="background-color: var(--reader-accent); color: #fff"
+                >
+                  Process PDF
+                </button>
+              </div>
+            </.form>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
+    <%!-- Edit modal (existing) --%>
     <%= if @editing_slug do %>
       <div
         class="fixed inset-0 z-40 flex items-center justify-center p-4"
@@ -202,37 +622,10 @@ defmodule RpdReaderWeb.SeriesManagementLive do
           <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Edit Series</h2>
           <.form for={@edit_form} phx-submit="save_edit" phx-change="edit_changed">
             <div class="mb-4">
-              <label
-                for={@edit_form[:title].id}
-                class="block text-sm font-medium mb-1"
-                style="color: var(--reader-fg)"
-              >
-                Title
-              </label>
-              <input
-                id={@edit_form[:title].id}
-                name={@edit_form[:title].name}
-                type="text"
-                value={@edit_form[:title].value}
-                class="w-full rounded-lg px-3 py-2 text-sm border"
-                style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border); outline-color: var(--reader-accent)"
-              />
+              <.input field={@edit_form[:title]} type="text" label="Title" />
             </div>
             <div class="mb-6">
-              <label
-                for={@edit_form[:synopsis].id}
-                class="block text-sm font-medium mb-1"
-                style="color: var(--reader-fg)"
-              >
-                Synopsis
-              </label>
-              <textarea
-                id={@edit_form[:synopsis].id}
-                name={@edit_form[:synopsis].name}
-                rows="5"
-                class="w-full rounded-lg px-3 py-2 text-sm border resize-y"
-                style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border); outline-color: var(--reader-accent)"
-              >{@edit_form[:synopsis].value}</textarea>
+              <.input field={@edit_form[:synopsis]} type="textarea" label="Synopsis" rows="5" />
             </div>
             <div class="flex justify-end gap-3">
               <button
@@ -258,4 +651,39 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     <% end %>
     """
   end
+
+  # ── Private helpers ───────────────────────────────────────────────────────
+
+  @spec build_series_form(map()) :: Phoenix.HTML.Form.t()
+  defp build_series_form(params) do
+    %Series{}
+    |> Series.changeset(params)
+    |> Map.put(:action, nil)
+    |> to_form(as: :series)
+  end
+
+  @spec build_volume_form(map()) :: Phoenix.HTML.Form.t()
+  defp build_volume_form(params) do
+    %Volume{}
+    |> Volume.changeset(params)
+    |> Map.put(:action, nil)
+    |> to_form(as: :volume)
+  end
+
+  @spec parse_int(String.t() | nil) :: pos_integer() | nil
+  defp parse_int(nil), do: nil
+  defp parse_int(""), do: nil
+
+  defp parse_int(str) do
+    case Integer.parse(str) do
+      {n, _} -> n
+      :error -> nil
+    end
+  end
+
+  @spec error_to_string(atom()) :: String.t()
+  defp error_to_string(:too_large), do: "File too large"
+  defp error_to_string(:not_accepted), do: "Only PDF files are accepted"
+  defp error_to_string(:too_many_files), do: "Only one file at a time"
+  defp error_to_string(err), do: "Upload error: #{inspect(err)}"
 end

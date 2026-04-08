@@ -19,6 +19,6 @@ defmodule RpdReader.Catalog.Volume do
     volume
     |> cast(attrs, [:number, :title, :series_id])
     |> validate_required([:number, :series_id])
-    |> unique_constraint([:series_id, :number])
+    |> unique_constraint(:number, name: :volumes_series_id_number_index)
   end
 end
