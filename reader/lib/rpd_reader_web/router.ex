@@ -68,12 +68,12 @@ defmodule RpdReaderWeb.Router do
       live "/serie/:series/:chapter", ChapterLive, :show
       live "/settings", SettingsLive, :index
       live "/scrapper", ScrapperLive, :index
-      live "/series-management", SeriesManagementLive, :index
     end
 
     live_session :require_admin_user,
       on_mount: [{RpdReaderWeb.UserAuth, :require_admin_user}] do
       live "/invite-codes", InviteCodesLive, :index
+      live "/series-management", SeriesManagementLive, :index
     end
   end
 end

@@ -21,6 +21,10 @@ A personal webnovel reader monorepo.
 - `scrapper/`: run `uv run ruff check src/` before committing
 - `reader/`: run `mix precommit` (compile + format + credo + test) before committing
 - No AI authoring lines in commit messages
+- Always write tests before writing code (TDD).
+- When writing tests, do not write all tests at once. Write a small batch of related tests, then the code to make them green. Repeat. Red-green-refactor.
+- During spec implementation (e.g. `/opsx:apply`): commit at each TDD step — once after writing the tests, again once they pass. Do not wait until the full spec is implemented.
+- After completing each roadmap subsection, run the full test suite and fix any regressions before moving on.
 
 ## Sub-project docs
 

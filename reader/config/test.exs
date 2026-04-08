@@ -12,7 +12,8 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
 
 config :rpd_reader, RpdReader.Repo,
   database: Path.expand("../../rpd_reader_test_sandbox.db", __DIR__),
-  pool: Ecto.Adapters.SQL.Sandbox
+  pool: Ecto.Adapters.SQL.Sandbox,
+  busy_timeout: 5_000
 
 config :rpd_reader, RpdReader.Mailer, adapter: Swoosh.Adapters.Test
 config :swoosh, :api_client, false
