@@ -5,10 +5,10 @@
 
 ## 2. Database Migrations
 
-- [ ] 2.1 Write migration: create `series` table (id, slug unique, title, format, synopsis, source, pdf_processor nullable, timestamps)
-- [ ] 2.2 Write migration: create `volumes` table (id, series_id FK cascade, number, title, timestamps); unique index on (series_id, number)
-- [ ] 2.3 Write migration: create `chapters` table (id, series_id FK cascade, volume_id nullable FK cascade, global_number, volume_number nullable, title, content, content_html, word_count, source, timestamps); unique index on (series_id, global_number)
-- [ ] 2.4 Write migration: add `series_id` (nullable integer, no FK constraint yet) and `global_number` (nullable integer) to `read_chapters`; keep `series_slug` and `chapter_number` columns intact — runs via `Release.migrate()` before seed, series table is empty at this point
+- [x] 2.1 Write migration: create `series` table (id, slug unique, title, format, synopsis, source, pdf_processor nullable, timestamps)
+- [x] 2.2 Write migration: create `volumes` table (id, series_id FK cascade, number, title, timestamps); unique index on (series_id, number)
+- [x] 2.3 Write migration: create `chapters` table (id, series_id FK cascade, volume_id nullable FK cascade, global_number, volume_number nullable, title, content, content_html, word_count, source, timestamps); unique index on (series_id, global_number)
+- [x] 2.4 Write migration: add `series_id` (nullable integer, no FK constraint yet) and `global_number` (nullable integer) to `read_chapters`; keep `series_slug` and `chapter_number` columns intact — runs via `Release.migrate()` before seed, series table is empty at this point
 
 ## 3. Ecto Schemas
 
