@@ -12,13 +12,13 @@
 
 ## 3. Ecto Schemas
 
-- [ ] 3.1 Write tests for `RpdReader.Catalog.Series` schema (changeset validations: slug required, format inclusion, slug uniqueness)
-- [ ] 3.2 Implement `RpdReader.Catalog.Series` schema with changeset
-- [ ] 3.3 Write tests for `RpdReader.Catalog.Volume` schema (changeset validations: number required, uniqueness within series)
-- [ ] 3.4 Implement `RpdReader.Catalog.Volume` schema with changeset
-- [ ] 3.5 Write tests for `RpdReader.Catalog.Chapter` schema (changeset validations: global_number required, source inclusion, uniqueness within series)
-- [ ] 3.6 Implement `RpdReader.Catalog.Chapter` schema with changeset
-- [ ] 3.7 Update `RpdReader.Reading.ReadChapter` schema to use `series_id` and `global_number` fields
+- [x] 3.1 Write tests for `RpdReader.Catalog.Series` schema (changeset validations: slug required, format inclusion, slug uniqueness)
+- [x] 3.2 Implement `RpdReader.Catalog.Series` schema with changeset
+- [x] 3.3 Write tests for `RpdReader.Catalog.Volume` schema (changeset validations: number required, uniqueness within series)
+- [x] 3.4 Implement `RpdReader.Catalog.Volume` schema with changeset
+- [x] 3.5 Write tests for `RpdReader.Catalog.Chapter` schema (changeset validations: global_number required, source inclusion, uniqueness within series)
+- [x] 3.6 Implement `RpdReader.Catalog.Chapter` schema with changeset
+- [x] 3.7 Update `RpdReader.Reading.ReadChapter` schema to use `series_id` and `global_number` fields
 
 ## 4. Catalog Module Rewrite
 

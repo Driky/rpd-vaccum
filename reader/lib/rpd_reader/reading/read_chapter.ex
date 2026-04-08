@@ -7,6 +7,8 @@ defmodule RpdReader.Reading.ReadChapter do
   schema "read_chapters" do
     field(:series_slug, :string)
     field(:chapter_number, :integer)
+    field(:series_id, :integer)
+    field(:global_number, :integer)
     field(:read_at, :utc_datetime)
 
     belongs_to(:user, RpdReader.Accounts.User)
