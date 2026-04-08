@@ -41,13 +41,13 @@
 
 ## 5. Seed Logic and Release Orchestration
 
-- [ ] 5.1 Write tests for `RpdReader.SeedFromFiles.seed/0`: seeds series + chapters from a fixtures directory; idempotent on second run; preserves `meta.json` title_override/synopsis_override
-- [ ] 5.2 Implement `RpdReader.SeedFromFiles` module: read `chapters/` dir → upsert `series` rows (from meta.json) → upsert `chapter` rows (parse .md, render HTML via Earmark, compute word count)
-- [ ] 5.3 Write tests for `RpdReader.SeedFromFiles.finalize_read_chapters/0`: backfills `series_id` + `global_number` from old columns; enforces NOT NULL; adds FK; drops old columns; is idempotent (guards on column existence before acting)
-- [ ] 5.4 Implement `RpdReader.SeedFromFiles.finalize_read_chapters/0` using raw SQL via `Ecto.Adapters.SQL.query/3`; check `series_slug` column existence before backfilling/dropping
-- [ ] 5.5 Implement `Mix.Tasks.Rpd.SeedFromFiles` as a thin wrapper that calls `RpdReader.SeedFromFiles.seed/0` then `RpdReader.SeedFromFiles.finalize_read_chapters/0` (for re-running after scraper updates)
-- [ ] 5.6 Add `RpdReader.Release.migrate_and_seed/0` to `release.ex`: calls `migrate/0`, then `SeedFromFiles.seed/0`, then `SeedFromFiles.finalize_read_chapters/0`
-- [ ] 5.7 Update `deploy/rpd-vaccum.service`: add a second `ExecStartPre` step after the existing migrate step that mounts both `/app/data` and `/app/chapters` and calls `eval "RpdReader.Release.migrate_and_seed()"`
+- [x] 5.1 Write tests for `RpdReader.SeedFromFiles.seed/0`: seeds series + chapters from a fixtures directory; idempotent on second run; preserves `meta.json` title_override/synopsis_override
+- [x] 5.2 Implement `RpdReader.SeedFromFiles` module: read `chapters/` dir → upsert `series` rows (from meta.json) → upsert `chapter` rows (parse .md, render HTML via Earmark, compute word count)
+- [x] 5.3 Write tests for `RpdReader.SeedFromFiles.finalize_read_chapters/0`: backfills `series_id` + `global_number` from old columns; enforces NOT NULL; adds FK; drops old columns; is idempotent (guards on column existence before acting)
+- [x] 5.4 Implement `RpdReader.SeedFromFiles.finalize_read_chapters/0` using raw SQL via `Ecto.Adapters.SQL.query/3`; check `series_slug` column existence before backfilling/dropping
+- [x] 5.5 Implement `Mix.Tasks.Rpd.SeedFromFiles` as a thin wrapper that calls `RpdReader.SeedFromFiles.seed/0` then `RpdReader.SeedFromFiles.finalize_read_chapters/0` (for re-running after scraper updates)
+- [x] 5.6 Add `RpdReader.Release.migrate_and_seed/0` to `release.ex`: calls `migrate/0`, then `SeedFromFiles.seed/0`, then `SeedFromFiles.finalize_read_chapters/0`
+- [x] 5.7 Update `deploy/rpd-vaccum.service`: add a second `ExecStartPre` step after the existing migrate step that mounts both `/app/data` and `/app/chapters` and calls `eval "RpdReader.Release.migrate_and_seed()"`
 
 ## 6. PdfExtractor Behaviour
 

@@ -1,0 +1,7 @@
+{
+  "slug": "override-series",
+  "title": "Original Title",
+  "synopsis": "Original synopsis.",
+  "title_override": "Overridden Title",
+  "synopsis_override": "Overridden synopsis."
+}

@@ -42,6 +42,16 @@ ExecStartPre=/usr/bin/docker run \
     ghcr.io/driky/rpd-vaccum:latest \
     ./bin/rpd_reader eval "RpdReader.Release.migrate()"
 
+# Seed series/chapters from the chapters filesystem and finalize read_chapters.
+# Requires both /app/data and /app/chapters volumes. Idempotent.
+ExecStartPre=/usr/bin/docker run \
+    --rm \
+    --env-file /home/rpd-deploy/rpd-vaccum/.env \
+    -v /home/rpd-deploy/data:/app/data \
+    -v /home/rpd-deploy/chapters:/app/chapters \
+    ghcr.io/driky/rpd-vaccum:latest \
+    ./bin/rpd_reader eval "RpdReader.Release.migrate_and_seed()"
+
 ExecStart=/usr/bin/docker run \
     --name rpd-vaccum \
     --rm \
