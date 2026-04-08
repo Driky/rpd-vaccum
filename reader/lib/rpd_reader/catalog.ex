@@ -35,8 +35,10 @@ defmodule RpdReader.Catalog do
         }
 
   @type chapter_summary :: %{
+          id: pos_integer(),
           number: pos_integer(),
-          title: String.t()
+          title: String.t(),
+          volume_number: pos_integer() | nil
         }
 
   @type chapter :: %{
@@ -81,7 +83,14 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
-  List all chapters for a series, sorted by global_number.
+  List all chapters for a series.
+
+  For flat series, chapters are sorted by global_number ascending and each map
+  contains `%{id, number: global_number, title, volume_number: nil}`.
+
+  For volumed series, chapters are sorted by (volume.number, chapter.volume_number)
+  ascending and each map contains `%{id, number: chapter_within_volume, title,
+  volume_number: volume_number}`.
 
   Returns an empty list if the series does not exist.
   """
@@ -91,12 +100,22 @@ defmodule RpdReader.Catalog do
       nil ->
         []
 
-      series ->
+      %Series{format: "flat"} = series ->
         Repo.all(
           from(c in Chapter,
             where: c.series_id == ^series.id,
-            order_by: c.global_number,
-            select: %{number: c.global_number, title: c.title}
+            order_by: [asc: c.global_number],
+            select: %{id: c.id, number: c.global_number, title: c.title, volume_number: nil}
+          )
+        )
+
+      series ->
+        Repo.all(
+          from(c in Chapter,
+            join: v in assoc(c, :volume),
+            where: c.series_id == ^series.id,
+            order_by: [asc: v.number, asc: c.volume_number],
+            select: %{id: c.id, number: c.volume_number, title: c.title, volume_number: v.number}
           )
         )
     end

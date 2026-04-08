@@ -5,8 +5,8 @@
 
 ## 2. Catalog Context
 
-- [ ] 2.1 Write tests for updated `Catalog.list_chapters/1`: returned maps include `:id` and `:volume_number`; volumed chapters sorted by (volume_number, chapter_within_volume); flat chapters sorted by global_number
-- [ ] 2.2 Update `Catalog.list_chapters/1` to include `:id` and `:volume_number` in returned maps
+- [x] 2.1 Write tests for updated `Catalog.list_chapters/1`: returned maps include `:id` and `:volume_number`; volumed chapters sorted by (volume_number, chapter_within_volume); flat chapters sorted by global_number
+- [x] 2.2 Update `Catalog.list_chapters/1` to include `:id` and `:volume_number` in returned maps
 - [ ] 2.3 Write tests for updated `Catalog.get_chapter`: flat series lookup by (slug, global_number) unchanged; volumed series lookup by (slug, volume_number, chapter_within_volume)
 - [ ] 2.4 Update `Catalog.get_chapter` to dispatch on series format (add volumed variant signature)
 - [ ] 2.5 Write tests for `Catalog.get_prev_chapter/2(series_slug, chapter_id)` and `get_next_chapter/2`: prev/next by DB ordering; returns nil at series boundaries; crosses volume boundaries correctly

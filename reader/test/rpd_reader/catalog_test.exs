@@ -19,14 +19,23 @@ defmodule RpdReader.CatalogTest do
 
   defp chapter_fixture(series, attrs) do
     defaults = %{
-      global_number: 1,
       title: "Chapter 1",
       content: "# Chapter 1\n\nContent.",
       content_html: "<h1>Chapter 1</h1><p>Content.</p>",
       series_id: series.id
     }
 
-    Repo.insert!(Chapter.changeset(%Chapter{}, Map.merge(defaults, attrs)))
+    merged = Map.merge(defaults, attrs)
+
+    # Add a default global_number for flat series if not provided and not volumed
+    merged =
+      if Map.get(merged, :volume_id) == nil and not Map.has_key?(merged, :global_number) do
+        Map.put(merged, :global_number, System.unique_integer([:positive]))
+      else
+        merged
+      end
+
+    Repo.insert!(Chapter.changeset(%Chapter{}, merged))
   end
 
   # ── list_series/0 ─────────────────────────────────────────────────────────
@@ -124,6 +133,48 @@ defmodule RpdReader.CatalogTest do
 
       [chapter] = Catalog.list_chapters("titled")
       assert %{number: 1, title: "Chapter One"} = chapter
+    end
+
+    test "returned maps include :id and :volume_number keys" do
+      series = series_fixture(%{slug: "with-id", title: "With ID", format: "flat"})
+      chapter_fixture(series, %{global_number: 1, title: "Chapter 1"})
+
+      [chapter] = Catalog.list_chapters("with-id")
+      assert Map.has_key?(chapter, :id)
+      assert is_integer(chapter.id)
+      assert Map.has_key?(chapter, :volume_number)
+      assert chapter.volume_number == nil
+    end
+
+    test "flat chapters have :volume_number nil" do
+      series = series_fixture(%{slug: "flat-vol", title: "Flat", format: "flat"})
+      chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+
+      [chapter] = Catalog.list_chapters("flat-vol")
+      assert chapter.volume_number == nil
+    end
+
+    test "volumed chapters include volume number and are sorted by (volume, chapter)" do
+      series = series_fixture(%{slug: "volumed-sort", title: "Volumed", format: "volumed"})
+      {:ok, vol1} = Catalog.create_volume(series, %{number: 1, title: "Vol 1"})
+      {:ok, vol2} = Catalog.create_volume(series, %{number: 2, title: "Vol 2"})
+
+      chapter_fixture(series, %{volume_id: vol2.id, volume_number: 1, title: "Vol 2 Ch 1"})
+      chapter_fixture(series, %{volume_id: vol1.id, volume_number: 2, title: "Vol 1 Ch 2"})
+      chapter_fixture(series, %{volume_id: vol1.id, volume_number: 1, title: "Vol 1 Ch 1"})
+
+      chapters = Catalog.list_chapters("volumed-sort")
+      assert Enum.map(chapters, & &1.title) == ["Vol 1 Ch 1", "Vol 1 Ch 2", "Vol 2 Ch 1"]
+    end
+
+    test "volumed chapters have volume_number set to the volume's number" do
+      series = series_fixture(%{slug: "vol-num", title: "Vol Num", format: "volumed"})
+      {:ok, vol7} = Catalog.create_volume(series, %{number: 7, title: "Vol 7"})
+      chapter_fixture(series, %{volume_id: vol7.id, volume_number: 32, title: "Ch 32"})
+
+      [chapter] = Catalog.list_chapters("vol-num")
+      assert chapter.volume_number == 7
+      assert chapter.number == 32
     end
   end
 
