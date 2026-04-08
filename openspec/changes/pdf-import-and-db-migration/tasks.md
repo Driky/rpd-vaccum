@@ -67,12 +67,12 @@
 
 ## 8. Series Management UI Extension
 
-- [ ] 8.1 Write tests for "Add Series": valid submission creates series and shows it in list; duplicate slug shows inline error; empty slug shows validation error
-- [ ] 8.2 Add "Add Series" button and form/modal to `SeriesManagementLive` (fields: slug, title, format radio/select)
-- [ ] 8.3 Wire `handle_event("create_series", ...)` → `Catalog.create_series/1`; refresh series list on success
-- [ ] 8.4 Write tests for "Add Volume": creates volume for volumed series; rejects duplicate number; action absent for flat series
-- [ ] 8.5 Add "Add Volume" form/modal to `SeriesManagementLive` (shown only when series.format == "volumed")
-- [ ] 8.6 Wire `handle_event("create_volume", ...)` → `Catalog.create_volume/2`
+- [x] 8.1 Write tests for "Add Series": valid submission creates series and shows it in list; duplicate slug shows inline error; empty slug shows validation error
+- [x] 8.2 Add "Add Series" button and form/modal to `SeriesManagementLive` (fields: slug, title, format radio/select)
+- [x] 8.3 Wire `handle_event("create_series", ...)` → `Catalog.create_series/1`; refresh series list on success
+- [x] 8.4 Write tests for "Add Volume": creates volume for volumed series; rejects duplicate number; action absent for flat series
+- [x] 8.5 Add "Add Volume" form/modal to `SeriesManagementLive` (shown only when series.format == "volumed")
+- [x] 8.6 Wire `handle_event("create_volume", ...)` → `Catalog.create_volume/2`
 - [ ] 8.7 Write tests for PDF upload flow: successful upload + confirm creates chapter with correct attrs; extraction failure shows error message; temp file deleted on both success and failure
 - [ ] 8.8 Add `allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)` to `SeriesManagementLive` mount
 - [ ] 8.9 Add upload zone UI: file input / drag-and-drop area, `global_number` integer field, optional `volume_number` field (shown only for volumed series)

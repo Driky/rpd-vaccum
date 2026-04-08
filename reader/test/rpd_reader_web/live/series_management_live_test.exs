@@ -8,6 +8,14 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
   alias RpdReader.Catalog.Series
   alias RpdReader.Repo
 
+  @extractor_key :__pdftotext_cmd_runner__
+
+  defp mock_extractor(text, exit_code \\ 0) do
+    Application.put_env(:rpd_reader, @extractor_key, fn "pdftotext", _args ->
+      {text, exit_code}
+    end)
+  end
+
   defp series_fixture(attrs \\ %{}) do
     defaults = %{
       slug: "test-series-#{System.unique_integer([:positive])}",
@@ -135,6 +143,114 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       {:ok, lv, _html} = live(conn, ~p"/series-management")
 
       refute has_element?(lv, "#open-add-volume-#{series.id}")
+    end
+  end
+
+  describe "PDF upload" do
+    @fake_pdf <<"%PDF-1.0\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n%%EOF">>
+
+    setup %{conn: conn} do
+      original = Application.get_env(:rpd_reader, @extractor_key)
+
+      on_exit(fn ->
+        if original == nil do
+          Application.delete_env(:rpd_reader, @extractor_key)
+        else
+          Application.put_env(:rpd_reader, @extractor_key, original)
+        end
+      end)
+
+      admin = admin_user_fixture()
+      conn = log_in_user(conn, admin)
+      %{conn: conn}
+    end
+
+    test "successful upload and confirm creates chapter with correct attrs", %{conn: conn} do
+      series = series_fixture(%{slug: "pdf-series", title: "PDF Series", format: "flat"})
+      mock_extractor("Chapter One\n\nOnce upon a time the hero arrived.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      assert has_element?(lv, "#upload-chapter-form")
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "ch1.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "ch1.pdf")
+
+      lv
+      |> form("#upload-chapter-form", upload: %{global_number: "1", volume_number: ""})
+      |> render_submit()
+
+      assert render(lv) =~ "Chapter One"
+      assert has_element?(lv, "[phx-click='confirm_chapter']")
+
+      lv |> element("[phx-click='confirm_chapter']") |> render_click()
+
+      refute has_element?(lv, "#upload-chapter-form")
+      assert Catalog.get_chapter("pdf-series", 1) != nil
+    end
+
+    test "extraction failure shows error message", %{conn: conn} do
+      series = series_fixture(%{slug: "err-series", title: "Err Series", format: "flat"})
+      mock_extractor("error output", 1)
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "bad.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "bad.pdf")
+
+      lv
+      |> form("#upload-chapter-form", upload: %{global_number: "1", volume_number: ""})
+      |> render_submit()
+
+      assert render(lv) =~ "PDF extraction failed"
+      refute has_element?(lv, "[phx-click='confirm_chapter']")
+    end
+
+    test "temp file is deleted after processing", %{conn: conn} do
+      series = series_fixture(%{slug: "tmp-series", title: "Tmp Series", format: "flat"})
+      captured_path = Agent.start_link(fn -> nil end) |> elem(1)
+
+      Application.put_env(:rpd_reader, @extractor_key, fn "pdftotext", [_, path, _] ->
+        Agent.update(captured_path, fn _ -> path end)
+        {"Title\n\nContent.\n", 0}
+      end)
+
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "tmp.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "tmp.pdf")
+
+      lv
+      |> form("#upload-chapter-form", upload: %{global_number: "1", volume_number: ""})
+      |> render_submit()
+
+      path = Agent.get(captured_path, & &1)
+      Agent.stop(captured_path)
+
+      # After consume_uploaded_entries, Phoenix deletes the temp file
+      refute path != nil && File.exists?(path)
     end
   end
 end
