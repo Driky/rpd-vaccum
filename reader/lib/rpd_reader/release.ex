@@ -27,12 +27,24 @@ defmodule RpdReader.Release do
 
   Requires the chapters volume to be mounted. Safe to re-run on every restart —
   all operations are idempotent.
+
+  All steps run inside a single `with_repo` block so the repo stays alive for
+  both migrations and seeding. (Calling `migrate/0` separately first would stop
+  the repo before `seed/0` gets a chance to use it.)
   """
   @spec migrate_and_seed() :: :ok
   def migrate_and_seed do
-    migrate()
-    RpdReader.SeedFromFiles.seed()
-    RpdReader.SeedFromFiles.finalize_read_chapters()
+    load_app()
+
+    for repo <- repos() do
+      {:ok, _, _} =
+        Ecto.Migrator.with_repo(repo, fn repo ->
+          Ecto.Migrator.run(repo, :up, all: true)
+          RpdReader.SeedFromFiles.seed()
+          RpdReader.SeedFromFiles.finalize_read_chapters()
+        end)
+    end
+
     :ok
   end
 
