@@ -71,10 +71,17 @@ jobs:
           echo "${{ secrets.DEPLOY_HOST_KEY }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Restart service on server
+      - name: Update service file on server
+        run: |
+          cat deploy/rpd-vaccum.service | \
+            ssh -p ${{ secrets.DEPLOY_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
+              "sudo tee /etc/systemd/system/rpd-vaccum.service > /dev/null && \
+               sudo systemctl daemon-reload"
+
+      - name: Deploy to server
         run: |
           ssh -p ${{ secrets.DEPLOY_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "sudo systemctl restart rpd-vaccum"
+            "sudo systemctl stop rpd-vaccum && sudo systemctl start rpd-vaccum"
 
       - name: Verify container is running
         run: |

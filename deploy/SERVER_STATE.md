@@ -1,6 +1,6 @@
 # Server State — driky.lol
 
-Current state of the production server. Last updated: 2026-04-01.
+Current state of the production server. Last updated: 2026-04-08.
 
 ## Host
 
@@ -25,6 +25,7 @@ Allowed `sudo` commands (NOPASSWD):
 - `systemctl daemon-reload`
 - `systemctl enable rpd-vaccum`
 - `cp /tmp/rpd-vaccum.service /etc/systemd/system/rpd-vaccum.service`
+- `tee /etc/systemd/system/rpd-vaccum.service`
 
 ## Directory Layout
 

@@ -35,6 +35,7 @@ ssh ubuntu@driky.lol -p 7777 "
     'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl restart rpd-vaccum' \
     'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl status rpd-vaccum' \
     'rpd-deploy ALL=(ALL) NOPASSWD: /bin/cp /tmp/rpd-vaccum.service /etc/systemd/system/rpd-vaccum.service' \
+    'rpd-deploy ALL=(ALL) NOPASSWD: /usr/bin/tee /etc/systemd/system/rpd-vaccum.service' \
     'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl daemon-reload' \
     'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl enable rpd-vaccum' \
     | sudo tee /etc/sudoers.d/rpd-deploy > /dev/null
@@ -81,13 +82,11 @@ printf 'SECRET_KEY_BASE=%s\nDATABASE_PATH=/app/data/rpd_reader.db\nPHX_HOST=home
 ### 4 — Copy and enable the systemd unit (as `rpd-deploy`)
 
 ```bash
-scp -P 7777 -i ~/.ssh/rpd_vaccum_deploy \
-  deploy/rpd-vaccum.service rpd-deploy@driky.lol:/tmp/rpd-vaccum.service
-
-ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
-  "sudo cp /tmp/rpd-vaccum.service /etc/systemd/system/rpd-vaccum.service && \
-   sudo systemctl daemon-reload && \
-   sudo systemctl enable rpd-vaccum"
+cat deploy/rpd-vaccum.service | \
+  ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+    "sudo tee /etc/systemd/system/rpd-vaccum.service > /dev/null && \
+     sudo systemctl daemon-reload && \
+     sudo systemctl enable rpd-vaccum"
 ```
 
 ### 5 — Set GitHub Actions secrets (local `gh` CLI)
@@ -179,7 +178,8 @@ sudo nginx -t && sudo systemctl reload nginx
 
 Every push to `main` triggers CI then CD:
 1. CI: format → credo → compile → dialyzer → ecto setup → tests + ruff
-2. CD: builds Docker image → pushes to GHCR → SSH restart on server
+2. CD: builds Docker image → pushes to GHCR → syncs service file →
+   stop → daemon-reload → start
 
 Monitor: `gh run list --repo Driky/rpd-vaccum`
 
