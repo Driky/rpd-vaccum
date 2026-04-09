@@ -13,7 +13,7 @@
 - [x] 3.1 Write tests: after `process_upload`, `upload_chapter_exists` is `true` when duplicate exists and `false` otherwise (flat and volumed)
 - [x] 3.2 Add duplicate check at the end of the `process_upload` handler; assign `upload_chapter_exists` to socket
 - [x] 3.3 Write test: preview modal renders a warning message when `upload_chapter_exists` is `true`
-- [ ] 3.4 Add conditional warning block to the preview step in the upload modal template
+- [x] 3.4 Add conditional warning block to the preview step in the upload modal template
 
 ## 4. Confirm — Upsert Path
 
