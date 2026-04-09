@@ -18,5 +18,5 @@
 ## 4. Confirm — Upsert Path
 
 - [x] 4.1 Write tests: `confirm_chapter` calls `Catalog.update_chapter` when `upload_chapter_exists` is `true`, and `Catalog.create_chapter` when `false`
-- [ ] 4.2 Update `confirm_chapter` handler to branch on `upload_chapter_exists` and call the appropriate Catalog function
-- [ ] 4.3 Write test: confirming an upload for an existing chapter preserves the chapter ID in the database
+- [x] 4.2 Update `confirm_chapter` handler to branch on `upload_chapter_exists` and call the appropriate Catalog function
+- [x] 4.3 Write test: confirming an upload for an existing chapter preserves the chapter ID in the database
