@@ -21,7 +21,7 @@
 - [x] 4.3 Add `@confirm_delete_id` assign (default `nil`) and `handle_event("delete_chapter", ...)` handler that sets it
 - [x] 4.4 Update template to render inline confirmation row when `@confirm_delete_id == chapter.id`
 - [x] 4.5 Write test: clicking Cancel clears `confirm_delete_id` and the row returns to normal
-- [ ] 4.6 Add `handle_event("delete_chapter_cancel", ...)` handler that resets `confirm_delete_id` to `nil`
+- [x] 4.6 Add `handle_event("delete_chapter_cancel", ...)` handler that resets `confirm_delete_id` to `nil`
 
 ## 5. Confirm Delete
 
