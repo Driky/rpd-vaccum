@@ -265,8 +265,8 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
 
       chapter = Catalog.get_chapter(series.slug, 7, 32)
       assert chapter != nil
-      assert chapter.volume_number == volume.id or chapter.volume_number == 32
-      assert Catalog.get_chapter(series.slug, 7, 32).number == 32
+      assert chapter.number == 32
+      assert chapter.volume_number == 7
     end
 
     test "temp file is deleted after processing", %{conn: conn} do

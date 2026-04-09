@@ -33,6 +33,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:add_volume_form, nil)
      |> assign(:add_volume_series_id, nil)
      |> assign(:upload_series_id, nil)
+     |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
      |> assign(:upload_preview, nil)
      |> allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)}
@@ -109,11 +110,13 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   def handle_event("open_upload", %{"series-id" => series_id}, socket) do
     series_id = String.to_integer(series_id)
-    form = to_form(%{"global_number" => "", "volume_number" => ""}, as: :upload)
+    series = Repo.get!(Series, series_id)
+    form = to_form(%{"global_number" => "", "vol_number" => "", "volume_number" => ""}, as: :upload)
 
     {:noreply,
      socket
      |> assign(:upload_series_id, series_id)
+     |> assign(:upload_series_format, series.format)
      |> assign(:upload_form, form)
      |> assign(:upload_preview, nil)}
   end
@@ -122,6 +125,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     {:noreply,
      socket
      |> assign(:upload_series_id, nil)
+     |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
      |> assign(:upload_preview, nil)}
   end
@@ -147,6 +151,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
         preview =
           Map.merge(attrs, %{
             global_number: parse_int(params["global_number"]),
+            vol_number: parse_int(params["vol_number"]),
             volume_number: parse_int(params["volume_number"])
           })
 
@@ -170,17 +175,37 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     preview = socket.assigns.upload_preview
     series = Repo.get!(Series, socket.assigns.upload_series_id)
 
-    attrs = %{
-      global_number: preview.global_number,
-      volume_number: preview.volume_number,
-      title: preview.title,
-      content: preview.content,
-      content_html: preview.content_html,
-      word_count: preview.word_count,
-      source: "pdf"
-    }
+    {volume, attrs} =
+      if series.format == "volumed" do
+        volume =
+          preview.vol_number &&
+            Repo.get_by(Volume, series_id: series.id, number: preview.vol_number)
 
-    case Catalog.create_chapter(series, nil, attrs) do
+        attrs = %{
+          volume_number: preview.volume_number,
+          title: preview.title,
+          content: preview.content,
+          content_html: preview.content_html,
+          word_count: preview.word_count,
+          source: "pdf"
+        }
+
+        {volume, attrs}
+      else
+        attrs = %{
+          global_number: preview.global_number,
+          volume_number: preview.volume_number,
+          title: preview.title,
+          content: preview.content,
+          content_html: preview.content_html,
+          word_count: preview.word_count,
+          source: "pdf"
+        }
+
+        {nil, attrs}
+      end
+
+    case Catalog.create_chapter(series, volume, attrs) do
       {:ok, _chapter} ->
         {:noreply,
          socket
@@ -516,7 +541,12 @@ defmodule RpdReaderWeb.SeriesManagementLive do
               </p>
               <p class="font-semibold" style="color: var(--reader-fg)">{@upload_preview.title}</p>
               <p class="text-sm mt-2" style="color: var(--reader-fg-muted)">
-                {@upload_preview.word_count} words · Ch. {@upload_preview.global_number}
+                {@upload_preview.word_count} words ·
+                <%= if @upload_series_format == "volumed" do %>
+                  Vol {@upload_preview.vol_number} Ch {@upload_preview.volume_number}
+                <% else %>
+                  Ch. {@upload_preview.global_number}
+                <% end %>
               </p>
             </div>
             <div class="flex justify-end gap-3">
@@ -574,22 +604,41 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                   <% end %>
                 </div>
               </div>
-              <div class="mb-4">
-                <.input
-                  field={@upload_form[:global_number]}
-                  type="number"
-                  label="Chapter Number (global)"
-                  min="1"
-                />
-              </div>
-              <div class="mb-6">
-                <.input
-                  field={@upload_form[:volume_number]}
-                  type="number"
-                  label="Volume Chapter Number (optional)"
-                  min="1"
-                />
-              </div>
+              <%= if @upload_series_format == "volumed" do %>
+                <div class="mb-4">
+                  <.input
+                    field={@upload_form[:vol_number]}
+                    type="number"
+                    label="Volume Number"
+                    min="1"
+                  />
+                </div>
+                <div class="mb-6">
+                  <.input
+                    field={@upload_form[:volume_number]}
+                    type="number"
+                    label="Chapter Number (within volume)"
+                    min="1"
+                  />
+                </div>
+              <% else %>
+                <div class="mb-4">
+                  <.input
+                    field={@upload_form[:global_number]}
+                    type="number"
+                    label="Chapter Number (global)"
+                    min="1"
+                  />
+                </div>
+                <div class="mb-6">
+                  <.input
+                    field={@upload_form[:volume_number]}
+                    type="number"
+                    label="Volume Chapter Number (optional)"
+                    min="1"
+                  />
+                </div>
+              <% end %>
               <div class="flex justify-end gap-3">
                 <button
                   type="button"

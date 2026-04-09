@@ -48,9 +48,9 @@
 
 ## 7. SeriesManagementLive
 
-- [ ] 7.1 Write tests for PDF upload form: global_number field absent for volumed series; only volume_number field shown; successful upload creates chapter with correct attrs and no global_number
-- [ ] 7.2 Update PDF upload form to hide global_number field for volumed series; pass volume_number to `Catalog.create_chapter/3` without global_number
-- [ ] 7.3 Update `handle_event("confirm_chapter", ...)` to call `Catalog.create_chapter/3` without global_number for volumed series
+- [x] 7.1 Write tests for PDF upload form: global_number field absent for volumed series; only volume_number field shown; successful upload creates chapter with correct attrs and no global_number
+- [x] 7.2 Update PDF upload form to hide global_number field for volumed series; pass volume_number to `Catalog.create_chapter/3` without global_number
+- [x] 7.3 Update `handle_event("confirm_chapter", ...)` to call `Catalog.create_chapter/3` without global_number for volumed series
 
 ## 8. Final Verification
 
