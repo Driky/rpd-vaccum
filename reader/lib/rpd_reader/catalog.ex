@@ -262,6 +262,21 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
+  Update an existing chapter's content fields.
+
+  Updates title, content, content_html, word_count, and source while preserving
+  the chapter ID and all other fields (series_id, volume_id, global_number, etc.).
+
+  Returns `{:ok, chapter}` on success or `{:error, changeset}` on failure.
+  """
+  @spec update_chapter(Chapter.t(), map()) :: {:ok, Chapter.t()} | {:error, Ecto.Changeset.t()}
+  def update_chapter(%Chapter{} = chapter, attrs) do
+    chapter
+    |> Chapter.changeset(stringify_keys(attrs))
+    |> Repo.update()
+  end
+
+  @doc """
   Delete a series directory and all its contents from the filesystem.
   Also deletes the series record from the database (cascades to volumes and chapters).
 
