@@ -7,9 +7,15 @@ defmodule RpdReaderWeb.ChapterLive do
   between chapters. `handle_params/3` loads the new chapter while preserving
   UI state (e.g. whether the settings panel is open).
 
+  Two URL patterns are supported:
+  - Flat series: `/serie/:series/:chapter` — chapter identified by global_number
+  - Volumed series: `/serie/:series/volume/:vol/chapter/:ch` — identified by
+    (volume_number, chapter_within_volume)
+
   ## Preloading
-  After each chapter load, `assign_async/3` fetches the prev and next chapters
-  in background tasks. When the user navigates, the content is already in assigns.
+  After each chapter load, the prev and next chapters are fetched synchronously
+  using `Catalog.get_prev_chapter/2` and `get_next_chapter/2`, which work
+  correctly across volume boundaries.
 
   ## Personalization
   Theme, font, font-size and line-height are stored in localStorage and applied
@@ -19,7 +25,7 @@ defmodule RpdReaderWeb.ChapterLive do
   ## Reading progress
   The `ChapterProgress` JS hook tracks scroll depth. When 75% of the chapter
   content is scrolled past, it pushes the `"chapter_read"` event to the server
-  which marks the chapter as read for the current user.
+  which marks the chapter as read using the chapter's database ID.
   """
 
   use RpdReaderWeb, :live_view
@@ -32,6 +38,8 @@ defmodule RpdReaderWeb.ChapterLive do
     {:ok, socket}
   end
 
+  # ── handle_params: flat series (/serie/:series/:chapter) ──────────────────
+
   @impl Phoenix.LiveView
   def handle_params(%{"series" => series_slug, "chapter" => chapter_str}, _uri, socket) do
     number = parse_number(chapter_str)
@@ -43,34 +51,58 @@ defmodule RpdReaderWeb.ChapterLive do
     chapter = Catalog.get_chapter(series_slug, number)
 
     is_read =
-      if series_id,
-        do: MapSet.member?(Reading.list_read_numbers(user.id, series_id), number),
-        else: false
+      if chapter && series_id do
+        MapSet.member?(Reading.list_read_chapter_ids(user.id, series_id), chapter.id)
+      else
+        false
+      end
 
     socket =
       socket
       |> assign(:series, series_slug)
       |> assign(:series_id, series_id)
       |> assign(:series_title, (series_meta && series_meta.title) || humanize(series_slug))
-      |> assign(:number, number)
       |> assign(:chapter, chapter)
       |> assign(:is_read, is_read)
       |> assign(:page_title, chapter_title(chapter, number))
-      |> preload_adjacent(series_slug, number)
+      |> preload_adjacent(series_slug, chapter && chapter.id)
 
     {:noreply, socket}
   end
 
-  @impl Phoenix.LiveView
-  def handle_async(:prev_chapter, {:ok, %{prev_chapter: prev}}, socket) do
-    {:noreply, assign(socket, :prev_chapter, prev)}
-  end
+  # ── handle_params: volumed series (/serie/:series/volume/:vol/chapter/:ch) ─
 
-  def handle_async(:next_chapter, {:ok, %{next_chapter: next}}, socket) do
-    {:noreply, assign(socket, :next_chapter, next)}
-  end
+  def handle_params(
+        %{"series" => series_slug, "vol" => vol_str, "ch" => ch_str},
+        _uri,
+        socket
+      ) do
+    vol = parse_number(vol_str)
+    ch = parse_number(ch_str)
+    user = socket.assigns.current_scope.user
 
-  def handle_async(_name, {:exit, _reason}, socket) do
+    series_meta = Catalog.get_series_meta(series_slug)
+    series_id = if series_meta, do: series_meta.id, else: nil
+
+    chapter = Catalog.get_chapter(series_slug, vol, ch)
+
+    is_read =
+      if chapter && series_id do
+        MapSet.member?(Reading.list_read_chapter_ids(user.id, series_id), chapter.id)
+      else
+        false
+      end
+
+    socket =
+      socket
+      |> assign(:series, series_slug)
+      |> assign(:series_id, series_id)
+      |> assign(:series_title, (series_meta && series_meta.title) || humanize(series_slug))
+      |> assign(:chapter, chapter)
+      |> assign(:is_read, is_read)
+      |> assign(:page_title, chapter_title(chapter, ch))
+      |> preload_adjacent(series_slug, chapter && chapter.id)
+
     {:noreply, socket}
   end
 
@@ -78,21 +110,20 @@ defmodule RpdReaderWeb.ChapterLive do
 
   @impl Phoenix.LiveView
   def handle_event("navigate_prev", _, socket) do
-    n = socket.assigns.number - 1
+    prev = socket_chapter(socket.assigns[:prev_chapter])
 
-    if n >= 1 do
-      {:noreply, push_patch(socket, to: ~p"/serie/#{socket.assigns.series}/#{n}")}
+    if prev do
+      {:noreply, push_patch(socket, to: chapter_path(socket.assigns.series, prev))}
     else
       {:noreply, socket}
     end
   end
 
   def handle_event("navigate_next", _, socket) do
-    n = socket.assigns.number + 1
-    next = socket.assigns[:next_chapter]
+    next = socket_chapter(socket.assigns[:next_chapter])
 
-    if next != nil do
-      {:noreply, push_patch(socket, to: ~p"/serie/#{socket.assigns.series}/#{n}")}
+    if next do
+      {:noreply, push_patch(socket, to: chapter_path(socket.assigns.series, next))}
     else
       {:noreply, socket}
     end
@@ -100,9 +131,10 @@ defmodule RpdReaderWeb.ChapterLive do
 
   def handle_event("chapter_read", _params, socket) do
     user = socket.assigns.current_scope.user
+    chapter = socket.assigns.chapter
 
-    if socket.assigns.series_id do
-      Reading.mark_read(user.id, socket.assigns.series_id, socket.assigns.number)
+    if chapter do
+      Reading.mark_read(user.id, chapter.id)
     end
 
     {:noreply, assign(socket, :is_read, true)}
@@ -150,7 +182,7 @@ defmodule RpdReaderWeb.ChapterLive do
             id="chapter-content"
             class="reader-content"
             phx-hook="ChapterProgress"
-            data-chapter={@number}
+            data-chapter={@chapter.id}
           >
             {raw(@chapter.html)}
           </div>
@@ -169,7 +201,7 @@ defmodule RpdReaderWeb.ChapterLive do
       >
         <button
           phx-click="navigate_prev"
-          disabled={@number <= 1}
+          disabled={is_nil(socket_chapter(assigns[:prev_chapter]))}
           class="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-opacity hover:opacity-70 disabled:opacity-30"
           style="border-color: var(--reader-border); color: var(--reader-fg)"
         >
@@ -177,12 +209,12 @@ defmodule RpdReaderWeb.ChapterLive do
         </button>
 
         <span class="text-sm" style="color: var(--reader-fg-muted)">
-          Chapter {@number}
+          {chapter_display(@chapter)}
         </span>
 
         <button
           phx-click="navigate_next"
-          disabled={is_nil(socket_next_chapter(assigns))}
+          disabled={is_nil(socket_chapter(assigns[:next_chapter]))}
           class="flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-opacity hover:opacity-70 disabled:opacity-30"
           style="border-color: var(--reader-border); color: var(--reader-fg)"
         >
@@ -195,26 +227,38 @@ defmodule RpdReaderWeb.ChapterLive do
 
   # ── Helpers ───────────────────────────────────────────────────────────────
 
-  @spec preload_adjacent(Phoenix.LiveView.Socket.t(), String.t(), pos_integer()) ::
+  @spec preload_adjacent(Phoenix.LiveView.Socket.t(), String.t(), pos_integer() | nil) ::
           Phoenix.LiveView.Socket.t()
-  defp preload_adjacent(socket, series, number) do
+  defp preload_adjacent(socket, _series, nil) do
     socket
-    |> assign_async(:prev_chapter, fn ->
-      {:ok, %{prev_chapter: Catalog.get_chapter(series, number - 1)}}
-    end)
-    |> assign_async(:next_chapter, fn ->
-      {:ok, %{next_chapter: Catalog.get_chapter(series, number + 1)}}
-    end)
+    |> assign(:prev_chapter, nil)
+    |> assign(:next_chapter, nil)
   end
 
-  # Returns the resolved next chapter (nil if loading or not available)
-  @spec socket_next_chapter(map()) :: map() | nil
-  defp socket_next_chapter(assigns) do
-    case assigns[:next_chapter] do
-      %Phoenix.LiveView.AsyncResult{ok?: true, result: result} -> result
-      _ -> nil
-    end
+  defp preload_adjacent(socket, series, chapter_id) do
+    socket
+    |> assign(:prev_chapter, Catalog.get_prev_chapter(series, chapter_id))
+    |> assign(:next_chapter, Catalog.get_next_chapter(series, chapter_id))
   end
+
+  # Returns the chapter map, or nil if none.
+  @spec socket_chapter(term()) :: map() | nil
+  defp socket_chapter(chapter) when is_map(chapter), do: chapter
+  defp socket_chapter(_), do: nil
+
+  @spec chapter_path(String.t(), map()) :: String.t()
+  defp chapter_path(series_slug, %{volume_number: nil, number: number}) do
+    ~p"/serie/#{series_slug}/#{number}"
+  end
+
+  defp chapter_path(series_slug, %{volume_number: vol, number: ch}) when not is_nil(vol) do
+    ~p"/serie/#{series_slug}/volume/#{vol}/chapter/#{ch}"
+  end
+
+  @spec chapter_display(map() | nil) :: String.t()
+  defp chapter_display(%{volume_number: nil, number: n}), do: "Chapter #{n}"
+  defp chapter_display(%{volume_number: v, number: n}) when not is_nil(v), do: "Vol #{v} Ch #{n}"
+  defp chapter_display(_), do: ""
 
   @spec parse_number(String.t()) :: pos_integer()
   defp parse_number(str) do

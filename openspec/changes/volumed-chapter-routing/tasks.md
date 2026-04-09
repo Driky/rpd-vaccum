@@ -26,16 +26,16 @@
 
 ## 4. Router
 
-- [ ] 4.1 Add route `/serie/:series/volume/:vol/chapter/:ch` → `ChapterLive, :show` in `router.ex` (within `require_authenticated_user` live_session)
+- [x] 4.1 Add route `/serie/:series/volume/:vol/chapter/:ch` → `ChapterLive, :show` in `router.ex` (within `require_authenticated_user` live_session)
 
 ## 5. ChapterLive
 
-- [ ] 5.1 Write tests for `ChapterLive` volumed URL pattern: handle_params loads correct chapter; is_read uses chapter.id; prev/next preloading uses get_prev/next_chapter
-- [ ] 5.2 Update `handle_params/3` to handle both URL patterns (`chapter` param for flat, `vol` + `ch` params for volumed); load chapter via appropriate `Catalog.get_chapter` variant
-- [ ] 5.3 Update `preload_adjacent/3` to use `Catalog.get_prev_chapter/2` and `get_next_chapter/2` instead of `number ± 1`
-- [ ] 5.4 Update `navigate_prev`/`navigate_next` events to use preloaded adjacent chapter struct's address (volume + number or global_number) to build the correct push_patch path
-- [ ] 5.5 Update `chapter_read` event to call `Reading.mark_read/2(user_id, chapter.id)` using the loaded chapter struct
-- [ ] 5.6 Update `is_read` assignment to use `chapter.id` from the loaded struct instead of the URL number param
+- [x] 5.1 Write tests for `ChapterLive` volumed URL pattern: handle_params loads correct chapter; is_read uses chapter.id; prev/next preloading uses get_prev/next_chapter
+- [x] 5.2 Update `handle_params/3` to handle both URL patterns (`chapter` param for flat, `vol` + `ch` params for volumed); load chapter via appropriate `Catalog.get_chapter` variant
+- [x] 5.3 Update `preload_adjacent/3` to use `Catalog.get_prev_chapter/2` and `get_next_chapter/2` instead of `number ± 1`
+- [x] 5.4 Update `navigate_prev`/`navigate_next` events to use preloaded adjacent chapter struct's address (volume + number or global_number) to build the correct push_patch path
+- [x] 5.5 Update `chapter_read` event to call `Reading.mark_read/2(user_id, chapter.id)` using the loaded chapter struct
+- [x] 5.6 Update `is_read` assignment to use `chapter.id` from the loaded struct instead of the URL number param
 
 ## 6. SeriesLive
 
