@@ -25,6 +25,7 @@ A personal webnovel reader monorepo.
 - When writing tests, do not write all tests at once. Write a small batch of related tests, then the code to make them green. Repeat. Red-green-refactor.
 - During spec implementation (e.g. `/opsx:apply`): commit at each TDD step — once after writing the tests, again once they pass. Do not wait until the full spec is implemented.
 - After completing each roadmap subsection, run the full test suite and fix any regressions before moving on.
+- After creating or modifying any OpenSpec artifact (proposal, design, spec, tasks), commit immediately with `chore(openspec): <description>`.
 
 ## Sub-project docs
 
