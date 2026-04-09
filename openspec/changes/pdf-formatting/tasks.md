@@ -3,8 +3,8 @@
 - [x] 1.1 Add `pymupdf` to `scrapper/pyproject.toml` dependencies
 - [x] 1.2 Write tests for `pdf_extract` logic (italic flag, bold flag, bold-by-name, blank lines between blocks, page number blocks omitted)
 - [x] 1.3 Implement `scrapper/src/scrapper/pdf_extract.py` — pymupdf extraction with italic/bold markers and block-level blank lines
-- [ ] 1.4 Add `pdf-extract` command to `scrapper/src/scrapper/cli.py` wired to the extractor
-- [ ] 1.5 Run `uv run ruff check src/` and fix any issues
+- [x] 1.4 Add `pdf-extract` command to `scrapper/src/scrapper/cli.py` wired to the extractor
+- [x] 1.5 Run `uv run ruff check src/` and fix any issues
 
 ## 2. Reader — PdfProcessor.Standard paragraph fix
 

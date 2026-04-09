@@ -15,6 +15,7 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn
 from rich.table import Table
 
 from scrapper.client import RapidClient
+from scrapper.pdf_extract import extract_text
 from scrapper.writer import (
     chapter_exists,
     find_existing_series_dir,
@@ -218,6 +219,22 @@ def list_chapters(url: str) -> None:
 
     console.print(table)
     console.print(f"Total: [bold]{len(chapters)}[/bold] chapters")
+
+
+@main.command("pdf-extract")
+@click.argument("path")
+def pdf_extract(path: str) -> None:
+    """Extract formatted text from a PDF file to stdout.
+
+    Outputs text with *italic* and **bold** markers and blank lines between
+    paragraph blocks.  Page-number-only blocks are omitted.
+    """
+    try:
+        text = extract_text(path)
+        click.echo(text)
+    except Exception as exc:  # noqa: BLE001
+        click.echo(f"Error: {exc}", err=True)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
