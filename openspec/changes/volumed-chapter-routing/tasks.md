@@ -16,13 +16,13 @@
 
 ## 3. Reading Context
 
-- [ ] 3.1 Write tests for `Reading.mark_read/2(user_id, chapter_id)` and `mark_unread/2(user_id, chapter_id)`; existing mark_read/3 and mark_unread/3 removed
-- [ ] 3.2 Replace `Reading.mark_read/3` and `mark_unread/3` with `mark_read/2(user_id, chapter_id)` and `mark_unread/2(user_id, chapter_id)`
-- [ ] 3.3 Write tests for `Reading.list_read_chapter_ids/2(user_id, series_id)`: returns MapSet of chapter_id integers; empty MapSet when none read
-- [ ] 3.4 Replace `Reading.list_read_numbers/2` with `list_read_chapter_ids/2` returning MapSet of chapter_id integers
-- [ ] 3.5 Write tests for updated `Reading.next_to_read/2`: returns `%{volume: nil, number: n}` for flat series; `%{volume: v, number: n}` for volumed series; returns first chapter address when no history
-- [ ] 3.6 Update `Reading.next_to_read/2` to return `%{volume: integer | nil, number: integer}`
-- [ ] 3.7 Run full test suite; fix any regressions in Reading and Catalog
+- [x] 3.1 Write tests for `Reading.mark_read/2(user_id, chapter_id)` and `mark_unread/2(user_id, chapter_id)`; existing mark_read/3 and mark_unread/3 removed
+- [x] 3.2 Replace `Reading.mark_read/3` and `mark_unread/3` with `mark_read/2(user_id, chapter_id)` and `mark_unread/2(user_id, chapter_id)`
+- [x] 3.3 Write tests for `Reading.list_read_chapter_ids/2(user_id, series_id)`: returns MapSet of chapter_id integers; empty MapSet when none read
+- [x] 3.4 Replace `Reading.list_read_numbers/2` with `list_read_chapter_ids/2` returning MapSet of chapter_id integers
+- [x] 3.5 Write tests for updated `Reading.next_to_read/2`: returns `%{volume: nil, number: n}` for flat series; `%{volume: v, number: n}` for volumed series; returns first chapter address when no history
+- [x] 3.6 Update `Reading.next_to_read/2` to return `%{volume: integer | nil, number: integer}`
+- [x] 3.7 Run full test suite; fix any regressions in Reading and Catalog
 
 ## 4. Router
 
