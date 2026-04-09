@@ -521,6 +521,13 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                 <% end %>
               </p>
             </div>
+            <%= if @upload_chapter_exists do %>
+              <div class="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-300">
+                <p class="text-sm font-medium text-amber-800">
+                  ⚠ This chapter already exists and will be replaced on confirm.
+                </p>
+              </div>
+            <% end %>
             <%= if @upload_error do %>
               <p class="mb-3 text-sm text-red-500">{@upload_error}</p>
             <% end %>
