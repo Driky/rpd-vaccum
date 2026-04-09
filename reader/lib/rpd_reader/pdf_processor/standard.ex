@@ -25,16 +25,17 @@ defmodule RpdReader.PdfProcessor.Standard do
   def process(raw_text) do
     lines = String.split(raw_text, "\n")
 
-    non_blank = Enum.reject(lines, &blank_line?/1)
-
-    case non_blank do
-      [] ->
+    case Enum.find_index(lines, &(not blank_line?(&1))) do
+      nil ->
         {:error, :blank_input}
 
-      [title_line | rest] ->
-        title = String.trim(title_line)
+      title_idx ->
+        title = lines |> Enum.at(title_idx) |> String.trim()
 
-        body_lines = Enum.reject(rest, &(page_number_line?(&1) or word_count_line?(&1)))
+        body_lines =
+          lines
+          |> Enum.drop(title_idx + 1)
+          |> Enum.reject(&(page_number_line?(&1) or word_count_line?(&1)))
 
         content = Enum.join(body_lines, "\n") |> String.trim()
         word_count = count_words(content)
