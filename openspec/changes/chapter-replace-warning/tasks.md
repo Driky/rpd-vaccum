@@ -1,6 +1,6 @@
 ## 1. Catalog Layer
 
-- [ ] 1.1 Write tests for `Catalog.update_chapter/2` (title, content, content_html, word_count, source updated; id unchanged)
+- [x] 1.1 Write tests for `Catalog.update_chapter/2` (title, content, content_html, word_count, source updated; id unchanged)
 - [ ] 1.2 Implement `Catalog.update_chapter/2` using the existing `Chapter.changeset/2` and `Repo.update/1`
 
 ## 2. Duplicate Detection Helper
