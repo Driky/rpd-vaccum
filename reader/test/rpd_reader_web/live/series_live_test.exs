@@ -11,9 +11,7 @@ defmodule RpdReaderWeb.SeriesLiveTest do
   # ── Fixtures ──────────────────────────────────────────────────────────────
 
   defp flat_series_fixture(slug) do
-    Repo.insert!(
-      Series.changeset(%Series{}, %{slug: slug, title: "Flat Series", format: "flat"})
-    )
+    Repo.insert!(Series.changeset(%Series{}, %{slug: slug, title: "Flat Series", format: "flat"}))
   end
 
   defp volumed_series_fixture(slug) do

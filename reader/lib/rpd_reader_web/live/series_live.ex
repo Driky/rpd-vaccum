@@ -113,7 +113,12 @@ defmodule RpdReaderWeb.SeriesLive do
       if series do
         next_chapter = Reading.next_to_read(user.id, series.id)
         next_url = chapter_url(series.slug, next_chapter)
-        assign(socket, :modal_series, series |> Map.put(:next_chapter, next_chapter) |> Map.put(:next_url, next_url))
+
+        assign(
+          socket,
+          :modal_series,
+          series |> Map.put(:next_chapter, next_chapter) |> Map.put(:next_url, next_url)
+        )
       else
         socket
       end
@@ -542,7 +547,9 @@ defmodule RpdReaderWeb.SeriesLive do
   defp chapter_pill_label(%{volume: nil, number: n}), do: "Ch. #{n}"
   defp chapter_pill_label(%{volume: v, number: n}) when not is_nil(v), do: "Vol #{v} Ch #{n}"
   defp chapter_pill_label(%{volume_number: nil, number: n}), do: "Ch. #{n}"
-  defp chapter_pill_label(%{volume_number: v, number: n}) when not is_nil(v), do: "Vol #{v} Ch #{n}"
+
+  defp chapter_pill_label(%{volume_number: v, number: n}) when not is_nil(v),
+    do: "Vol #{v} Ch #{n}"
 
   @spec chapter_label(map()) :: String.t()
   defp chapter_label(%{volume_number: nil, number: n}), do: to_string(n)

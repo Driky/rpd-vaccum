@@ -61,9 +61,7 @@ defmodule RpdReader.ReadingTest do
   end
 
   defp volume_fixture(series, number) do
-    Repo.insert!(
-      Volume.changeset(%Volume{}, %{series_id: series.id, number: number})
-    )
+    Repo.insert!(Volume.changeset(%Volume{}, %{series_id: series.id, number: number}))
   end
 
   # ── mark_read/2 and mark_unread/2 ──────────────────────────────────────────

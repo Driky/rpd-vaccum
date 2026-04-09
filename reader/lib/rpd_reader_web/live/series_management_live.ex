@@ -111,7 +111,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   def handle_event("open_upload", %{"series-id" => series_id}, socket) do
     series_id = String.to_integer(series_id)
     series = Repo.get!(Series, series_id)
-    form = to_form(%{"global_number" => "", "vol_number" => "", "volume_number" => ""}, as: :upload)
+
+    form =
+      to_form(%{"global_number" => "", "vol_number" => "", "volume_number" => ""}, as: :upload)
 
     {:noreply,
      socket

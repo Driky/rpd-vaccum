@@ -221,7 +221,9 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
 
     test "volumed series upload: global_number field absent, volume_number shown", %{conn: conn} do
-      series = series_fixture(%{slug: "vol-upload-series", title: "Vol Upload", format: "volumed"})
+      series =
+        series_fixture(%{slug: "vol-upload-series", title: "Vol Upload", format: "volumed"})
+
       Catalog.create_volume(series, %{number: 7, title: "Volume 7"})
       {:ok, lv, _html} = live(conn, ~p"/series-management")
 

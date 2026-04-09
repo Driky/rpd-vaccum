@@ -66,6 +66,7 @@ defmodule RpdReaderWeb.Router do
       live "/", SeriesLive, :index
       live "/serie/:series", SeriesLive, :show
       live "/serie/:series/:chapter", ChapterLive, :show
+      live "/serie/:series/volume/:vol/chapter/:ch", ChapterLive, :show
       live "/settings", SettingsLive, :index
       live "/scrapper", ScrapperLive, :index
     end
