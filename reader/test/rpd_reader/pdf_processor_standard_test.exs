@@ -59,5 +59,30 @@ defmodule RpdReader.PdfProcessor.StandardTest do
 
       assert {:ok, %{title: "Actual Title"}} = Standard.process(text)
     end
+
+    test "preserves blank lines in body as paragraph separators" do
+      text = "Chapter Title\n\nFirst paragraph.\n\nSecond paragraph.\n"
+
+      assert {:ok, %{content: content}} = Standard.process(text)
+      assert content =~ "First paragraph.\n\nSecond paragraph."
+    end
+
+    test "page number lines stripped but surrounding blank lines preserved" do
+      text = "Chapter Title\n\nFirst paragraph.\n\n42\n\nSecond paragraph.\n"
+
+      assert {:ok, %{content: content}} = Standard.process(text)
+      refute content =~ ~r/^42$/m
+      assert content =~ "First paragraph."
+      assert content =~ "Second paragraph."
+    end
+
+    test "word count lines stripped and blank lines preserved around them" do
+      text = "Chapter Title\n\nBody content.\n\n1,234 words\n\nMore body.\n"
+
+      assert {:ok, %{content: content}} = Standard.process(text)
+      refute content =~ "1,234 words"
+      assert content =~ "Body content."
+      assert content =~ "More body."
+    end
   end
 end

@@ -8,7 +8,7 @@
 
 ## 2. Reader — PdfProcessor.Standard paragraph fix
 
-- [ ] 2.1 Write failing tests for blank-line preservation in `PdfProcessor.Standard` (paragraph separators, page numbers still stripped, word count still stripped)
+- [x] 2.1 Write failing tests for blank-line preservation in `PdfProcessor.Standard` (paragraph separators, page numbers still stripped, word count still stripped)
 - [ ] 2.2 Fix `PdfProcessor.Standard.process/1` — preserve blank lines in body, filter only noise lines
 - [ ] 2.3 Run `mix precommit` and confirm all tests pass
 
