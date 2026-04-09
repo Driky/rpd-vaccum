@@ -499,43 +499,66 @@ defmodule RpdReaderWeb.SeriesLive do
         <% else %>
           <div class="divide-y" style="border-color: var(--reader-border)">
             <%= for chapter <- @chapters do %>
-              <div class="flex items-center py-3 px-2 gap-3">
-                <button
-                  phx-click="toggle_read"
-                  phx-value-chapter-id={chapter.id}
-                  class="shrink-0 w-6 h-6 rounded-full border flex items-center justify-center transition-colors hover:opacity-80"
-                  style={"border-color: var(--reader-border); #{if MapSet.member?(@read_ids, chapter.id), do: "background-color: var(--reader-accent); color: #fff", else: "background-color: transparent; color: transparent"}"}
-                  title={
-                    if MapSet.member?(@read_ids, chapter.id),
-                      do: "Mark unread",
-                      else: "Mark read"
-                  }
-                >
-                  ✓
-                </button>
-                <.link
-                  navigate={chapter_url(@series_slug, chapter)}
-                  class="flex items-center flex-1 min-w-0 hover:opacity-80 transition-opacity"
-                >
-                  <span class="w-12 text-sm shrink-0" style="color: var(--reader-fg-muted)">
-                    {chapter_label(chapter)}
+              <%= if @is_admin && @confirm_delete_id == chapter.id do %>
+                <div class="flex items-center py-3 px-2 gap-3">
+                  <span class="flex-1 text-sm" style="color: var(--reader-fg)">
+                    Delete <strong>{chapter.title}</strong>? This cannot be undone.
                   </span>
-                  <span style={"color: var(--reader-fg)#{if MapSet.member?(@read_ids, chapter.id), do: "; opacity: 0.5", else: ""}"}>
-                    {chapter.title}
-                  </span>
-                </.link>
-                <%= if @is_admin do %>
                   <button
-                    phx-click="delete_chapter"
-                    phx-value-chapter-id={chapter.id}
-                    class="shrink-0 w-7 h-7 flex items-center justify-center rounded transition-opacity hover:opacity-70"
-                    style="color: var(--reader-fg-muted)"
-                    aria-label={"Delete chapter #{chapter_label(chapter)}"}
+                    phx-click="delete_chapter_cancel"
+                    class="px-3 py-1 rounded text-sm transition-opacity hover:opacity-70"
+                    style="background-color: var(--reader-surface); color: var(--reader-fg); border: 1px solid var(--reader-border)"
                   >
-                    <.icon name="hero-trash" class="w-4 h-4" />
+                    Cancel
                   </button>
-                <% end %>
-              </div>
+                  <button
+                    phx-click="delete_chapter_confirm"
+                    phx-value-chapter-id={chapter.id}
+                    class="px-3 py-1 rounded text-sm font-medium transition-opacity hover:opacity-70"
+                    style="background-color: var(--reader-accent); color: #fff"
+                  >
+                    Delete
+                  </button>
+                </div>
+              <% else %>
+                <div class="flex items-center py-3 px-2 gap-3">
+                  <button
+                    phx-click="toggle_read"
+                    phx-value-chapter-id={chapter.id}
+                    class="shrink-0 w-6 h-6 rounded-full border flex items-center justify-center transition-colors hover:opacity-80"
+                    style={"border-color: var(--reader-border); #{if MapSet.member?(@read_ids, chapter.id), do: "background-color: var(--reader-accent); color: #fff", else: "background-color: transparent; color: transparent"}"}
+                    title={
+                      if MapSet.member?(@read_ids, chapter.id),
+                        do: "Mark unread",
+                        else: "Mark read"
+                    }
+                  >
+                    ✓
+                  </button>
+                  <.link
+                    navigate={chapter_url(@series_slug, chapter)}
+                    class="flex items-center flex-1 min-w-0 hover:opacity-80 transition-opacity"
+                  >
+                    <span class="w-12 text-sm shrink-0" style="color: var(--reader-fg-muted)">
+                      {chapter_label(chapter)}
+                    </span>
+                    <span style={"color: var(--reader-fg)#{if MapSet.member?(@read_ids, chapter.id), do: "; opacity: 0.5", else: ""}"}>
+                      {chapter.title}
+                    </span>
+                  </.link>
+                  <%= if @is_admin do %>
+                    <button
+                      phx-click="delete_chapter"
+                      phx-value-chapter-id={chapter.id}
+                      class="shrink-0 w-7 h-7 flex items-center justify-center rounded transition-opacity hover:opacity-70"
+                      style="color: var(--reader-fg-muted)"
+                      aria-label={"Delete chapter #{chapter_label(chapter)}"}
+                    >
+                      <.icon name="hero-trash" class="w-4 h-4" />
+                    </button>
+                  <% end %>
+                </div>
+              <% end %>
             <% end %>
           </div>
         <% end %>
