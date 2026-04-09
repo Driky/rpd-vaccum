@@ -26,6 +26,7 @@ A personal webnovel reader monorepo.
 - During spec implementation (e.g. `/opsx:apply`): commit at each TDD step — once after writing the tests, again once they pass. Do not wait until the full spec is implemented.
 - After completing each roadmap subsection, run the full test suite and fix any regressions before moving on.
 - After creating or modifying any OpenSpec artifact (proposal, design, spec, tasks), commit immediately with `chore(openspec): <description>`.
+- When implementing tasks from a spec (`/opsx:apply`): keep `tasks.md` in sync with the code. Mark a task `[x]` and commit `tasks.md` together with the code change that completes it (same commit or the immediately following one). Never let `tasks.md` drift behind the actual implementation.
 
 ## Sub-project docs
 
