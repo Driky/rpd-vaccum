@@ -517,6 +517,17 @@ defmodule RpdReaderWeb.SeriesLive do
                     {chapter.title}
                   </span>
                 </.link>
+                <%= if @is_admin do %>
+                  <button
+                    phx-click="delete_chapter"
+                    phx-value-chapter-id={chapter.id}
+                    class="shrink-0 w-7 h-7 flex items-center justify-center rounded transition-opacity hover:opacity-70"
+                    style="color: var(--reader-fg-muted)"
+                    aria-label={"Delete chapter #{chapter_label(chapter)}"}
+                  >
+                    <.icon name="hero-trash" class="w-4 h-4" />
+                  </button>
+                <% end %>
               </div>
             <% end %>
           </div>

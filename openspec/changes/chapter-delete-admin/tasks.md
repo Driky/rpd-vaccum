@@ -12,7 +12,7 @@
 
 - [x] 3.1 Write test: chapter list renders a delete button per row when `is_admin` is true
 - [x] 3.2 Write test: chapter list renders no delete buttons when `is_admin` is false
-- [ ] 3.3 Add conditional trash icon button to each chapter row in the series page template (visible only when `@is_admin`)
+- [x] 3.3 Add conditional trash icon button to each chapter row in the series page template (visible only when `@is_admin`)
 
 ## 4. Inline Confirmation State
 
