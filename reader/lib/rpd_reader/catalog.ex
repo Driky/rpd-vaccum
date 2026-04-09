@@ -42,9 +42,11 @@ defmodule RpdReader.Catalog do
         }
 
   @type chapter :: %{
+          id: pos_integer(),
           number: pos_integer(),
           title: String.t(),
-          html: String.t()
+          html: String.t(),
+          volume_number: pos_integer() | nil
         }
 
   # ── Public API ───────────────────────────────────────────────────────────
@@ -122,26 +124,90 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
-  Get the content of a single chapter by series slug and global number.
+  Get the content of a single chapter by series slug and global number (flat series).
 
   Returns `nil` if the series or chapter does not exist.
   """
   @spec get_chapter(String.t(), pos_integer()) :: chapter() | nil
   def get_chapter(series_slug, number) when is_integer(number) and number > 0 do
-    result =
-      Repo.one(
-        from(c in Chapter,
-          join: s in Series,
-          on: c.series_id == s.id,
-          where: s.slug == ^series_slug and c.global_number == ^number,
-          select: %{number: c.global_number, title: c.title, html: c.content_html}
-        )
+    Repo.one(
+      from(c in Chapter,
+        join: s in Series,
+        on: c.series_id == s.id,
+        where: s.slug == ^series_slug and c.global_number == ^number,
+        select: %{
+          id: c.id,
+          number: c.global_number,
+          title: c.title,
+          html: c.content_html,
+          volume_number: nil
+        }
       )
-
-    result
+    )
   end
 
   def get_chapter(_series_slug, _number), do: nil
+
+  @doc """
+  Get the content of a single chapter by series slug, volume number, and
+  chapter-within-volume number (volumed series).
+
+  Returns `nil` if the series, volume, or chapter does not exist.
+  """
+  @spec get_chapter(String.t(), pos_integer(), pos_integer()) :: chapter() | nil
+  def get_chapter(series_slug, vol_number, chapter_number)
+      when is_integer(vol_number) and vol_number > 0 and
+             is_integer(chapter_number) and chapter_number > 0 do
+    Repo.one(
+      from(c in Chapter,
+        join: s in Series,
+        on: c.series_id == s.id,
+        join: v in Volume,
+        on: c.volume_id == v.id and v.series_id == s.id,
+        where:
+          s.slug == ^series_slug and
+            v.number == ^vol_number and
+            c.volume_number == ^chapter_number,
+        select: %{
+          id: c.id,
+          number: c.volume_number,
+          title: c.title,
+          html: c.content_html,
+          volume_number: v.number
+        }
+      )
+    )
+  end
+
+  def get_chapter(_series_slug, _vol_number, _chapter_number), do: nil
+
+  @doc """
+  Returns the chapter immediately before the given chapter in DB ordering.
+
+  For flat series, ordering is by global_number ASC.
+  For volumed series, ordering is by (volume.number ASC, chapter.volume_number ASC).
+
+  Returns `nil` if the given chapter is the first in the series, or if the
+  series or chapter does not exist.
+  """
+  @spec get_prev_chapter(String.t(), pos_integer()) :: chapter() | nil
+  def get_prev_chapter(series_slug, chapter_id) do
+    adjacent_chapter(series_slug, chapter_id, :prev)
+  end
+
+  @doc """
+  Returns the chapter immediately after the given chapter in DB ordering.
+
+  For flat series, ordering is by global_number ASC.
+  For volumed series, ordering is by (volume.number ASC, chapter.volume_number ASC).
+
+  Returns `nil` if the given chapter is the last in the series, or if the
+  series or chapter does not exist.
+  """
+  @spec get_next_chapter(String.t(), pos_integer()) :: chapter() | nil
+  def get_next_chapter(series_slug, chapter_id) do
+    adjacent_chapter(series_slug, chapter_id, :next)
+  end
 
   @doc """
   Create a new series.
@@ -176,7 +242,9 @@ defmodule RpdReader.Catalog do
   @doc """
   Create a chapter for a series, optionally in a volume.
 
-  `volume` may be `nil` for flat series or chapters without a volume assignment.
+  For flat series (volume is `nil`), `global_number` is required.
+  For volumed series (volume provided), `global_number` is optional.
+
   Returns `{:ok, chapter}` on success or `{:error, changeset}` on failure.
   """
   @spec create_chapter(Series.t(), Volume.t() | nil, map()) ::
@@ -189,6 +257,7 @@ defmodule RpdReader.Catalog do
     |> Map.put("series_id", series.id)
     |> Map.put("volume_id", volume_id)
     |> then(&Chapter.changeset(%Chapter{}, &1))
+    |> maybe_require_global_number(volume)
     |> Repo.insert()
   end
 
@@ -300,6 +369,109 @@ defmodule RpdReader.Catalog do
   @spec slug_hue(String.t()) :: non_neg_integer()
   defp slug_hue(slug), do: :erlang.phash2(slug, 360)
 
+  @spec maybe_require_global_number(Ecto.Changeset.t(), Volume.t() | nil) :: Ecto.Changeset.t()
+  defp maybe_require_global_number(changeset, nil) do
+    import Ecto.Changeset, only: [validate_required: 2]
+    validate_required(changeset, [:global_number])
+  end
+
+  defp maybe_require_global_number(changeset, _volume), do: changeset
+
   @spec stringify_keys(map()) :: map()
   defp stringify_keys(attrs), do: Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
+
+  @spec adjacent_chapter(String.t(), pos_integer(), :prev | :next) :: chapter() | nil
+  defp adjacent_chapter(series_slug, chapter_id, direction) do
+    with %Series{} = series <- Repo.get_by(Series, slug: series_slug),
+         %Chapter{} = current <- Repo.get(Chapter, chapter_id) do
+      case series.format do
+        "flat" -> adjacent_flat(series, current, direction)
+        _ -> adjacent_volumed(series, current, direction)
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  @spec adjacent_flat(Series.t(), Chapter.t(), :prev | :next) :: chapter() | nil
+  defp adjacent_flat(series, current, :prev) do
+    Repo.one(
+      from(c in Chapter,
+        where: c.series_id == ^series.id and c.global_number < ^current.global_number,
+        order_by: [desc: c.global_number],
+        select: %{
+          id: c.id,
+          number: c.global_number,
+          title: c.title,
+          html: c.content_html,
+          volume_number: nil
+        },
+        limit: 1
+      )
+    )
+  end
+
+  defp adjacent_flat(series, current, :next) do
+    Repo.one(
+      from(c in Chapter,
+        where: c.series_id == ^series.id and c.global_number > ^current.global_number,
+        order_by: [asc: c.global_number],
+        select: %{
+          id: c.id,
+          number: c.global_number,
+          title: c.title,
+          html: c.content_html,
+          volume_number: nil
+        },
+        limit: 1
+      )
+    )
+  end
+
+  @spec adjacent_volumed(Series.t(), Chapter.t(), :prev | :next) :: chapter() | nil
+  defp adjacent_volumed(series, current, direction) do
+    # Load the current chapter's volume to get the volume number for ordering
+    current_vol = Repo.get(Volume, current.volume_id)
+
+    if is_nil(current_vol), do: nil, else: do_adjacent_volumed(series, current, current_vol, direction)
+  end
+
+  @spec do_adjacent_volumed(Series.t(), Chapter.t(), Volume.t(), :prev | :next) ::
+          chapter() | nil
+  defp do_adjacent_volumed(series, current, current_vol, direction) do
+    # Find all chapters in the series with their volumes, then find the adjacent one
+    ordered =
+      Repo.all(
+        from(c in Chapter,
+          join: v in Volume,
+          on: c.volume_id == v.id,
+          where: c.series_id == ^series.id,
+          order_by: [asc: v.number, asc: c.volume_number],
+          select: %{
+            id: c.id,
+            number: c.volume_number,
+            title: c.title,
+            html: c.content_html,
+            volume_number: v.number
+          }
+        )
+      )
+
+    current_index = Enum.find_index(ordered, &(&1.id == current.id))
+
+    if is_nil(current_index) do
+      nil
+    else
+      target_index =
+        case direction do
+          :prev -> current_index - 1
+          :next -> current_index + 1
+        end
+
+      if target_index >= 0 and target_index < length(ordered),
+        do: Enum.at(ordered, target_index),
+        else: nil
+    end
+  end
+
 end

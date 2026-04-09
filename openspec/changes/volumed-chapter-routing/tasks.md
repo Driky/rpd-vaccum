@@ -7,12 +7,12 @@
 
 - [x] 2.1 Write tests for updated `Catalog.list_chapters/1`: returned maps include `:id` and `:volume_number`; volumed chapters sorted by (volume_number, chapter_within_volume); flat chapters sorted by global_number
 - [x] 2.2 Update `Catalog.list_chapters/1` to include `:id` and `:volume_number` in returned maps
-- [ ] 2.3 Write tests for updated `Catalog.get_chapter`: flat series lookup by (slug, global_number) unchanged; volumed series lookup by (slug, volume_number, chapter_within_volume)
-- [ ] 2.4 Update `Catalog.get_chapter` to dispatch on series format (add volumed variant signature)
-- [ ] 2.5 Write tests for `Catalog.get_prev_chapter/2(series_slug, chapter_id)` and `get_next_chapter/2`: prev/next by DB ordering; returns nil at series boundaries; crosses volume boundaries correctly
-- [ ] 2.6 Implement `Catalog.get_prev_chapter/2` and `get_next_chapter/2` using DB ordering (volume_number ASC, volume_chapter_number ASC for volumed; global_number ASC for flat)
-- [ ] 2.7 Write tests for `Catalog.create_chapter/3`: global_number optional for volumed series; required for flat series; unique constraint enforced per format
-- [ ] 2.8 Update `Catalog.create_chapter/3` to make global_number optional for volumed chapters
+- [x] 2.3 Write tests for updated `Catalog.get_chapter`: flat series lookup by (slug, global_number) unchanged; volumed series lookup by (slug, volume_number, chapter_within_volume)
+- [x] 2.4 Update `Catalog.get_chapter` to dispatch on series format (add volumed variant signature)
+- [x] 2.5 Write tests for `Catalog.get_prev_chapter/2(series_slug, chapter_id)` and `get_next_chapter/2`: prev/next by DB ordering; returns nil at series boundaries; crosses volume boundaries correctly
+- [x] 2.6 Implement `Catalog.get_prev_chapter/2` and `get_next_chapter/2` using DB ordering (volume_number ASC, volume_chapter_number ASC for volumed; global_number ASC for flat)
+- [x] 2.7 Write tests for `Catalog.create_chapter/3`: global_number optional for volumed series; required for flat series; unique constraint enforced per format
+- [x] 2.8 Update `Catalog.create_chapter/3` to make global_number optional for volumed chapters
 
 ## 3. Reading Context
 

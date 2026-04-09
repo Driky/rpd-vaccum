@@ -178,9 +178,9 @@ defmodule RpdReader.CatalogTest do
     end
   end
 
-  # ── get_chapter/2 ─────────────────────────────────────────────────────────
+  # ── get_chapter/2 and get_chapter/3 ─────────────────────────────────────────────────────────
 
-  describe "get_chapter/2" do
+  describe "get_chapter/2 (flat series)" do
     test "returns chapter map when found" do
       series = series_fixture(%{slug: "found", title: "Found", format: "flat"})
 
@@ -197,6 +197,15 @@ defmodule RpdReader.CatalogTest do
                result
     end
 
+    test "returned map includes :id" do
+      series = series_fixture(%{slug: "ch-id-flat", title: "Flat", format: "flat"})
+      chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+
+      result = Catalog.get_chapter("ch-id-flat", 1)
+      assert Map.has_key?(result, :id)
+      assert is_integer(result.id)
+    end
+
     test "returns nil when chapter does not exist" do
       series_fixture(%{slug: "empty-series", title: "Empty", format: "flat"})
       assert Catalog.get_chapter("empty-series", 1) == nil
@@ -204,6 +213,128 @@ defmodule RpdReader.CatalogTest do
 
     test "returns nil when series does not exist" do
       assert Catalog.get_chapter("no-such-series", 1) == nil
+    end
+  end
+
+  describe "get_chapter/3 (volumed series)" do
+    test "returns chapter for correct (slug, volume_number, chapter_within_volume)" do
+      series = series_fixture(%{slug: "vol-series", title: "Volumed", format: "volumed"})
+      {:ok, vol} = Catalog.create_volume(series, %{number: 7, title: "Vol 7"})
+
+      chapter_fixture(series, %{
+        volume_id: vol.id,
+        volume_number: 32,
+        title: "Volume 7 Chapter 32",
+        content: "# Vol 7 Ch 32\n\nContent.",
+        content_html: "<h1>Vol 7 Ch 32</h1><p>Content.</p>"
+      })
+
+      result = Catalog.get_chapter("vol-series", 7, 32)
+
+      assert result != nil
+      assert result.title == "Volume 7 Chapter 32"
+      assert result.number == 32
+      assert result.volume_number == 7
+      assert result.html == "<h1>Vol 7 Ch 32</h1><p>Content.</p>"
+      assert is_integer(result.id)
+    end
+
+    test "returns nil when volume does not exist" do
+      series_fixture(%{slug: "no-vol", title: "No Vol", format: "volumed"})
+      assert Catalog.get_chapter("no-vol", 99, 1) == nil
+    end
+
+    test "returns nil when chapter does not exist in volume" do
+      series = series_fixture(%{slug: "empty-vol", title: "Empty Vol", format: "volumed"})
+      {:ok, vol} = Catalog.create_volume(series, %{number: 1})
+      chapter_fixture(series, %{volume_id: vol.id, volume_number: 1, title: "Ch 1"})
+
+      assert Catalog.get_chapter("empty-vol", 1, 99) == nil
+    end
+
+    test "returns nil when series does not exist" do
+      assert Catalog.get_chapter("no-series", 1, 1) == nil
+    end
+  end
+
+  # ── get_prev_chapter/2 and get_next_chapter/2 ─────────────────────────────
+
+  describe "get_prev_chapter/2 and get_next_chapter/2" do
+    test "returns nil when chapter is the first in a flat series" do
+      series = series_fixture(%{slug: "flat-nav", title: "Flat Nav", format: "flat"})
+      c1 = chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      _c2 = chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
+
+      assert Catalog.get_prev_chapter("flat-nav", c1.id) == nil
+    end
+
+    test "returns nil when chapter is the last in a flat series" do
+      series = series_fixture(%{slug: "flat-nav2", title: "Flat Nav2", format: "flat"})
+      _c1 = chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      c2 = chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
+
+      assert Catalog.get_next_chapter("flat-nav2", c2.id) == nil
+    end
+
+    test "returns previous chapter in a flat series" do
+      series = series_fixture(%{slug: "flat-prev", title: "Flat Prev", format: "flat"})
+      c1 = chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      c2 = chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
+
+      prev = Catalog.get_prev_chapter("flat-prev", c2.id)
+      assert prev != nil
+      assert prev.id == c1.id
+    end
+
+    test "returns next chapter in a flat series" do
+      series = series_fixture(%{slug: "flat-next", title: "Flat Next", format: "flat"})
+      c1 = chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      c2 = chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
+
+      nxt = Catalog.get_next_chapter("flat-next", c1.id)
+      assert nxt != nil
+      assert nxt.id == c2.id
+    end
+
+    test "crosses volume boundary for volumed series (next)" do
+      series = series_fixture(%{slug: "vol-nav", title: "Vol Nav", format: "volumed"})
+      {:ok, vol1} = Catalog.create_volume(series, %{number: 1, title: "Vol 1"})
+      {:ok, vol2} = Catalog.create_volume(series, %{number: 2, title: "Vol 2"})
+      _c1_v1 = chapter_fixture(series, %{volume_id: vol1.id, volume_number: 1, title: "V1C1"})
+      last_v1 = chapter_fixture(series, %{volume_id: vol1.id, volume_number: 2, title: "V1C2"})
+      first_v2 = chapter_fixture(series, %{volume_id: vol2.id, volume_number: 1, title: "V2C1"})
+
+      nxt = Catalog.get_next_chapter("vol-nav", last_v1.id)
+      assert nxt != nil
+      assert nxt.id == first_v2.id
+    end
+
+    test "crosses volume boundary for volumed series (prev)" do
+      series = series_fixture(%{slug: "vol-nav2", title: "Vol Nav2", format: "volumed"})
+      {:ok, vol1} = Catalog.create_volume(series, %{number: 1, title: "Vol 1"})
+      {:ok, vol2} = Catalog.create_volume(series, %{number: 2, title: "Vol 2"})
+      last_v1 = chapter_fixture(series, %{volume_id: vol1.id, volume_number: 5, title: "V1C5"})
+      first_v2 = chapter_fixture(series, %{volume_id: vol2.id, volume_number: 1, title: "V2C1"})
+
+      prev = Catalog.get_prev_chapter("vol-nav2", first_v2.id)
+      assert prev != nil
+      assert prev.id == last_v1.id
+    end
+
+    test "returns nil at first chapter of volumed series" do
+      series = series_fixture(%{slug: "vol-first", title: "Vol First", format: "volumed"})
+      {:ok, vol} = Catalog.create_volume(series, %{number: 1})
+      first = chapter_fixture(series, %{volume_id: vol.id, volume_number: 1, title: "First"})
+
+      assert Catalog.get_prev_chapter("vol-first", first.id) == nil
+    end
+
+    test "returns nil at last chapter of volumed series" do
+      series = series_fixture(%{slug: "vol-last", title: "Vol Last", format: "volumed"})
+      {:ok, vol} = Catalog.create_volume(series, %{number: 1})
+      last = chapter_fixture(series, %{volume_id: vol.id, volume_number: 1, title: "Last"})
+
+      assert Catalog.get_next_chapter("vol-last", last.id) == nil
     end
   end
 
@@ -306,6 +437,52 @@ defmodule RpdReader.CatalogTest do
 
       assert {:ok, chapter} = Catalog.create_chapter(series, volume, attrs)
       assert chapter.volume_id == volume.id
+    end
+
+    test "global_number is optional for volumed series" do
+      series = series_fixture(%{slug: "vol-no-gnum", title: "Vol No Gnum", format: "volumed"})
+      {:ok, volume} = Catalog.create_volume(series, %{number: 1})
+
+      attrs = %{
+        volume_number: 1,
+        title: "Vol 1 Ch 1",
+        content: "content",
+        content_html: "<p>content</p>"
+      }
+
+      assert {:ok, chapter} = Catalog.create_chapter(series, volume, attrs)
+      assert chapter.global_number == nil
+      assert chapter.volume_number == 1
+    end
+
+    test "global_number is required for flat series" do
+      series = series_fixture(%{slug: "flat-no-gnum", title: "Flat No Gnum", format: "flat"})
+
+      attrs = %{
+        title: "Ch 1",
+        content: "content",
+        content_html: "<p>content</p>"
+      }
+
+      assert {:error, changeset} = Catalog.create_chapter(series, nil, attrs)
+      assert %{global_number: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "unique constraint per format: duplicate (volume_id, volume_number) rejected" do
+      series = series_fixture(%{slug: "vol-dup", title: "Vol Dup", format: "volumed"})
+      {:ok, volume} = Catalog.create_volume(series, %{number: 1})
+
+      attrs = %{
+        volume_number: 1,
+        title: "Ch 1",
+        content: "content",
+        content_html: "<p>content</p>"
+      }
+
+      {:ok, _} = Catalog.create_chapter(series, volume, attrs)
+
+      assert {:error, changeset} = Catalog.create_chapter(series, volume, attrs)
+      assert %{series_id: ["has already been taken"]} = errors_on(changeset)
     end
   end
 end
