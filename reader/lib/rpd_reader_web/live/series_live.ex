@@ -78,6 +78,7 @@ defmodule RpdReaderWeb.SeriesLive do
     |> assign(:chapters, chapters)
     |> assign(:read_ids, read_ids)
     |> assign(:next_chapter, next_chapter)
+    |> assign(:is_admin, user.is_admin)
   end
 
   defp fetch_reading_progress(_user, nil), do: {MapSet.new(), %{volume: nil, number: 1}}

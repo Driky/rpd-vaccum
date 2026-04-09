@@ -6,7 +6,7 @@
 ## 2. Series Page — Admin Assign
 
 - [x] 2.1 Write test: `SeriesLive` assigns `is_admin: true` for admin users and `is_admin: false` for regular users
-- [ ] 2.2 Add `:is_admin` assign to `SeriesLive` mount/assign helpers
+- [x] 2.2 Add `:is_admin` assign to `SeriesLive` mount/assign helpers
 
 ## 3. Delete Controls — Template
 
