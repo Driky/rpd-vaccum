@@ -277,5 +277,26 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert html =~ "phx-click=\"delete_chapter_cancel\""
       assert html =~ "phx-click=\"delete_chapter_confirm\""
     end
+
+    test "clicking Cancel clears confirm_delete_id and row returns to normal", %{conn: conn, series: series, ch1: ch1} do
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      # First click trash to set confirm_delete_id
+      lv
+      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
+      |> render_click()
+
+      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
+
+      # Then click Cancel
+      html =
+        lv
+        |> element("[phx-click='delete_chapter_cancel']")
+        |> render_click()
+
+      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == nil
+      assert html =~ "phx-click=\"delete_chapter\""
+      refute html =~ "phx-click=\"delete_chapter_cancel\""
+    end
   end
 end
