@@ -384,11 +384,10 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       <div
         class="fixed inset-0 z-40 flex items-center justify-center p-4"
         style="background-color: rgba(0,0,0,0.5)"
-        phx-click="close_add_series"
       >
         <div
           class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-          onclick="event.stopPropagation()"
+          phx-click-away="close_add_series"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
           <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Series</h2>
@@ -439,11 +438,10 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       <div
         class="fixed inset-0 z-40 flex items-center justify-center p-4"
         style="background-color: rgba(0,0,0,0.5)"
-        phx-click="close_add_volume"
       >
         <div
           class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-          onclick="event.stopPropagation()"
+          phx-click-away="close_add_volume"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
           <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Volume</h2>
@@ -486,11 +484,10 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       <div
         class="fixed inset-0 z-40 flex items-center justify-center p-4"
         style="background-color: rgba(0,0,0,0.5)"
-        phx-click="close_upload"
       >
         <div
           class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-          onclick="event.stopPropagation()"
+          phx-click-away="close_upload"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
           <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">
@@ -632,12 +629,10 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       <div
         class="fixed inset-0 z-40 flex items-center justify-center p-4"
         style="background-color: rgba(0,0,0,0.5)"
-        phx-click="close_modal"
-        data-confirm={if @modal_dirty, do: "Discard unsaved changes?"}
       >
         <div
           class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-          onclick="event.stopPropagation()"
+          phx-click-away="close_modal"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
           <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Edit Series</h2>
