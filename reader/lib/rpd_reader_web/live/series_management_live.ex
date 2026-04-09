@@ -36,6 +36,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
      |> assign(:upload_preview, nil)
+     |> assign(:upload_error, nil)
      |> allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)}
   end
 
@@ -120,7 +121,8 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_id, series_id)
      |> assign(:upload_series_format, series.format)
      |> assign(:upload_form, form)
-     |> assign(:upload_preview, nil)}
+     |> assign(:upload_preview, nil)
+     |> assign(:upload_error, nil)}
   end
 
   def handle_event("close_upload", _params, socket) do
@@ -129,7 +131,8 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_id, nil)
      |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
-     |> assign(:upload_preview, nil)}
+     |> assign(:upload_preview, nil)
+     |> assign(:upload_error, nil)}
   end
 
   def handle_event("validate_upload", %{"upload" => params}, socket) do
@@ -177,50 +180,12 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     preview = socket.assigns.upload_preview
     series = Repo.get!(Series, socket.assigns.upload_series_id)
 
-    {volume, attrs} =
-      if series.format == "volumed" do
-        volume =
-          preview.vol_number &&
-            Repo.get_by(Volume, series_id: series.id, number: preview.vol_number)
+    case build_chapter_attrs(series, preview) do
+      {:ok, volume, attrs} ->
+        do_create_chapter(socket, series, volume, attrs)
 
-        attrs = %{
-          volume_number: preview.volume_number,
-          title: preview.title,
-          content: preview.content,
-          content_html: preview.content_html,
-          word_count: preview.word_count,
-          source: "pdf"
-        }
-
-        {volume, attrs}
-      else
-        attrs = %{
-          global_number: preview.global_number,
-          volume_number: preview.volume_number,
-          title: preview.title,
-          content: preview.content,
-          content_html: preview.content_html,
-          word_count: preview.word_count,
-          source: "pdf"
-        }
-
-        {nil, attrs}
-      end
-
-    case Catalog.create_chapter(series, volume, attrs) do
-      {:ok, _chapter} ->
-        {:noreply,
-         socket
-         |> assign(:upload_series_id, nil)
-         |> assign(:upload_form, nil)
-         |> assign(:upload_preview, nil)
-         |> assign(:series, Catalog.list_series())
-         |> put_flash(:info, "Chapter imported.")}
-
-      {:error, changeset} ->
-        errors = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
-        msg = errors |> Enum.map_join(", ", fn {k, v} -> "#{k}: #{Enum.join(v, ", ")}" end)
-        {:noreply, put_flash(socket, :error, "Failed to save chapter: #{msg}")}
+      {:error, msg} ->
+        {:noreply, assign(socket, :upload_error, msg)}
     end
   end
 
@@ -551,6 +516,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                 <% end %>
               </p>
             </div>
+            <%= if @upload_error do %>
+              <p class="mb-3 text-sm text-red-500">{@upload_error}</p>
+            <% end %>
             <div class="flex justify-end gap-3">
               <button
                 type="button"
@@ -586,16 +554,11 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                   style="border-color: var(--reader-border)"
                   phx-drop-target={@uploads.chapter_pdf.ref}
                 >
-                  <.live_file_input
-                    upload={@uploads.chapter_pdf}
-                    class="hidden"
-                    id="chapter-pdf-input"
-                  />
                   <label
-                    for="chapter-pdf-input"
                     class="cursor-pointer text-sm"
                     style="color: var(--reader-accent)"
                   >
+                    <.live_file_input upload={@uploads.chapter_pdf} class="hidden" />
                     Click to select or drag a PDF here
                   </label>
                   <%= for entry <- @uploads.chapter_pdf.entries do %>
@@ -737,6 +700,69 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       {n, _} -> n
       :error -> nil
     end
+  end
+
+  @spec do_create_chapter(Phoenix.LiveView.Socket.t(), Series.t(), Volume.t() | nil, map()) ::
+          {:noreply, Phoenix.LiveView.Socket.t()}
+  defp do_create_chapter(socket, series, volume, attrs) do
+    case Catalog.create_chapter(series, volume, attrs) do
+      {:ok, _chapter} ->
+        {:noreply,
+         socket
+         |> assign(:upload_series_id, nil)
+         |> assign(:upload_series_format, nil)
+         |> assign(:upload_form, nil)
+         |> assign(:upload_preview, nil)
+         |> assign(:upload_error, nil)
+         |> assign(:series, Catalog.list_series())
+         |> put_flash(:info, "Chapter imported.")}
+
+      {:error, changeset} ->
+        errors = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
+        msg = format_changeset_errors(errors)
+        {:noreply, assign(socket, :upload_error, "Failed to save: #{msg}")}
+    end
+  end
+
+  @spec format_changeset_errors(map()) :: String.t()
+  defp format_changeset_errors(errors) do
+    Enum.map_join(errors, ", ", fn {k, v} -> "#{k}: #{Enum.join(v, ", ")}" end)
+  end
+
+  @spec build_chapter_attrs(Series.t(), map()) ::
+          {:ok, Volume.t() | nil, map()} | {:error, String.t()}
+  defp build_chapter_attrs(%Series{format: "volumed"} = series, preview) do
+    case preview.vol_number &&
+           Repo.get_by(Volume, series_id: series.id, number: preview.vol_number) do
+      nil ->
+        {:error, "Volume #{preview.vol_number || "?"} not found. Create it first."}
+
+      volume ->
+        attrs = %{
+          volume_number: preview.volume_number,
+          title: preview.title,
+          content: preview.content,
+          content_html: preview.content_html,
+          word_count: preview.word_count,
+          source: "pdf"
+        }
+
+        {:ok, volume, attrs}
+    end
+  end
+
+  defp build_chapter_attrs(_series, preview) do
+    attrs = %{
+      global_number: preview.global_number,
+      volume_number: preview.volume_number,
+      title: preview.title,
+      content: preview.content,
+      content_html: preview.content_html,
+      word_count: preview.word_count,
+      source: "pdf"
+    }
+
+    {:ok, nil, attrs}
   end
 
   @spec error_to_string(atom()) :: String.t()
