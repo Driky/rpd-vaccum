@@ -180,4 +180,29 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert Reading.list_read_chapter_ids(user.id, series.id) |> MapSet.member?(chapter.id)
     end
   end
+
+  # ── Admin assign ───────────────────────────────────────────────────────────
+
+  describe "SeriesLive :show — is_admin assign" do
+    test "assigns is_admin: true for admin users", %{conn: conn} do
+      admin = admin_user_fixture()
+      conn = log_in_user(conn, admin)
+      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "admin-assign-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert lv |> render() =~ ~r/.*/
+      assert :sys.get_state(lv.pid).socket.assigns.is_admin == true
+    end
+
+    test "assigns is_admin: false for regular users", %{conn: conn} do
+      user = user_fixture()
+      conn = log_in_user(conn, user)
+      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "regular-assign-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert :sys.get_state(lv.pid).socket.assigns.is_admin == false
+    end
+  end
 end
