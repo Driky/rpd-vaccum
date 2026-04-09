@@ -14,6 +14,8 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   use RpdReaderWeb, :live_view
 
+  import Ecto.Query, only: [from: 2]
+
   alias RpdReader.Catalog
   alias RpdReader.Catalog.{Series, Volume}
   alias RpdReader.PdfImporter
@@ -36,6 +38,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
      |> assign(:upload_preview, nil)
+     |> assign(:upload_chapter_exists, false)
      |> assign(:upload_error, nil)
      |> allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)}
   end
@@ -132,6 +135,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
      |> assign(:upload_preview, nil)
+     |> assign(:upload_chapter_exists, false)
      |> assign(:upload_error, nil)}
   end
 
@@ -160,9 +164,13 @@ defmodule RpdReaderWeb.SeriesManagementLive do
             volume_number: parse_int(params["volume_number"])
           })
 
+        series = Repo.get!(Series, socket.assigns.upload_series_id)
+        chapter_exists = existing_chapter?(series, preview)
+
         {:noreply,
          socket
          |> assign(:upload_preview, preview)
+         |> assign(:upload_chapter_exists, chapter_exists)
          |> assign(:upload_form, to_form(params, as: :upload))}
 
       [{:error, reason}] ->
@@ -765,4 +773,32 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   defp error_to_string(:not_accepted), do: "Only PDF files are accepted"
   defp error_to_string(:too_many_files), do: "Only one file at a time"
   defp error_to_string(err), do: "Upload error: #{inspect(err)}"
+
+  @spec existing_chapter?(Series.t(), map()) :: boolean()
+  defp existing_chapter?(%Series{format: "volumed"} = series, preview) do
+    case preview.vol_number &&
+           Repo.get_by(Volume, series_id: series.id, number: preview.vol_number) do
+      nil ->
+        false
+
+      volume ->
+        Repo.exists?(
+          from(c in RpdReader.Catalog.Chapter,
+            where:
+              c.series_id == ^series.id and
+                c.volume_id == ^volume.id and
+                c.volume_number == ^preview.volume_number
+          )
+        )
+    end
+  end
+
+  defp existing_chapter?(series, preview) do
+    not is_nil(preview.global_number) and
+      Repo.exists?(
+        from(c in RpdReader.Catalog.Chapter,
+          where: c.series_id == ^series.id and c.global_number == ^preview.global_number
+        )
+      )
+  end
 end
