@@ -65,7 +65,7 @@ defmodule RpdReaderWeb.SeriesLive do
     chapters = Catalog.list_chapters(series_slug)
     user = socket.assigns.current_scope.user
     meta = Catalog.get_series_meta(series_slug)
-    {read_numbers, next_chapter} = fetch_reading_progress(user, meta)
+    {read_ids, next_chapter} = fetch_reading_progress(user, meta)
 
     socket
     |> assign(:page_title, (meta && meta.title) || series_slug)
@@ -74,17 +74,18 @@ defmodule RpdReaderWeb.SeriesLive do
     |> assign(:series_title, (meta && meta.title) || series_slug)
     |> assign(:synopsis, meta && meta.synopsis)
     |> assign(:cover_filename, meta && meta.cover_filename)
+    |> assign(:series_format, meta && meta.format)
     |> assign(:chapters, chapters)
-    |> assign(:read_numbers, read_numbers)
+    |> assign(:read_ids, read_ids)
     |> assign(:next_chapter, next_chapter)
   end
 
-  defp fetch_reading_progress(_user, nil), do: {MapSet.new(), 1}
+  defp fetch_reading_progress(_user, nil), do: {MapSet.new(), %{volume: nil, number: 1}}
 
   defp fetch_reading_progress(user, meta) do
-    read_numbers = Reading.list_read_numbers(user.id, meta.id)
+    read_ids = Reading.list_read_chapter_ids(user.id, meta.id)
     next_chapter = Reading.next_to_read(user.id, meta.id)
-    {read_numbers, next_chapter}
+    {read_ids, next_chapter}
   end
 
   @impl Phoenix.LiveView
@@ -111,7 +112,8 @@ defmodule RpdReaderWeb.SeriesLive do
     socket =
       if series do
         next_chapter = Reading.next_to_read(user.id, series.id)
-        assign(socket, :modal_series, Map.put(series, :next_chapter, next_chapter))
+        next_url = chapter_url(series.slug, next_chapter)
+        assign(socket, :modal_series, series |> Map.put(:next_chapter, next_chapter) |> Map.put(:next_url, next_url))
       else
         socket
       end
@@ -124,23 +126,26 @@ defmodule RpdReaderWeb.SeriesLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_event("toggle_read", %{"number" => n}, socket) do
-    number = String.to_integer(n)
+  def handle_event("toggle_read", %{"chapter-id" => chapter_id_str}, socket) do
+    chapter_id = String.to_integer(chapter_id_str)
     user = socket.assigns.current_scope.user
     series_id = socket.assigns.series_id
 
-    read_numbers =
-      if MapSet.member?(socket.assigns.read_numbers, number) do
-        if series_id, do: Reading.mark_unread(user.id, series_id, number)
-        MapSet.delete(socket.assigns.read_numbers, number)
+    read_ids =
+      if MapSet.member?(socket.assigns.read_ids, chapter_id) do
+        Reading.mark_unread(user.id, chapter_id)
+        MapSet.delete(socket.assigns.read_ids, chapter_id)
       else
-        if series_id, do: Reading.mark_read(user.id, series_id, number)
-        MapSet.put(socket.assigns.read_numbers, number)
+        Reading.mark_read(user.id, chapter_id)
+        MapSet.put(socket.assigns.read_ids, chapter_id)
       end
 
-    next_chapter = if series_id, do: Reading.next_to_read(user.id, series_id), else: 1
+    next_chapter =
+      if series_id,
+        do: Reading.next_to_read(user.id, series_id),
+        else: %{volume: nil, number: 1}
 
-    {:noreply, assign(socket, read_numbers: read_numbers, next_chapter: next_chapter)}
+    {:noreply, assign(socket, read_ids: read_ids, next_chapter: next_chapter)}
   end
 
   # ── Function components ───────────────────────────────────────────────────
@@ -313,19 +318,21 @@ defmodule RpdReaderWeb.SeriesLive do
           <%!-- Action buttons --%>
           <div class="px-6 pb-6 flex flex-col gap-3">
             <.link
-              navigate={~p"/serie/#{@series.slug}/#{@series.next_chapter}"}
+              navigate={@series.next_url}
               class="flex items-center justify-center gap-3 py-4 rounded-xl font-semibold text-white transition-opacity hover:opacity-90"
               style="background-color: rgba(128,128,128,0.25)"
             >
               <span>
-                {if @series.next_chapter == 1, do: "Start Reading", else: "Continue Reading"}
+                {if @series.next_chapter.number == 1 && is_nil(@series.next_chapter.volume),
+                  do: "Start Reading",
+                  else: "Continue Reading"}
               </span>
-              <%!-- Ch. N pill: inline-flex centered --%>
+              <%!-- Chapter pill: inline-flex centered --%>
               <span
                 class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-sm font-medium"
                 style="background: rgba(0,0,0,0.4)"
               >
-                Ch. {@series.next_chapter}
+                {chapter_pill_label(@series.next_chapter)}
               </span>
             </.link>
             <.link
@@ -465,11 +472,11 @@ defmodule RpdReaderWeb.SeriesLive do
         <%= if @chapters != [] do %>
           <div class="mb-6">
             <.link
-              navigate={~p"/serie/#{@series_slug}/#{@next_chapter}"}
+              navigate={chapter_url(@series_slug, @next_chapter)}
               class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
               style="background-color: var(--reader-accent); color: #fff"
             >
-              Continue reading → Chapter {@next_chapter}
+              Continue reading → {chapter_pill_label(@next_chapter)}
             </.link>
           </div>
         <% end %>
@@ -482,11 +489,11 @@ defmodule RpdReaderWeb.SeriesLive do
               <div class="flex items-center py-3 px-2 gap-3">
                 <button
                   phx-click="toggle_read"
-                  phx-value-number={chapter.number}
+                  phx-value-chapter-id={chapter.id}
                   class="shrink-0 w-6 h-6 rounded-full border flex items-center justify-center transition-colors hover:opacity-80"
-                  style={"border-color: var(--reader-border); #{if MapSet.member?(@read_numbers, chapter.number), do: "background-color: var(--reader-accent); color: #fff", else: "background-color: transparent; color: transparent"}"}
+                  style={"border-color: var(--reader-border); #{if MapSet.member?(@read_ids, chapter.id), do: "background-color: var(--reader-accent); color: #fff", else: "background-color: transparent; color: transparent"}"}
                   title={
-                    if MapSet.member?(@read_numbers, chapter.number),
+                    if MapSet.member?(@read_ids, chapter.id),
                       do: "Mark unread",
                       else: "Mark read"
                   }
@@ -494,13 +501,13 @@ defmodule RpdReaderWeb.SeriesLive do
                   ✓
                 </button>
                 <.link
-                  navigate={~p"/serie/#{@series_slug}/#{chapter.number}"}
+                  navigate={chapter_url(@series_slug, chapter)}
                   class="flex items-center flex-1 min-w-0 hover:opacity-80 transition-opacity"
                 >
                   <span class="w-12 text-sm shrink-0" style="color: var(--reader-fg-muted)">
-                    {chapter.number}
+                    {chapter_label(chapter)}
                   </span>
-                  <span style={"color: var(--reader-fg)#{if MapSet.member?(@read_numbers, chapter.number), do: "; opacity: 0.5", else: ""}"}>
+                  <span style={"color: var(--reader-fg)#{if MapSet.member?(@read_ids, chapter.id), do: "; opacity: 0.5", else: ""}"}>
                     {chapter.title}
                   </span>
                 </.link>
@@ -512,4 +519,32 @@ defmodule RpdReaderWeb.SeriesLive do
     </div>
     """
   end
+
+  # ── Private helpers ───────────────────────────────────────────────────────
+
+  # Build the chapter URL for a chapter map or next_chapter map.
+  # chapter_summary: %{number, volume_number: nil | integer}
+  # next_to_read result: %{number, volume: nil | integer}
+  @spec chapter_url(String.t(), map()) :: String.t()
+  defp chapter_url(series_slug, %{volume_number: nil, number: n}),
+    do: ~p"/serie/#{series_slug}/#{n}"
+
+  defp chapter_url(series_slug, %{volume_number: vol, number: n}) when not is_nil(vol),
+    do: ~p"/serie/#{series_slug}/volume/#{vol}/chapter/#{n}"
+
+  defp chapter_url(series_slug, %{volume: nil, number: n}),
+    do: ~p"/serie/#{series_slug}/#{n}"
+
+  defp chapter_url(series_slug, %{volume: vol, number: n}) when not is_nil(vol),
+    do: ~p"/serie/#{series_slug}/volume/#{vol}/chapter/#{n}"
+
+  @spec chapter_pill_label(map()) :: String.t()
+  defp chapter_pill_label(%{volume: nil, number: n}), do: "Ch. #{n}"
+  defp chapter_pill_label(%{volume: v, number: n}) when not is_nil(v), do: "Vol #{v} Ch #{n}"
+  defp chapter_pill_label(%{volume_number: nil, number: n}), do: "Ch. #{n}"
+  defp chapter_pill_label(%{volume_number: v, number: n}) when not is_nil(v), do: "Vol #{v} Ch #{n}"
+
+  @spec chapter_label(map()) :: String.t()
+  defp chapter_label(%{volume_number: nil, number: n}), do: to_string(n)
+  defp chapter_label(%{volume_number: v, number: n}) when not is_nil(v), do: "#{v}.#{n}"
 end

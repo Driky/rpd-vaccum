@@ -39,12 +39,12 @@
 
 ## 6. SeriesLive
 
-- [ ] 6.1 Write tests for SeriesLive show: chapter list links use volumed URL for volumed series; read status checked by chapter.id; toggle_read uses chapter_id
-- [ ] 6.2 Update `fetch_reading_progress/2` to call `Reading.list_read_chapter_ids/2` and updated `next_to_read/2`
-- [ ] 6.3 Update `toggle_read` event handler: read `phx-value-chapter-id` instead of `phx-value-number`; call `Reading.mark_read/2(user_id, chapter_id)` and `mark_unread/2`
-- [ ] 6.4 Update chapter list template: use `chapter.id` for MapSet membership; use `phx-value-chapter-id`; build chapter link URL based on series format (flat: `/serie/:slug/:number`, volumed: `/serie/:slug/volume/:vol/chapter/:ch`)
-- [ ] 6.5 Update "Continue reading" button and modal: build URL from `next_chapter.volume` + `next_chapter.number`; update display to show volume context for volumed series
-- [ ] 6.6 Thread `series_format` through assigns in `assign_chapter_list/2` so the template can branch on it
+- [x] 6.1 Write tests for SeriesLive show: chapter list links use volumed URL for volumed series; read status checked by chapter.id; toggle_read uses chapter_id
+- [x] 6.2 Update `fetch_reading_progress/2` to call `Reading.list_read_chapter_ids/2` and updated `next_to_read/2`
+- [x] 6.3 Update `toggle_read` event handler: read `phx-value-chapter-id` instead of `phx-value-number`; call `Reading.mark_read/2(user_id, chapter_id)` and `mark_unread/2`
+- [x] 6.4 Update chapter list template: use `chapter.id` for MapSet membership; use `phx-value-chapter-id`; build chapter link URL based on series format (flat: `/serie/:slug/:number`, volumed: `/serie/:slug/volume/:vol/chapter/:ch`)
+- [x] 6.5 Update "Continue reading" button and modal: build URL from `next_chapter.volume` + `next_chapter.number`; update display to show volume context for volumed series
+- [x] 6.6 Thread `series_format` through assigns in `assign_chapter_list/2` so the template can branch on it
 
 ## 7. SeriesManagementLive
 
