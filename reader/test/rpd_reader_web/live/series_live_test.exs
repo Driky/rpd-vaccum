@@ -187,7 +187,15 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     test "assigns is_admin: true for admin users", %{conn: conn} do
       admin = admin_user_fixture()
       conn = log_in_user(conn, admin)
-      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "admin-assign-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "admin-assign-#{System.unique_integer([:positive])}",
+            title: "S",
+            format: "flat"
+          })
+        )
 
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
@@ -198,7 +206,15 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     test "assigns is_admin: false for regular users", %{conn: conn} do
       user = user_fixture()
       conn = log_in_user(conn, user)
-      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "regular-assign-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "regular-assign-#{System.unique_integer([:positive])}",
+            title: "S",
+            format: "flat"
+          })
+        )
 
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
@@ -212,8 +228,26 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     test "chapter list renders a delete button per row when is_admin is true", %{conn: conn} do
       admin = admin_user_fixture()
       conn = log_in_user(conn, admin)
-      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "del-vis-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
-      chapter = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "del-vis-#{System.unique_integer([:positive])}",
+            title: "S",
+            format: "flat"
+          })
+        )
+
+      chapter =
+        Repo.insert!(
+          Chapter.changeset(%Chapter{}, %{
+            series_id: series.id,
+            global_number: 1,
+            title: "Ch 1",
+            content: "c",
+            content_html: "<p>c</p>"
+          })
+        )
 
       {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
 
@@ -224,8 +258,25 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     test "chapter list renders no delete buttons when is_admin is false", %{conn: conn} do
       user = user_fixture()
       conn = log_in_user(conn, user)
-      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "del-no-vis-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
-      Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "del-no-vis-#{System.unique_integer([:positive])}",
+            title: "S",
+            format: "flat"
+          })
+        )
+
+      Repo.insert!(
+        Chapter.changeset(%Chapter{}, %{
+          series_id: series.id,
+          global_number: 1,
+          title: "Ch 1",
+          content: "c",
+          content_html: "<p>c</p>"
+        })
+      )
 
       {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
 
@@ -239,13 +290,46 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     setup %{conn: conn} do
       admin = admin_user_fixture()
       conn = log_in_user(conn, admin)
-      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "confirm-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
-      ch1 = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
-      ch2 = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 2, title: "Ch 2", content: "c", content_html: "<p>c</p>"}))
+
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "confirm-#{System.unique_integer([:positive])}",
+            title: "S",
+            format: "flat"
+          })
+        )
+
+      ch1 =
+        Repo.insert!(
+          Chapter.changeset(%Chapter{}, %{
+            series_id: series.id,
+            global_number: 1,
+            title: "Ch 1",
+            content: "c",
+            content_html: "<p>c</p>"
+          })
+        )
+
+      ch2 =
+        Repo.insert!(
+          Chapter.changeset(%Chapter{}, %{
+            series_id: series.id,
+            global_number: 2,
+            title: "Ch 2",
+            content: "c",
+            content_html: "<p>c</p>"
+          })
+        )
+
       %{conn: conn, series: series, ch1: ch1, ch2: ch2}
     end
 
-    test "clicking delete button sets confirm_delete_id to that chapter's id", %{conn: conn, series: series, ch1: ch1} do
+    test "clicking delete button sets confirm_delete_id to that chapter's id", %{
+      conn: conn,
+      series: series,
+      ch1: ch1
+    } do
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
       lv
@@ -255,7 +339,12 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
     end
 
-    test "clicking delete button for one chapter does not affect other rows' confirm state", %{conn: conn, series: series, ch1: ch1, ch2: ch2} do
+    test "clicking delete button for one chapter does not affect other rows' confirm state", %{
+      conn: conn,
+      series: series,
+      ch1: ch1,
+      ch2: ch2
+    } do
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
       lv
@@ -266,7 +355,8 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id != ch2.id
     end
 
-    test "chapter row renders inline Cancel and Confirm Delete controls when confirm_delete_id matches", %{conn: conn, series: series, ch1: ch1} do
+    test "chapter row renders inline Cancel and Confirm Delete controls when confirm_delete_id matches",
+         %{conn: conn, series: series, ch1: ch1} do
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
       html =
@@ -278,7 +368,11 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert html =~ "phx-click=\"delete_chapter_confirm\""
     end
 
-    test "clicking Cancel clears confirm_delete_id and row returns to normal", %{conn: conn, series: series, ch1: ch1} do
+    test "clicking Cancel clears confirm_delete_id and row returns to normal", %{
+      conn: conn,
+      series: series,
+      ch1: ch1
+    } do
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
       # First click trash to set confirm_delete_id
@@ -306,12 +400,32 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     setup %{conn: conn} do
       admin = admin_user_fixture()
       conn = log_in_user(conn, admin)
-      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "del-confirm-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
-      ch = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "del-confirm-#{System.unique_integer([:positive])}",
+            title: "S",
+            format: "flat"
+          })
+        )
+
+      ch =
+        Repo.insert!(
+          Chapter.changeset(%Chapter{}, %{
+            series_id: series.id,
+            global_number: 1,
+            title: "Ch 1",
+            content: "c",
+            content_html: "<p>c</p>"
+          })
+        )
+
       %{conn: conn, series: series, ch: ch}
     end
 
-    test "confirming delete calls Catalog.delete_chapter/1 and chapter no longer appears in list", %{conn: conn, series: series, ch: ch} do
+    test "confirming delete calls Catalog.delete_chapter/1 and chapter no longer appears in list",
+         %{conn: conn, series: series, ch: ch} do
       {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
 
       lv

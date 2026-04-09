@@ -27,4 +27,4 @@
 
 - [x] 5.1 Write test: confirming delete calls `Catalog.delete_chapter/1` and the chapter no longer appears in the refreshed list
 - [x] 5.2 Write test: after deletion, `confirm_delete_id` is reset to `nil`
-- [ ] 5.3 Add `handle_event("delete_chapter_confirm", ...)` handler that verifies `is_admin`, calls `Catalog.delete_chapter/1`, resets `confirm_delete_id`, and refreshes the chapter list via `assign_chapter_list/2`
+- [x] 5.3 Add `handle_event("delete_chapter_confirm", ...)` handler that verifies `is_admin`, calls `Catalog.delete_chapter/1`, resets `confirm_delete_id`, and refreshes the chapter list via `assign_chapter_list/2`

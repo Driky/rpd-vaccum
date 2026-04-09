@@ -165,6 +165,23 @@ defmodule RpdReaderWeb.SeriesLive do
     {:noreply, assign(socket, :confirm_delete_id, nil)}
   end
 
+  def handle_event("delete_chapter_confirm", %{"chapter-id" => chapter_id_str}, socket) do
+    if socket.assigns.is_admin do
+      chapter_id = String.to_integer(chapter_id_str)
+      Catalog.delete_chapter(chapter_id)
+      series_slug = socket.assigns.series_slug
+
+      socket =
+        socket
+        |> assign(:confirm_delete_id, nil)
+        |> assign_chapter_list(series_slug)
+
+      {:noreply, socket}
+    else
+      {:noreply, socket}
+    end
+  end
+
   # ── Function components ───────────────────────────────────────────────────
 
   attr :series, :map, required: true
