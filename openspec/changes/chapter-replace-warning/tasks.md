@@ -6,13 +6,13 @@
 ## 2. Duplicate Detection Helper
 
 - [x] 2.1 Write tests for a private `existing_chapter?/2` helper in `SeriesManagementLive` covering flat series (match on `series_id + global_number`) and volumed series (match on `series_id + volume_id + volume_number`), plus no-match cases
-- [ ] 2.2 Implement the helper in `SeriesManagementLive`
+- [x] 2.2 Implement the helper in `SeriesManagementLive`
 
 ## 3. Upload Flow — Duplicate Awareness
 
-- [ ] 3.1 Write tests: after `process_upload`, `upload_chapter_exists` is `true` when duplicate exists and `false` otherwise (flat and volumed)
-- [ ] 3.2 Add duplicate check at the end of the `process_upload` handler; assign `upload_chapter_exists` to socket
-- [ ] 3.3 Write test: preview modal renders a warning message when `upload_chapter_exists` is `true`
+- [x] 3.1 Write tests: after `process_upload`, `upload_chapter_exists` is `true` when duplicate exists and `false` otherwise (flat and volumed)
+- [x] 3.2 Add duplicate check at the end of the `process_upload` handler; assign `upload_chapter_exists` to socket
+- [x] 3.3 Write test: preview modal renders a warning message when `upload_chapter_exists` is `true`
 - [ ] 3.4 Add conditional warning block to the preview step in the upload modal template
 
 ## 4. Confirm — Upsert Path
