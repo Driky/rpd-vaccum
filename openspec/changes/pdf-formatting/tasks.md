@@ -15,8 +15,8 @@
 ## 3. Reader — PdfExtractor.Pymupdf
 
 - [x] 3.1 Write tests for `PdfExtractor.Pymupdf` (success path, non-zero exit, executable not found) using a mock command runner
-- [ ] 3.2 Implement `reader/lib/rpd_reader/pdf_extractor/pymupdf.ex` — calls `scrapper pdf-extract <path>` via `scrapper_executable/0` pattern
-- [ ] 3.3 Run `mix precommit` and confirm all tests pass
+- [x] 3.2 Implement `reader/lib/rpd_reader/pdf_extractor/pymupdf.ex` — calls `scrapper pdf-extract <path>` via `scrapper_executable/0` pattern
+- [x] 3.3 Run `mix precommit` and confirm all tests pass
 
 ## 4. Reader — Remove pdftotext, update config
 
