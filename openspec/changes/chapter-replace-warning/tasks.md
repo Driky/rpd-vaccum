@@ -5,7 +5,7 @@
 
 ## 2. Duplicate Detection Helper
 
-- [ ] 2.1 Write tests for a private `existing_chapter?/2` helper in `SeriesManagementLive` covering flat series (match on `series_id + global_number`) and volumed series (match on `series_id + volume_id + volume_number`), plus no-match cases
+- [x] 2.1 Write tests for a private `existing_chapter?/2` helper in `SeriesManagementLive` covering flat series (match on `series_id + global_number`) and volumed series (match on `series_id + volume_id + volume_number`), plus no-match cases
 - [ ] 2.2 Implement the helper in `SeriesManagementLive`
 
 ## 3. Upload Flow — Duplicate Awareness
