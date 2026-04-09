@@ -485,4 +485,53 @@ defmodule RpdReader.CatalogTest do
       assert %{series_id: ["has already been taken"]} = errors_on(changeset)
     end
   end
+
+  # ── update_chapter/2 ──────────────────────────────────────────────────────
+
+  describe "update_chapter/2" do
+    test "updates title, content, content_html, word_count, and source" do
+      series = series_fixture(%{slug: "ch-update", title: "Ch Update", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 1, title: "Old Title", word_count: 5})
+
+      attrs = %{
+        title: "New Title",
+        content: "# New\n\nNew content here.",
+        content_html: "<h1>New</h1><p>New content here.</p>",
+        word_count: 10,
+        source: "pdf"
+      }
+
+      assert {:ok, updated} = Catalog.update_chapter(chapter, attrs)
+      assert updated.title == "New Title"
+      assert updated.content == "# New\n\nNew content here."
+      assert updated.content_html == "<h1>New</h1><p>New content here.</p>"
+      assert updated.word_count == 10
+      assert updated.source == "pdf"
+    end
+
+    test "preserves the chapter id after update" do
+      series = series_fixture(%{slug: "ch-id-preserve", title: "Ch ID", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 2, title: "Original"})
+      original_id = chapter.id
+
+      attrs = %{
+        title: "Updated",
+        content: "Updated content.",
+        content_html: "<p>Updated content.</p>",
+        word_count: 2,
+        source: "pdf"
+      }
+
+      assert {:ok, updated} = Catalog.update_chapter(chapter, attrs)
+      assert updated.id == original_id
+    end
+
+    test "returns error changeset when required field is missing" do
+      series = series_fixture(%{slug: "ch-update-err", title: "Ch Err", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 3, title: "Has Title"})
+
+      assert {:error, changeset} = Catalog.update_chapter(chapter, %{title: nil})
+      assert %{title: ["can't be blank"]} = errors_on(changeset)
+    end
+  end
 end
