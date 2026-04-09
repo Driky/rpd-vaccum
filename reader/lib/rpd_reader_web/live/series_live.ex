@@ -79,6 +79,7 @@ defmodule RpdReaderWeb.SeriesLive do
     |> assign(:read_ids, read_ids)
     |> assign(:next_chapter, next_chapter)
     |> assign(:is_admin, user.is_admin)
+    |> assign(:confirm_delete_id, nil)
   end
 
   defp fetch_reading_progress(_user, nil), do: {MapSet.new(), %{volume: nil, number: 1}}
@@ -152,6 +153,12 @@ defmodule RpdReaderWeb.SeriesLive do
         else: %{volume: nil, number: 1}
 
     {:noreply, assign(socket, read_ids: read_ids, next_chapter: next_chapter)}
+  end
+
+  @impl Phoenix.LiveView
+  def handle_event("delete_chapter", %{"chapter-id" => chapter_id_str}, socket) do
+    chapter_id = String.to_integer(chapter_id_str)
+    {:noreply, assign(socket, :confirm_delete_id, chapter_id)}
   end
 
   # ── Function components ───────────────────────────────────────────────────
