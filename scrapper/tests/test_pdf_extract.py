@@ -153,6 +153,26 @@ def test_blocks_merged_when_gap_is_small():
     assert "\n\n" not in result
 
 
+def test_consecutive_bold_spans_merged():
+    """Adjacent bold spans on the same line are merged into one **...** run."""
+    block = _make_block([
+        _make_line([
+            _make_span("Ja", flags=FLAG_BOLD),
+            _make_span("ckal", flags=FLAG_BOLD),
+            _make_span(" (Drone)", flags=0),
+        ])
+    ])
+    page = _make_page([block])
+    doc = _make_doc([page])
+
+    with patch("scrapper.pdf_extract.pymupdf.open", return_value=doc):
+        result = extract_text("/fake/path.pdf")
+
+    assert "**Jackal**" in result
+    # Should not produce fragmented markers
+    assert "**Ja****ckal**" not in result
+
+
 def test_bold_via_font_descriptor():
     """Type3 fonts with FontWeight 700 in the FontDescriptor are detected as bold."""
     font_xref = 13
