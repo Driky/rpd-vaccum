@@ -36,15 +36,21 @@ defmodule RpdReader.PdfExtractor.Pymupdf do
 
   # ── Private ───────────────────────────────────────────────────────────────
 
+  # When a test mock is installed for :__pymupdf_cmd_runner__, skip the real
+  # PATH lookup — the mock will handle the entire call anyway.
   @spec scrapper_executable() :: {String.t(), [String.t()]}
   defp scrapper_executable do
-    case System.find_executable("scrapper") do
-      nil ->
-        uv = System.find_executable("uv") || raise "Neither 'scrapper' nor 'uv' found in PATH"
-        {uv, ["run", "scrapper"]}
+    if Application.get_env(:rpd_reader, :__pymupdf_cmd_runner__) do
+      {"scrapper", []}
+    else
+      case System.find_executable("scrapper") do
+        nil ->
+          uv = System.find_executable("uv") || raise "Neither 'scrapper' nor 'uv' found in PATH"
+          {uv, ["run", "scrapper"]}
 
-      path ->
-        {path, []}
+        path ->
+          {path, []}
+      end
     end
   end
 end
