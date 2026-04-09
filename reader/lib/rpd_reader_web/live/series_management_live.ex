@@ -187,10 +187,15 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   def handle_event("confirm_chapter", _params, socket) do
     preview = socket.assigns.upload_preview
     series = Repo.get!(Series, socket.assigns.upload_series_id)
+    chapter_exists = socket.assigns.upload_chapter_exists
 
     case build_chapter_attrs(series, preview) do
       {:ok, volume, attrs} ->
-        do_create_chapter(socket, series, volume, attrs)
+        if chapter_exists do
+          do_update_chapter(socket, series, preview, attrs)
+        else
+          do_create_chapter(socket, series, volume, attrs)
+        end
 
       {:error, msg} ->
         {:noreply, assign(socket, :upload_error, msg)}
@@ -712,6 +717,34 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     end
   end
 
+  @spec do_update_chapter(Phoenix.LiveView.Socket.t(), Series.t(), map(), map()) ::
+          {:noreply, Phoenix.LiveView.Socket.t()}
+  defp do_update_chapter(socket, series, preview, attrs) do
+    chapter = find_existing_chapter(series, preview)
+
+    case chapter && Catalog.update_chapter(chapter, attrs) do
+      {:ok, _chapter} ->
+        {:noreply,
+         socket
+         |> assign(:upload_series_id, nil)
+         |> assign(:upload_series_format, nil)
+         |> assign(:upload_form, nil)
+         |> assign(:upload_preview, nil)
+         |> assign(:upload_chapter_exists, false)
+         |> assign(:upload_error, nil)
+         |> assign(:series, Catalog.list_series())
+         |> put_flash(:info, "Chapter replaced.")}
+
+      {:error, changeset} ->
+        errors = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
+        msg = format_changeset_errors(errors)
+        {:noreply, assign(socket, :upload_error, "Failed to save: #{msg}")}
+
+      nil ->
+        {:noreply, assign(socket, :upload_error, "Chapter not found. Try again.")}
+    end
+  end
+
   @spec do_create_chapter(Phoenix.LiveView.Socket.t(), Series.t(), Volume.t() | nil, map()) ::
           {:noreply, Phoenix.LiveView.Socket.t()}
   defp do_create_chapter(socket, series, volume, attrs) do
@@ -780,6 +813,34 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   defp error_to_string(:not_accepted), do: "Only PDF files are accepted"
   defp error_to_string(:too_many_files), do: "Only one file at a time"
   defp error_to_string(err), do: "Upload error: #{inspect(err)}"
+
+  @spec find_existing_chapter(Series.t(), map()) :: RpdReader.Catalog.Chapter.t() | nil
+  defp find_existing_chapter(%Series{format: "volumed"} = series, preview) do
+    case preview.vol_number &&
+           Repo.get_by(Volume, series_id: series.id, number: preview.vol_number) do
+      nil ->
+        nil
+
+      volume ->
+        Repo.one(
+          from(c in RpdReader.Catalog.Chapter,
+            where:
+              c.series_id == ^series.id and
+                c.volume_id == ^volume.id and
+                c.volume_number == ^preview.volume_number
+          )
+        )
+    end
+  end
+
+  defp find_existing_chapter(series, preview) do
+    preview.global_number &&
+      Repo.one(
+        from(c in RpdReader.Catalog.Chapter,
+          where: c.series_id == ^series.id and c.global_number == ^preview.global_number
+        )
+      )
+  end
 
   @spec existing_chapter?(Series.t(), map()) :: boolean()
   defp existing_chapter?(%Series{format: "volumed"} = series, preview) do
