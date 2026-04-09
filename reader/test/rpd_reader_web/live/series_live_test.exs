@@ -205,4 +205,31 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert :sys.get_state(lv.pid).socket.assigns.is_admin == false
     end
   end
+
+  # ── Delete controls visibility ─────────────────────────────────────────────
+
+  describe "SeriesLive :show — delete controls" do
+    test "chapter list renders a delete button per row when is_admin is true", %{conn: conn} do
+      admin = admin_user_fixture()
+      conn = log_in_user(conn, admin)
+      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "del-vis-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+      chapter = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+
+      {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert html =~ "phx-click=\"delete_chapter\""
+      assert html =~ "phx-value-chapter-id=\"#{chapter.id}\""
+    end
+
+    test "chapter list renders no delete buttons when is_admin is false", %{conn: conn} do
+      user = user_fixture()
+      conn = log_in_user(conn, user)
+      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "del-no-vis-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+      Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+
+      {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
+
+      refute html =~ "phx-click=\"delete_chapter\""
+    end
+  end
 end
