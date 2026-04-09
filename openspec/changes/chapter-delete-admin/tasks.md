@@ -1,6 +1,6 @@
 ## 1. Catalog Layer
 
-- [ ] 1.1 Write tests for `Catalog.delete_chapter/1`: chapter is removed from DB; reading progress rows for that chapter are cascade-deleted; returns `{:ok, chapter}`; raises on unknown ID
+- [x] 1.1 Write tests for `Catalog.delete_chapter/1`: chapter is removed from DB; reading progress rows for that chapter are cascade-deleted; returns `{:ok, chapter}`; raises on unknown ID
 - [ ] 1.2 Implement `Catalog.delete_chapter/1` using `Repo.get!` + `Repo.delete`
 
 ## 2. Series Page — Admin Assign

@@ -3,6 +3,7 @@ defmodule RpdReader.CatalogTest do
 
   alias RpdReader.Catalog
   alias RpdReader.Catalog.{Chapter, Series}
+  alias RpdReader.Reading
   alias RpdReader.Repo
 
   # ── Fixtures ──────────────────────────────────────────────────────────────
@@ -532,6 +533,47 @@ defmodule RpdReader.CatalogTest do
 
       assert {:error, changeset} = Catalog.update_chapter(chapter, %{title: nil})
       assert %{title: ["can't be blank"]} = errors_on(changeset)
+    end
+  end
+
+  # ── delete_chapter/1 ──────────────────────────────────────────────────────
+
+  describe "delete_chapter/1" do
+    test "removes the chapter from the database" do
+      series = series_fixture(%{slug: "del-ch", title: "Del Ch", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 1, title: "To Delete"})
+
+      {:ok, _} = Catalog.delete_chapter(chapter.id)
+
+      assert Repo.get(Chapter, chapter.id) == nil
+    end
+
+    test "returns {:ok, chapter}" do
+      series = series_fixture(%{slug: "del-ret", title: "Del Ret", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 1, title: "Return Me"})
+
+      assert {:ok, deleted} = Catalog.delete_chapter(chapter.id)
+      assert deleted.id == chapter.id
+    end
+
+    test "cascade-deletes read_chapters rows for that chapter" do
+      series = series_fixture(%{slug: "del-cascade", title: "Del Cascade", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 1, title: "Progress Chapter"})
+
+      user = RpdReader.AccountsFixtures.user_fixture()
+      Reading.mark_read(user.id, chapter.id)
+
+      assert MapSet.member?(Reading.list_read_chapter_ids(user.id, series.id), chapter.id)
+
+      {:ok, _} = Catalog.delete_chapter(chapter.id)
+
+      refute MapSet.member?(Reading.list_read_chapter_ids(user.id, series.id), chapter.id)
+    end
+
+    test "raises on unknown ID" do
+      assert_raise Ecto.NoResultsError, fn ->
+        Catalog.delete_chapter(0)
+      end
     end
   end
 end
