@@ -8,10 +8,10 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
   alias RpdReader.Catalog.Series
   alias RpdReader.Repo
 
-  @extractor_key :__pdftotext_cmd_runner__
+  @extractor_key :__pymupdf_cmd_runner__
 
   defp mock_extractor(text, exit_code \\ 0) do
-    Application.put_env(:rpd_reader, @extractor_key, fn "pdftotext", _args ->
+    Application.put_env(:rpd_reader, @extractor_key, fn _cmd, _args ->
       {text, exit_code}
     end)
   end
@@ -275,8 +275,8 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       series = series_fixture(%{slug: "tmp-series", title: "Tmp Series", format: "flat"})
       captured_path = Agent.start_link(fn -> nil end) |> elem(1)
 
-      Application.put_env(:rpd_reader, @extractor_key, fn "pdftotext", [_, path, _] ->
-        Agent.update(captured_path, fn _ -> path end)
+      Application.put_env(:rpd_reader, @extractor_key, fn _cmd, args ->
+        Agent.update(captured_path, fn _ -> List.last(args) end)
         {"Title\n\nContent.\n", 0}
       end)
 

@@ -20,7 +20,7 @@
 
 ## 4. Reader — Remove pdftotext, update config
 
-- [ ] 4.1 Delete `reader/lib/rpd_reader/pdf_extractor/pdftotext.ex`
-- [ ] 4.2 Delete `reader/test/rpd_reader/pdf_extractor_pdftotext_test.exs`
-- [ ] 4.3 Update `reader/config/config.exs` — swap `pdf_extractor` to `RpdReader.PdfExtractor.Pymupdf`
-- [ ] 4.4 Run `mix precommit` and confirm everything compiles and tests pass
+- [x] 4.1 Delete `reader/lib/rpd_reader/pdf_extractor/pdftotext.ex`
+- [x] 4.2 Delete `reader/test/rpd_reader/pdf_extractor_pdftotext_test.exs`
+- [x] 4.3 Update `reader/config/config.exs` — swap `pdf_extractor` to `RpdReader.PdfExtractor.Pymupdf`
+- [x] 4.4 Run `mix precommit` and confirm everything compiles and tests pass
