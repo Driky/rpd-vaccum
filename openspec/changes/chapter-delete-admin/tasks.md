@@ -16,8 +16,8 @@
 
 ## 4. Inline Confirmation State
 
-- [ ] 4.1 Write test: clicking the delete button for a chapter sets `confirm_delete_id` to that chapter's id; other rows are unaffected
-- [ ] 4.2 Write test: the chapter row renders inline Cancel and Confirm Delete controls when `confirm_delete_id` matches its id
+- [x] 4.1 Write test: clicking the delete button for a chapter sets `confirm_delete_id` to that chapter's id; other rows are unaffected
+- [x] 4.2 Write test: the chapter row renders inline Cancel and Confirm Delete controls when `confirm_delete_id` matches its id
 - [ ] 4.3 Add `@confirm_delete_id` assign (default `nil`) and `handle_event("delete_chapter", ...)` handler that sets it
 - [ ] 4.4 Update template to render inline confirmation row when `@confirm_delete_id == chapter.id`
 - [ ] 4.5 Write test: clicking Cancel clears `confirm_delete_id` and the row returns to normal

@@ -232,4 +232,50 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       refute html =~ "phx-click=\"delete_chapter\""
     end
   end
+
+  # ── Inline confirmation state ───────────────────────────────────────────────
+
+  describe "SeriesLive :show — inline confirmation" do
+    setup %{conn: conn} do
+      admin = admin_user_fixture()
+      conn = log_in_user(conn, admin)
+      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "confirm-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+      ch1 = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+      ch2 = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 2, title: "Ch 2", content: "c", content_html: "<p>c</p>"}))
+      %{conn: conn, series: series, ch1: ch1, ch2: ch2}
+    end
+
+    test "clicking delete button sets confirm_delete_id to that chapter's id", %{conn: conn, series: series, ch1: ch1} do
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      lv
+      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
+      |> render_click()
+
+      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
+    end
+
+    test "clicking delete button for one chapter does not affect other rows' confirm state", %{conn: conn, series: series, ch1: ch1, ch2: ch2} do
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      lv
+      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
+      |> render_click()
+
+      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
+      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id != ch2.id
+    end
+
+    test "chapter row renders inline Cancel and Confirm Delete controls when confirm_delete_id matches", %{conn: conn, series: series, ch1: ch1} do
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      html =
+        lv
+        |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
+        |> render_click()
+
+      assert html =~ "phx-click=\"delete_chapter_cancel\""
+      assert html =~ "phx-click=\"delete_chapter_confirm\""
+    end
+  end
 end
