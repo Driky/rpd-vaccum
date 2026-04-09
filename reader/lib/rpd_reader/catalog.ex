@@ -433,12 +433,14 @@ defmodule RpdReader.Catalog do
     # Load the current chapter's volume to get the volume number for ordering
     current_vol = Repo.get(Volume, current.volume_id)
 
-    if is_nil(current_vol), do: nil, else: do_adjacent_volumed(series, current, current_vol, direction)
+    if is_nil(current_vol),
+      do: nil,
+      else: do_adjacent_volumed(series, current, current_vol, direction)
   end
 
   @spec do_adjacent_volumed(Series.t(), Chapter.t(), Volume.t(), :prev | :next) ::
           chapter() | nil
-  defp do_adjacent_volumed(series, current, current_vol, direction) do
+  defp do_adjacent_volumed(series, current, _current_vol, direction) do
     # Find all chapters in the series with their volumes, then find the adjacent one
     ordered =
       Repo.all(
@@ -473,5 +475,4 @@ defmodule RpdReader.Catalog do
         else: nil
     end
   end
-
 end

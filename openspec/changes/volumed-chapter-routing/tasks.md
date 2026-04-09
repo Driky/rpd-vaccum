@@ -54,5 +54,5 @@
 
 ## 8. Final Verification
 
-- [ ] 8.1 Run full test suite; fix any regressions across all contexts
+- [x] 8.1 Run full test suite; fix any regressions across all contexts
 - [ ] 8.2 Manually verify: add Quest Academy vol 7 ch 32 via PDF upload; confirm URL is `/serie/quest-academy/volume/7/chapter/32`; confirm read progress works; confirm prev/next navigation works
