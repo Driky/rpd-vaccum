@@ -392,7 +392,8 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
 
     test "confirm_chapter calls update when upload_chapter_exists is true (flat)", %{conn: conn} do
-      series = series_fixture(%{slug: "confirm-dup-flat", title: "Confirm Dup Flat", format: "flat"})
+      series =
+        series_fixture(%{slug: "confirm-dup-flat", title: "Confirm Dup Flat", format: "flat"})
 
       {:ok, existing} =
         Catalog.create_chapter(series, nil, %{
@@ -430,7 +431,9 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
 
     test "confirm_chapter calls create when upload_chapter_exists is false", %{conn: conn} do
-      series = series_fixture(%{slug: "confirm-new-flat", title: "Confirm New Flat", format: "flat"})
+      series =
+        series_fixture(%{slug: "confirm-new-flat", title: "Confirm New Flat", format: "flat"})
+
       mock_extractor("Brand New Chapter\n\nFresh content.\n")
       {:ok, lv, _html} = live(conn, ~p"/series-management")
 
