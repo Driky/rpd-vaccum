@@ -271,6 +271,126 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       assert chapter.volume_number == 7
     end
 
+    test "upload_chapter_exists is false when chapter number is new (flat)", %{conn: conn} do
+      series = series_fixture(%{slug: "uce-new-flat", title: "UCE New Flat", format: "flat"})
+      mock_extractor("Chapter Title\n\nContent.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "ch1.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "ch1.pdf")
+
+      html =
+        lv
+        |> form("#upload-chapter-form", upload: %{global_number: "42", volume_number: ""})
+        |> render_submit()
+
+      refute html =~ "already exists"
+    end
+
+    test "upload_chapter_exists is true when chapter number already exists (flat)", %{conn: conn} do
+      series = series_fixture(%{slug: "uce-dup-flat", title: "UCE Dup Flat", format: "flat"})
+
+      {:ok, _} =
+        Catalog.create_chapter(series, nil, %{
+          global_number: 5,
+          title: "Existing",
+          content: "content",
+          content_html: "<p>content</p>"
+        })
+
+      mock_extractor("Chapter Title\n\nContent.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "ch5.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "ch5.pdf")
+
+      html =
+        lv
+        |> form("#upload-chapter-form", upload: %{global_number: "5", volume_number: ""})
+        |> render_submit()
+
+      assert html =~ "already exists"
+    end
+
+    test "upload_chapter_exists is true when chapter already exists (volumed)", %{conn: conn} do
+      series =
+        series_fixture(%{slug: "uce-dup-vol", title: "UCE Dup Vol", format: "volumed"})
+
+      {:ok, volume} = Catalog.create_volume(series, %{number: 2, title: "Vol 2"})
+
+      {:ok, _} =
+        Catalog.create_chapter(series, volume, %{
+          volume_number: 3,
+          title: "Existing",
+          content: "content",
+          content_html: "<p>content</p>"
+        })
+
+      mock_extractor("Chapter Title\n\nContent.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "vol_ch.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "vol_ch.pdf")
+
+      html =
+        lv
+        |> form("#upload-chapter-form", upload: %{vol_number: "2", volume_number: "3"})
+        |> render_submit()
+
+      assert html =~ "already exists"
+    end
+
+    test "upload_chapter_exists is false when volumed chapter number is new", %{conn: conn} do
+      series =
+        series_fixture(%{slug: "uce-new-vol", title: "UCE New Vol", format: "volumed"})
+
+      {:ok, _volume} = Catalog.create_volume(series, %{number: 1, title: "Vol 1"})
+      mock_extractor("Chapter Title\n\nContent.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "vol_ch.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "vol_ch.pdf")
+
+      html =
+        lv
+        |> form("#upload-chapter-form", upload: %{vol_number: "1", volume_number: "99"})
+        |> render_submit()
+
+      refute html =~ "already exists"
+    end
+
     test "temp file is deleted after processing", %{conn: conn} do
       series = series_fixture(%{slug: "tmp-series", title: "Tmp Series", format: "flat"})
       captured_path = Agent.start_link(fn -> nil end) |> elem(1)
