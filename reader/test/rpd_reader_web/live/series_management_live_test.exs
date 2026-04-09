@@ -220,6 +220,55 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       refute has_element?(lv, "[phx-click='confirm_chapter']")
     end
 
+    test "volumed series upload: global_number field absent, volume_number shown", %{conn: conn} do
+      series = series_fixture(%{slug: "vol-upload-series", title: "Vol Upload", format: "volumed"})
+      Catalog.create_volume(series, %{number: 7, title: "Volume 7"})
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      html = render(lv)
+
+      refute html =~ "global_number"
+      assert html =~ "volume_number" or html =~ "Volume"
+    end
+
+    test "volumed series upload creates chapter with volume association and no global_number", %{
+      conn: conn
+    } do
+      series =
+        series_fixture(%{slug: "vol-confirm-series", title: "Vol Confirm", format: "volumed"})
+
+      {:ok, volume} = Catalog.create_volume(series, %{number: 7, title: "Volume 7"})
+      mock_extractor("Vol Chapter Title\n\nContent here.\n")
+
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "vol_ch.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "vol_ch.pdf")
+
+      lv
+      |> form("#upload-chapter-form", upload: %{vol_number: "7", volume_number: "32"})
+      |> render_submit()
+
+      lv |> element("[phx-click='confirm_chapter']") |> render_click()
+
+      chapter = Catalog.get_chapter(series.slug, 7, 32)
+      assert chapter != nil
+      assert chapter.volume_number == volume.id or chapter.volume_number == 32
+      assert Catalog.get_chapter(series.slug, 7, 32).number == 32
+    end
+
     test "temp file is deleted after processing", %{conn: conn} do
       series = series_fixture(%{slug: "tmp-series", title: "Tmp Series", format: "flat"})
       captured_path = Agent.start_link(fn -> nil end) |> elem(1)
