@@ -391,6 +391,71 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       refute html =~ "already exists"
     end
 
+    test "confirm_chapter calls update when upload_chapter_exists is true (flat)", %{conn: conn} do
+      series = series_fixture(%{slug: "confirm-dup-flat", title: "Confirm Dup Flat", format: "flat"})
+
+      {:ok, existing} =
+        Catalog.create_chapter(series, nil, %{
+          global_number: 7,
+          title: "Old Title",
+          content: "old content",
+          content_html: "<p>old content</p>",
+          source: "scraped"
+        })
+
+      mock_extractor("New Title\n\nNew content here.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "ch7.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "ch7.pdf")
+
+      lv
+      |> form("#upload-chapter-form", upload: %{global_number: "7", volume_number: ""})
+      |> render_submit()
+
+      lv |> element("[phx-click='confirm_chapter']") |> render_click()
+
+      updated = Catalog.get_chapter(series.slug, 7)
+      assert updated != nil
+      assert updated.id == existing.id
+      assert updated.title == "New Title"
+    end
+
+    test "confirm_chapter calls create when upload_chapter_exists is false", %{conn: conn} do
+      series = series_fixture(%{slug: "confirm-new-flat", title: "Confirm New Flat", format: "flat"})
+      mock_extractor("Brand New Chapter\n\nFresh content.\n")
+      {:ok, lv, _html} = live(conn, ~p"/series-management")
+
+      lv
+      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      file =
+        file_input(lv, "#upload-chapter-form", :chapter_pdf, [
+          %{name: "ch99.pdf", content: @fake_pdf, type: "application/pdf"}
+        ])
+
+      render_upload(file, "ch99.pdf")
+
+      lv
+      |> form("#upload-chapter-form", upload: %{global_number: "99", volume_number: ""})
+      |> render_submit()
+
+      lv |> element("[phx-click='confirm_chapter']") |> render_click()
+
+      chapter = Catalog.get_chapter(series.slug, 99)
+      assert chapter != nil
+      assert chapter.title == "Brand New Chapter"
+    end
+
     test "temp file is deleted after processing", %{conn: conn} do
       series = series_fixture(%{slug: "tmp-series", title: "Tmp Series", format: "flat"})
       captured_path = Agent.start_link(fn -> nil end) |> elem(1)
