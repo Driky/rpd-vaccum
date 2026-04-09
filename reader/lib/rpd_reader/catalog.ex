@@ -277,6 +277,19 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
+  Delete a single chapter by ID.
+
+  Returns `{:ok, chapter}` on success. Raises `Ecto.NoResultsError` if the ID
+  does not exist. Reading progress rows are removed automatically via the
+  existing `ON DELETE CASCADE` constraint on `read_chapters.chapter_id`.
+  """
+  @spec delete_chapter(pos_integer()) :: {:ok, Chapter.t()}
+  def delete_chapter(id) do
+    chapter = Repo.get!(Chapter, id)
+    Repo.delete(chapter)
+  end
+
+  @doc """
   Delete a series directory and all its contents from the filesystem.
   Also deletes the series record from the database (cascades to volumes and chapters).
 
