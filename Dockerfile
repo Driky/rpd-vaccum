@@ -42,7 +42,6 @@ RUN apt-get update -y && \
       libssl3 \
       libncurses6 \
       locales \
-      poppler-utils \
       python3 \
       python3-pip && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
@@ -55,7 +54,7 @@ ENV LC_ALL=en_US.UTF-8
 
 # Install scrapper runtime dependencies system-wide.
 # --break-system-packages is required on Debian Bookworm (PEP 668).
-RUN pip3 install --no-cache-dir --break-system-packages curl-cffi click rich
+RUN pip3 install --no-cache-dir --break-system-packages curl-cffi click rich pymupdf
 
 WORKDIR /app
 
