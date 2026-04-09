@@ -14,8 +14,8 @@ def _make_span(text: str, flags: int = 0, font: str = "Arial") -> dict:
     return {"text": text, "flags": flags, "font": font}
 
 
-def _make_line(spans: list[dict]) -> dict:
-    return {"spans": spans}
+def _make_line(spans: list[dict], bbox: tuple = (36, 0, 540, 13)) -> dict:
+    return {"spans": spans, "bbox": bbox}
 
 
 def _make_block(lines: list[dict], bbox: tuple = (0, 0, 100, 20)) -> dict:
@@ -198,3 +198,70 @@ def test_bold_via_font_descriptor():
         result = extract_text("/fake/path.pdf")
 
     assert "**Bold text**" in result
+
+
+def test_narrow_block_lines_use_newline():
+    """Lines in a narrow block (stats-like) are separated by newline, not space."""
+    # Wide block establishes column_right ≈ 540
+    wide_block = _make_block(
+        [_make_line([_make_span("Regular text fills the column.")])],
+        bbox=(36, 200, 540, 215),
+    )
+    # Narrow stats block: line right ≈ 180, ratio = 180/540 = 33% < 70%
+    stats_block = _make_block(
+        [
+            _make_line([_make_span("Strength: 14.5")], bbox=(58, 0, 180, 13)),
+            _make_line([_make_span("Endurance: 16.0")], bbox=(58, 14, 180, 27)),
+        ],
+        bbox=(58, 0, 180, 30),
+    )
+    page = _make_page([wide_block, stats_block])
+    doc = _make_doc([page])
+
+    with patch("scrapper.pdf_extract.pymupdf.open", return_value=doc):
+        result = extract_text("/fake/path.pdf")
+
+    assert "Strength: 14.5\nEndurance: 16.0" in result
+    assert "Strength: 14.5 Endurance" not in result
+
+
+def test_indented_block_starts_new_paragraph():
+    """A block with left margin > 45 always starts a new paragraph, even with a small gap."""
+    regular_block = _make_block(
+        [_make_line([_make_span("Story text.")])],
+        bbox=(36, 0, 540, 13),
+    )
+    # Gap = 15 - 13 = 2 pt < threshold, but left=58 > 45 → new paragraph
+    indented_block = _make_block(
+        [_make_line([_make_span("Stats header.")])],
+        bbox=(58, 15, 360, 28),
+    )
+    page = _make_page([regular_block, indented_block])
+    doc = _make_doc([page])
+
+    with patch("scrapper.pdf_extract.pymupdf.open", return_value=doc):
+        result = extract_text("/fake/path.pdf")
+
+    assert "\n\nStats header." in result
+
+
+def test_blocks_sorted_by_y_position():
+    """Blocks listed out of order in the PDF stream are sorted by y-coordinate."""
+    # In the PDF stream: late_in_stream (y=600) appears before early_in_stream (y=10)
+    late_in_stream = _make_block(
+        [_make_line([_make_span("Late text.")])],
+        bbox=(36, 600, 540, 614),
+    )
+    early_in_stream = _make_block(
+        [_make_line([_make_span("Early text.")])],
+        bbox=(36, 10, 540, 24),
+    )
+    page = _make_page([late_in_stream, early_in_stream])
+    doc = _make_doc([page])
+
+    with patch("scrapper.pdf_extract.pymupdf.open", return_value=doc):
+        result = extract_text("/fake/path.pdf")
+
+    early_pos = result.index("Early text.")
+    late_pos = result.index("Late text.")
+    assert early_pos < late_pos

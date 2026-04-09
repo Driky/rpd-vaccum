@@ -14,6 +14,14 @@ _FLAG_BOLD = 16
 # Intra-paragraph gaps in typical PDFs are ~4 pt; inter-paragraph gaps ~20 pt.
 _PARAGRAPH_GAP_THRESHOLD = 10.0
 
+# Blocks whose left edge exceeds this value (pts) are treated as indented /
+# special (e.g. stats boxes) and always start a new paragraph.
+_INDENT_THRESHOLD = 45.0
+
+# If a line's right edge is less than this fraction of the page column width,
+# the line ends intentionally (not mid-wrap) → use newline instead of space.
+_LINE_FILL_RATIO = 0.7
+
 
 def _build_font_cache(doc: pymupdf.Document) -> dict[str, tuple[bool, bool]]:
     """Return a map of span font name → (is_bold, is_italic).
@@ -108,15 +116,32 @@ def _is_page_number_block(text: str) -> bool:
     return bool(re.fullmatch(r"\s*\d+\s*", text))
 
 
-def _assemble_block(block: dict, font_cache: dict[str, tuple[bool, bool]]) -> str:
-    """Format all spans in a block, inserting spaces at line boundaries as needed."""
-    line_texts: list[str] = []
+def _assemble_block(
+    block: dict, font_cache: dict[str, tuple[bool, bool]], column_right: float = 595.0
+) -> str:
+    """Format all spans in a block, inserting spaces or newlines at line boundaries.
+
+    Uses the ratio of each line's right edge to the page column width to decide
+    whether a line wraps (→ space) or ends intentionally (→ newline).
+    """
+    column_right = max(column_right, 1.0)
+    line_data: list[tuple[str, float]] = []
     for line in block["lines"]:
-        line_texts.append(_format_line(line, font_cache))
+        line_text = _format_line(line, font_cache)
+        line_right = line.get("bbox", [0, 0, column_right, 0])[2]
+        line_data.append((line_text, line_right))
 
     result = ""
-    for line_text in line_texts:
-        if result and not result[-1].isspace() and line_text and not line_text[0].isspace():
+    for i, (line_text, _) in enumerate(line_data):
+        if not result:
+            result = line_text
+            continue
+        _, prev_right = line_data[i - 1]
+        if prev_right / column_right < _LINE_FILL_RATIO:
+            # Line ends short of the column → intentional break → newline
+            if result and not result[-1] == "\n":
+                result += "\n"
+        elif result and not result[-1].isspace() and line_text and not line_text[0].isspace():
             result += " "
         result += line_text
 
@@ -137,25 +162,37 @@ def extract_text(path: str) -> str:
     doc = pymupdf.open(path)
     font_cache = _build_font_cache(doc)
 
-    # Collect non-empty, non-page-number blocks with their vertical extent
-    raw_blocks: list[tuple[str, float, float]] = []
+    # Collect non-empty, non-page-number blocks with their vertical extent.
+    # Blocks are sorted by top y-coordinate within each page to handle PDFs
+    # that store overlay/notification blocks out of visual reading order.
+    raw_blocks: list[tuple[str, float, float, float]] = []  # (text, top, bottom, left)
     for page in doc:
-        for block in page.get_text("dict")["blocks"]:
-            if block.get("type") != 0:
-                continue
+        page_blocks = [b for b in page.get_text("dict")["blocks"] if b.get("type") == 0]
+        page_blocks.sort(key=lambda b: b["bbox"][1])
+        column_right = max((b["bbox"][2] for b in page_blocks), default=595.0)
+
+        for block in page_blocks:
             raw_text = "".join(s["text"] for line in block["lines"] for s in line["spans"])
             if _is_page_number_block(raw_text):
                 continue
-            block_text = _assemble_block(block, font_cache)
+            block_text = _assemble_block(block, font_cache, column_right)
             if block_text:
-                raw_blocks.append((block_text, block["bbox"][1], block["bbox"][3]))
+                raw_blocks.append(
+                    (block_text, block["bbox"][1], block["bbox"][3], block["bbox"][0])
+                )
 
-    # Group blocks into paragraphs by vertical gap
+    # Group blocks into paragraphs by vertical gap.
+    # Indented blocks (left > _INDENT_THRESHOLD) always start a new paragraph
+    # regardless of gap — they are special/boxed content (e.g. stats boxes).
     paragraphs: list[list[str]] = []
     prev_bottom: float | None = None
 
-    for block_text, top, bottom in raw_blocks:
-        if prev_bottom is None or (top - prev_bottom) >= _PARAGRAPH_GAP_THRESHOLD:
+    for block_text, top, bottom, left in raw_blocks:
+        if (
+            prev_bottom is None
+            or (top - prev_bottom) >= _PARAGRAPH_GAP_THRESHOLD
+            or left > _INDENT_THRESHOLD
+        ):
             paragraphs.append([block_text])
         else:
             paragraphs[-1].append(block_text)
