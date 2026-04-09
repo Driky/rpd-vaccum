@@ -299,4 +299,46 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       refute html =~ "phx-click=\"delete_chapter_cancel\""
     end
   end
+
+  # ── Confirm delete ─────────────────────────────────────────────────────────
+
+  describe "SeriesLive :show — confirm delete" do
+    setup %{conn: conn} do
+      admin = admin_user_fixture()
+      conn = log_in_user(conn, admin)
+      series = Repo.insert!(Series.changeset(%Series{}, %{slug: "del-confirm-#{System.unique_integer([:positive])}", title: "S", format: "flat"}))
+      ch = Repo.insert!(Chapter.changeset(%Chapter{}, %{series_id: series.id, global_number: 1, title: "Ch 1", content: "c", content_html: "<p>c</p>"}))
+      %{conn: conn, series: series, ch: ch}
+    end
+
+    test "confirming delete calls Catalog.delete_chapter/1 and chapter no longer appears in list", %{conn: conn, series: series, ch: ch} do
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      lv
+      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch.id}']")
+      |> render_click()
+
+      html =
+        lv
+        |> element("[phx-click='delete_chapter_confirm'][phx-value-chapter-id='#{ch.id}']")
+        |> render_click()
+
+      assert RpdReader.Repo.get(Chapter, ch.id) == nil
+      refute html =~ ch.title
+    end
+
+    test "after deletion confirm_delete_id is reset to nil", %{conn: conn, series: series, ch: ch} do
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      lv
+      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch.id}']")
+      |> render_click()
+
+      lv
+      |> element("[phx-click='delete_chapter_confirm'][phx-value-chapter-id='#{ch.id}']")
+      |> render_click()
+
+      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == nil
+    end
+  end
 end
