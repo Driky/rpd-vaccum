@@ -36,6 +36,34 @@ CHAPTERS_HTML_NO_TRAILING_SLASH = """
 </body></html>
 """
 
+CHAPTERS_HTML_SLUG_STYLE = """
+<html><body>
+<ul class="version-chap">
+  <li class="wp-manga-chapter">
+    <a href="https://webnoveltranslations.com/novel/traigs/chapter-5-the-fifth-chapter/">Chapter 5</a>
+  </li>
+</ul>
+</body></html>
+"""
+
+CHAPTERS_HTML_PAGINATED_PAGE1 = """
+<html><body>
+<ul class="version-chap">
+  <li class="wp-manga-chapter">
+    <a href="https://webnoveltranslations.com/novel/traigs/chapter-1/">Chapter 1</a>
+  </li>
+</ul>
+<nav class="pagination">next</nav>
+</body></html>
+"""
+
+CHAPTERS_HTML_PAGINATED_PAGE2 = """
+<html><body>
+<ul class="version-chap">
+</ul>
+</body></html>
+"""
+
 
 # ---------------------------------------------------------------------------
 # list_chapters tests
@@ -189,9 +217,20 @@ class TestGetSeriesMeta:
 
 
 class TestListChapters:
+    def test_uses_post_to_ajax_endpoint(self):
+        client, session = _make_client()
+        session.post.return_value = _make_response(CHAPTERS_HTML)
+
+        client.list_chapters("traigs")
+
+        session.post.assert_called()
+        call_url = session.post.call_args[0][0]
+        assert "ajax/chapters/" in call_url
+        assert "t=1" in call_url
+
     def test_returns_list_sorted_ascending(self):
         client, session = _make_client()
-        session.get.return_value = _make_response(CHAPTERS_HTML)
+        session.post.return_value = _make_response(CHAPTERS_HTML)
 
         chapters = client.list_chapters("traigs")
 
@@ -199,7 +238,7 @@ class TestListChapters:
 
     def test_chapter_has_required_fields(self):
         client, session = _make_client()
-        session.get.return_value = _make_response(CHAPTERS_HTML)
+        session.post.return_value = _make_response(CHAPTERS_HTML)
 
         chapters = client.list_chapters("traigs")
 
@@ -210,7 +249,7 @@ class TestListChapters:
 
     def test_all_chapters_are_free(self):
         client, session = _make_client()
-        session.get.return_value = _make_response(CHAPTERS_HTML)
+        session.post.return_value = _make_response(CHAPTERS_HTML)
 
         chapters = client.list_chapters("traigs")
 
@@ -218,8 +257,29 @@ class TestListChapters:
 
     def test_chapter_number_extracted_from_url_without_trailing_slash(self):
         client, session = _make_client()
-        session.get.return_value = _make_response(CHAPTERS_HTML_NO_TRAILING_SLASH)
+        session.post.return_value = _make_response(CHAPTERS_HTML_NO_TRAILING_SLASH)
 
         chapters = client.list_chapters("traigs")
 
         assert chapters[0]["chapter_number"] == 989
+
+    def test_chapter_number_from_slug_style_url(self):
+        client, session = _make_client()
+        session.post.return_value = _make_response(CHAPTERS_HTML_SLUG_STYLE)
+
+        chapters = client.list_chapters("traigs")
+
+        assert chapters[0]["chapter_number"] == 5
+
+    def test_pagination_fetches_next_page_until_empty(self):
+        client, session = _make_client()
+        session.post.side_effect = [
+            _make_response(CHAPTERS_HTML_PAGINATED_PAGE1),
+            _make_response(CHAPTERS_HTML_PAGINATED_PAGE2),
+        ]
+
+        chapters = client.list_chapters("traigs")
+
+        assert session.post.call_count == 2
+        assert len(chapters) == 1
+        assert chapters[0]["chapter_number"] == 1
