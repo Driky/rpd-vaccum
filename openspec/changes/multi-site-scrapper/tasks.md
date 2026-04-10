@@ -33,8 +33,8 @@
 
 - [x] 5.1 Write tests for `Catalog.add_source_url/2`: inserts new URL, updates `last_used_at` on duplicate, returns `{:error, :not_found}` for unknown slug
 - [x] 5.2 Implement `Catalog.add_source_url/2` to make tests green
-- [ ] 5.3 Write tests for `Catalog.list_source_urls/1`: sorted by `last_used_at` desc, empty list for unknown series
-- [ ] 5.4 Implement `Catalog.list_source_urls/1` to make tests green
+- [x] 5.3 Write tests for `Catalog.list_source_urls/1`: sorted by `last_used_at` desc, empty list for unknown series
+- [x] 5.4 Implement `Catalog.list_source_urls/1` to make tests green
 - [ ] 5.5 Write tests for `list_series/0` `source_urls` field: populated for series with URLs, empty list for series without
 - [ ] 5.6 Update `list_series/0` and `series_info` type to include `source_urls`; update `build_series_info/2`
 - [ ] 5.7 Run `mix precommit`; commit
