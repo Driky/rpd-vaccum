@@ -183,6 +183,80 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── Series card UI ────────────────────────────────────────────────────────
+
+  describe "series card expand/collapse" do
+    test "card is collapsed by default — inline controls not rendered", %{conn: conn} do
+      Repo.insert!(Series.changeset(%Series{}, %{slug: "ui-series", title: "UI Series", format: "flat"}))
+
+      {:ok, _view, html} = live(authenticated(conn), "/scrapper")
+
+      refute html =~ ~s(phx-click="rescrape")
+      refute html =~ ~s(phx-click="scrape_with_new_url")
+    end
+
+    test "clicking card row expands inline controls", %{conn: conn} do
+      Repo.insert!(Series.changeset(%Series{}, %{slug: "expand-series", title: "Expand", format: "flat"}))
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="expand-series"]))
+      |> render_click()
+
+      html = render(view)
+      assert html =~ ~s(phx-click="scrape_with_new_url")
+    end
+
+    test "clicking expanded card collapses it again", %{conn: conn} do
+      Repo.insert!(Series.changeset(%Series{}, %{slug: "collapse-series", title: "Collapse", format: "flat"}))
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="collapse-series"]))
+      |> render_click()
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="collapse-series"]))
+      |> render_click()
+
+      html = render(view)
+      refute html =~ ~s(phx-click="scrape_with_new_url")
+    end
+  end
+
+  describe "series card rescrape buttons" do
+    test "one rescrape button per saved source URL when expanded", %{conn: conn} do
+      Repo.insert!(Series.changeset(%Series{}, %{slug: "btn-series", title: "Btn Series", format: "flat"}))
+      Catalog.add_source_url("btn-series", "https://site1.com/novel/btn-series/")
+      Catalog.add_source_url("btn-series", "https://site2.com/novel/btn-series/")
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="btn-series"]))
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "site1.com"
+      assert html =~ "site2.com"
+    end
+
+    test "no rescrape buttons when series has no saved URLs", %{conn: conn} do
+      Repo.insert!(Series.changeset(%Series{}, %{slug: "nosrc-series", title: "No Src", format: "flat"}))
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="nosrc-series"]))
+      |> render_click()
+
+      html = render(view)
+      refute html =~ ~s(phx-click="rescrape")
+    end
+  end
+
   # ── rescrape event ────────────────────────────────────────────────────────
 
   describe "rescrape event" do

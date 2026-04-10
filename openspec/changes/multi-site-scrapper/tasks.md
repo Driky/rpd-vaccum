@@ -57,5 +57,5 @@
 - [x] 7.4 Render rescrape buttons (one per saved URL, showing domain label) that fire `rescrape` event
 - [x] 7.5 Render new-URL input + button that fires `scrape_with_new_url` event
 - [x] 7.6 Disable all card controls (rescrape buttons, new-URL input) while `scrape_status == :running`
-- [ ] 7.7 Write LiveView tests for card expand/collapse toggle, rescrape button presence, new-URL submission
+- [x] 7.7 Write LiveView tests for card expand/collapse toggle, rescrape button presence, new-URL submission
 - [ ] 7.8 Run `mix precommit`; commit
