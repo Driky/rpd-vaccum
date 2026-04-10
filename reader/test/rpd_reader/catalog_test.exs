@@ -536,6 +536,121 @@ defmodule RpdReader.CatalogTest do
     end
   end
 
+  # ── last_chapter_number/1 ─────────────────────────────────────────────────
+
+  describe "last_chapter_number/1" do
+    test "returns max global_number for a series with chapters" do
+      series = series_fixture(%{slug: "last-ch", title: "Last Ch", format: "flat"})
+      chapter_fixture(series, %{global_number: 10, title: "Ch 10"})
+      chapter_fixture(series, %{global_number: 47, title: "Ch 47"})
+      chapter_fixture(series, %{global_number: 3, title: "Ch 3"})
+
+      assert Catalog.last_chapter_number("last-ch") == 47
+    end
+
+    test "returns 0 for a series with no chapters" do
+      series_fixture(%{slug: "no-ch-yet", title: "No Ch", format: "flat"})
+      assert Catalog.last_chapter_number("no-ch-yet") == 0
+    end
+
+    test "returns 0 for an unknown series" do
+      assert Catalog.last_chapter_number("totally-unknown") == 0
+    end
+  end
+
+  # ── upsert_series/1 ───────────────────────────────────────────────────────
+
+  describe "upsert_series/1" do
+    test "inserts a new series with source=scraped and format=flat" do
+      assert {:ok, series} =
+               Catalog.upsert_series(%{slug: "new-scraped", title: "New Scraped", synopsis: "A synopsis"})
+
+      assert series.slug == "new-scraped"
+      assert series.title == "New Scraped"
+      assert series.synopsis == "A synopsis"
+      assert series.source == "scraped"
+      assert series.format == "flat"
+    end
+
+    test "updates title and synopsis when slug already exists" do
+      series_fixture(%{slug: "existing-s", title: "Old Title", synopsis: "Old synopsis", format: "flat"})
+
+      assert {:ok, updated} =
+               Catalog.upsert_series(%{slug: "existing-s", title: "New Title", synopsis: "New synopsis"})
+
+      assert updated.title == "New Title"
+      assert updated.synopsis == "New synopsis"
+    end
+
+    test "does not overwrite format on conflict" do
+      series_fixture(%{slug: "volumed-s", title: "Volumed", format: "volumed"})
+
+      {:ok, updated} = Catalog.upsert_series(%{slug: "volumed-s", title: "Updated", synopsis: nil})
+
+      assert updated.format == "volumed"
+    end
+
+    test "does not overwrite pdf_processor on conflict" do
+      Repo.insert!(Series.changeset(%Series{}, %{
+        slug: "proc-s",
+        title: "Proc Series",
+        format: "flat",
+        pdf_processor: "RpdReader.PdfProcessor.Custom"
+      }))
+
+      {:ok, updated} = Catalog.upsert_series(%{slug: "proc-s", title: "Updated", synopsis: nil})
+
+      assert updated.pdf_processor == "RpdReader.PdfProcessor.Custom"
+    end
+  end
+
+  # ── upsert_scraped_chapter/2 ──────────────────────────────────────────────
+
+  describe "upsert_scraped_chapter/2" do
+    test "inserts a new chapter with rendered content_html, source=scraped, volume_id=nil" do
+      series = series_fixture(%{slug: "scrape-ins", title: "Scrape Ins", format: "flat"})
+
+      attrs = %{number: 1, title: "Chapter One", content: "Hello world.", word_count: 2}
+
+      assert {:ok, chapter} = Catalog.upsert_scraped_chapter(series, attrs)
+
+      assert chapter.global_number == 1
+      assert chapter.title == "Chapter One"
+      assert chapter.content == "Hello world."
+      assert chapter.word_count == 2
+      assert chapter.source == "scraped"
+      assert chapter.volume_id == nil
+      assert chapter.series_id == series.id
+      assert is_binary(chapter.content_html)
+      assert String.contains?(chapter.content_html, "Hello world")
+    end
+
+    test "updates existing chapter on (series_id, global_number) conflict" do
+      series = series_fixture(%{slug: "scrape-upd", title: "Scrape Upd", format: "flat"})
+      chapter_fixture(series, %{global_number: 5, title: "Old Title", content: "old", content_html: "<p>old</p>"})
+
+      attrs = %{number: 5, title: "New Title", content: "New content.", word_count: 2}
+
+      assert {:ok, updated} = Catalog.upsert_scraped_chapter(series, attrs)
+
+      assert updated.title == "New Title"
+      assert updated.content == "New content."
+      assert String.contains?(updated.content_html, "New content")
+    end
+
+    test "upsert does not duplicate: only one chapter exists after insert then update" do
+      series = series_fixture(%{slug: "scrape-nodup", title: "No Dup", format: "flat"})
+      attrs = %{number: 1, title: "Ch 1", content: "content", word_count: 1}
+
+      {:ok, _} = Catalog.upsert_scraped_chapter(series, attrs)
+      {:ok, _} = Catalog.upsert_scraped_chapter(series, %{attrs | title: "Ch 1 Updated"})
+
+      chapters = Repo.all(from(c in Chapter, where: c.series_id == ^series.id))
+      assert length(chapters) == 1
+      assert hd(chapters).title == "Ch 1 Updated"
+    end
+  end
+
   # ── delete_chapter/1 ──────────────────────────────────────────────────────
 
   describe "delete_chapter/1" do

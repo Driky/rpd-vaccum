@@ -13,12 +13,12 @@
 
 ## 2. Reader — Catalog functions
 
-- [ ] 2.1 Add `Catalog.last_chapter_number/1` — returns MAX(global_number) for a series slug, or 0 if no chapters
-- [ ] 2.2 Add `Catalog.upsert_series/1` — insert or update series by slug; on conflict update only title, synopsis, updated_at; insert with source="scraped", format="flat"
-- [ ] 2.3 Add `Catalog.upsert_scraped_chapter/2` — upsert chapter on (series_id, global_number); render content_html via Earmark; set source="scraped", volume_id=nil
-- [ ] 2.4 Write tests for `last_chapter_number/1`
-- [ ] 2.5 Write tests for `upsert_series/1` (new series, existing series — confirm format not overwritten)
-- [ ] 2.6 Write tests for `upsert_scraped_chapter/2` (insert, update)
+- [x] 2.1 Add `Catalog.last_chapter_number/1` — returns MAX(global_number) for a series slug, or 0 if no chapters
+- [x] 2.2 Add `Catalog.upsert_series/1` — insert or update series by slug; on conflict update only title, synopsis, updated_at; insert with source="scraped", format="flat"
+- [x] 2.3 Add `Catalog.upsert_scraped_chapter/2` — upsert chapter on (series_id, global_number); render content_html via Earmark; set source="scraped", volume_id=nil
+- [x] 2.4 Write tests for `last_chapter_number/1`
+- [x] 2.5 Write tests for `upsert_series/1` (new series, existing series — confirm format not overwritten)
+- [x] 2.6 Write tests for `upsert_scraped_chapter/2` (insert, update)
 
 ## 3. Reader — ScrapperLive JSONL parsing
 

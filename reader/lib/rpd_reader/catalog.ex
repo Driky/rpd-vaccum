@@ -2,13 +2,11 @@ defmodule RpdReader.Catalog do
   @moduledoc """
   Context for series, volumes, and chapter data.
 
-  Chapter content is stored in SQLite. Cover images and scrapper metadata
-  (`meta.json`) remain on the filesystem.
+  Chapter content is stored in SQLite. Cover images remain on the filesystem.
 
-  Directory structure used for covers and meta:
+  Directory structure used for covers:
       chapters/
         {series-slug}/
-          meta.json          (written by the scrapper)
           cover.jpg          (optional, written by the scrapper)
   """
 
@@ -219,6 +217,106 @@ defmodule RpdReader.Catalog do
     %Series{}
     |> Series.changeset(attrs)
     |> Repo.insert()
+  end
+
+  @doc """
+  Return the highest global_number among chapters for the given series slug.
+
+  Returns `0` if the series does not exist or has no chapters.
+  Used by `ScrapperLive` to build the `--last N` argument before scraping.
+  """
+  @spec last_chapter_number(String.t()) :: non_neg_integer()
+  def last_chapter_number(series_slug) do
+    case Repo.get_by(Series, slug: series_slug) do
+      nil ->
+        0
+
+      series ->
+        Repo.aggregate(from(c in Chapter, where: c.series_id == ^series.id), :max, :global_number) || 0
+    end
+  end
+
+  @doc """
+  Insert or update a series by slug, setting only scrapper-owned fields on conflict.
+
+  On insert: creates the series with `format = "flat"` and `source = "scraped"`.
+  On conflict: updates `title`, `synopsis`, and `updated_at` only. Fields like
+  `format` and `pdf_processor` are preserved.
+
+  Returns `{:ok, series}` or `{:error, changeset}`.
+  """
+  @spec upsert_series(map()) :: {:ok, Series.t()} | {:error, Ecto.Changeset.t()}
+  def upsert_series(attrs) do
+    slug = to_string(attrs[:slug] || attrs["slug"])
+    title = attrs[:title] || attrs["title"]
+    synopsis = Map.get(attrs, :synopsis, Map.get(attrs, "synopsis"))
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    changeset =
+      Series.changeset(%Series{}, %{
+        slug: slug,
+        title: title,
+        synopsis: synopsis,
+        format: "flat",
+        source: "scraped"
+      })
+
+    case Repo.insert(changeset,
+           on_conflict: [set: [title: title, synopsis: synopsis, updated_at: now]],
+           conflict_target: :slug
+         ) do
+      {:ok, _} -> {:ok, Repo.get_by!(Series, slug: slug)}
+      {:error, _} = err -> err
+    end
+  end
+
+  @doc """
+  Insert or update a scraped chapter by `(series_id, global_number)`.
+
+  Renders `content_html` from `content` via Earmark. Sets `source = "scraped"`
+  and `volume_id = nil`. On conflict, updates title, content, content_html,
+  word_count, and updated_at.
+
+  `attrs` must include: `number` (global_number), `title`, `content`, `word_count`.
+
+  Returns `{:ok, chapter}` or `{:error, changeset}`.
+  """
+  @spec upsert_scraped_chapter(Series.t(), map()) ::
+          {:ok, Chapter.t()} | {:error, Ecto.Changeset.t()}
+  def upsert_scraped_chapter(%Series{} = series, attrs) do
+    number = attrs[:number] || attrs["number"]
+    title = attrs[:title] || attrs["title"]
+    content = attrs[:content] || attrs["content"]
+    word_count = attrs[:word_count] || attrs["word_count"] || 0
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    {:ok, content_html, _} = Earmark.as_html(content)
+
+    insert_attrs = %{
+      "series_id" => series.id,
+      "global_number" => number,
+      "title" => title,
+      "content" => content,
+      "content_html" => content_html,
+      "word_count" => word_count,
+      "source" => "scraped",
+      "volume_id" => nil
+    }
+
+    changeset = Chapter.changeset(%Chapter{}, insert_attrs)
+
+    Repo.insert(changeset,
+      on_conflict: [
+        set: [
+          title: title,
+          content: content,
+          content_html: content_html,
+          word_count: word_count,
+          updated_at: now
+        ]
+      ],
+      conflict_target: [:series_id, :global_number]
+    )
   end
 
   @doc """
