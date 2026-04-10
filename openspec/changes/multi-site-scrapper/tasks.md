@@ -20,7 +20,7 @@
 - [x] 3.2 Implement `_make_client(url)` adapter factory in `cli.py`; replace direct `RapidClient` instantiation
 - [x] 3.3 Write tests for `--slug` flag: JSONL `series` event uses override slug; without flag uses URL-derived slug
 - [x] 3.4 Add `--slug` option to `scrape` command in `cli.py`; compute `effective_slug = slug or _slug_from_url(url)`; pass to `_emit` series event and chapter dir
-- [ ] 3.5 Run `uv run ruff check src/` and full test suite; commit
+- [x] 3.5 Run `uv run ruff check src/` and full test suite; commit
 
 ## 4. Reader — SeriesSource Schema & Migration
 
