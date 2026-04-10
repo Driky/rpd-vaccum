@@ -89,6 +89,7 @@ class MadaraClient:
             title = a.get_text(strip=True)
             chapter_number = _extract_chapter_number(url)
             chapters.append({
+                "id": url,
                 "chapter_number": chapter_number,
                 "title": title,
                 "url": url,

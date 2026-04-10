@@ -12,6 +12,7 @@ import click
 from rich.console import Console
 from rich.table import Table
 
+from scrapper.adapters.madara import MadaraClient
 from scrapper.adapters.rapid import RapidClient
 from scrapper.pdf_extract import extract_text
 from scrapper.writer import write_cover
@@ -26,16 +27,33 @@ CHAPTERS_DIR = _SCRAPPER_ROOT / "chapters"
 
 DELAY_CHAPTERS = 0.3
 
+_MADARA_DOMAINS = {"webnoveltranslations.com"}
+
 
 def _slug_from_url(url: str) -> str:
     """Extract the last path segment from a series URL as the slug."""
     return urlparse(url).path.rstrip("/").split("/")[-1]
 
 
-def _resolve_series(client: RapidClient, url: str) -> tuple[str, str]:
-    """Return (series_id, slug) given a series page URL."""
+def _make_client(url: str) -> RapidClient | MadaraClient:
+    """Return the appropriate site adapter for the given URL."""
+    domain = urlparse(url).netloc.lower().removeprefix("www.")
+    if domain in _MADARA_DOMAINS:
+        return MadaraClient()
+    return RapidClient(flaresolverr_url=FLARESOLVERR_URL)
+
+
+def _resolve_series(client: RapidClient | MadaraClient, url: str) -> tuple[str, str]:
+    """Return (series_id, slug) given a series page URL.
+
+    For RapidClient the series_id is the RAPID UUID.
+    For other adapters the series_id equals the slug.
+    """
     slug = _slug_from_url(url)
-    series_id = client.get_series_id(slug)
+    if isinstance(client, RapidClient):
+        series_id = client.get_series_id(slug)
+    else:
+        series_id = slug
     return series_id, slug
 
 
@@ -82,7 +100,7 @@ def scrape(url: str, delay: float, last: int) -> None:
         _log("Solving Cloudflare challenge via FlareSolverr…")
 
     try:
-        client_instance = RapidClient(flaresolverr_url=FLARESOLVERR_URL)
+        client_instance = _make_client(url)
     except RuntimeError as exc:
         _error(f"FlareSolverr error: {exc}")
         raise SystemExit(1) from exc
