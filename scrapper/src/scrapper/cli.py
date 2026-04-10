@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -11,22 +10,15 @@ from urllib.parse import urlparse
 
 import click
 from rich.console import Console
-from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
 from rich.table import Table
 
 from scrapper.client import RapidClient
 from scrapper.pdf_extract import extract_text
-from scrapper.writer import (
-    chapter_exists,
-    find_existing_series_dir,
-    write_chapter,
-    write_cover,
-    write_meta,
-)
+from scrapper.writer import write_cover
 
 console = Console()
 
-FLARESOLVERR_URL = os.environ.get("FLARESOLVERR_URL")
+FLARESOLVERR_URL = __import__("os").environ.get("FLARESOLVERR_URL")
 
 # Default output directory: ../chapters/ relative to the scrapper package root
 _SCRAPPER_ROOT = Path(__file__).parent.parent.parent.parent
@@ -40,43 +32,27 @@ def _slug_from_url(url: str) -> str:
     return urlparse(url).path.rstrip("/").split("/")[-1]
 
 
-def _find_or_default_target(
-    client: RapidClient,
-    chapters_dir: Path,
-    series_id: str,
-    slug: str,
-) -> Path:
-    # Pass 1: fast — check directories that already have series_id in meta.json
-    found = find_existing_series_dir(chapters_dir, series_id)
-    if found:
-        return found
-
-    # Pass 2: for directories without series_id, try resolving their slug via API
-    if chapters_dir.is_dir():
-        for d in chapters_dir.iterdir():
-            if not d.is_dir() or d.name == slug:
-                continue
-            meta_path = d / "meta.json"
-            try:
-                if meta_path.exists():
-                    data = json.loads(meta_path.read_text(encoding="utf-8"))
-                    if data.get("series_id"):
-                        continue  # already handled in pass 1
-                # Treat directory name as slug and resolve
-                candidate_id = client.get_series_id(d.name)
-                if candidate_id == series_id:
-                    return d
-            except Exception:  # noqa: BLE001
-                pass
-
-    return chapters_dir / slug
-
-
 def _resolve_series(client: RapidClient, url: str) -> tuple[str, str]:
     """Return (series_id, slug) given a series page URL."""
     slug = _slug_from_url(url)
     series_id = client.get_series_id(slug)
     return series_id, slug
+
+
+def _emit(event: dict) -> None:
+    """Emit a JSONL event to stdout, flushing immediately."""
+    print(json.dumps(event, ensure_ascii=False), flush=True)  # noqa: T201
+
+
+def _log(message: str) -> None:
+    """Emit a log JSONL event."""
+    _emit({"type": "log", "message": message})
+
+
+def _error(message: str) -> None:
+    """Emit an error JSONL event to stdout and stderr."""
+    _emit({"type": "error", "message": message})
+    print(f"Error: {message}", file=sys.stderr, flush=True)  # noqa: T201
 
 
 @click.group()
@@ -86,114 +62,126 @@ def main() -> None:
 
 @main.command()
 @click.argument("url")
-@click.option("--out-dir", default=None, help="Override output directory (default: ../chapters/{slug})")  # noqa: E501
 @click.option(
     "--delay",
     default=DELAY_CHAPTERS,
     show_default=True,
     help="Delay in seconds between chapters",
 )
-def scrape(url: str, out_dir: str | None, delay: float) -> None:
-    """Scrape all free chapters of a series from URL."""
+@click.option(
+    "--last",
+    "last",
+    default=0,
+    show_default=True,
+    type=int,
+    help="Skip chapters with number <= this value (0 = download all)",
+)
+def scrape(url: str, delay: float, last: int) -> None:
+    """Scrape all free chapters of a series from URL, emitting JSONL to stdout."""
     if FLARESOLVERR_URL:
-        console.print("[dim]Solving Cloudflare challenge via FlareSolverr…[/dim]")
+        _log("Solving Cloudflare challenge via FlareSolverr…")
 
     try:
         client_instance = RapidClient(flaresolverr_url=FLARESOLVERR_URL)
     except RuntimeError as exc:
-        console.print(f"[red]FlareSolverr error: {exc}[/red]")
+        _error(f"FlareSolverr error: {exc}")
         raise SystemExit(1) from exc
 
-    with client_instance as client:
-        series_id, slug = _resolve_series(client, url)
-        chapters = client.list_chapters(series_id)
+    try:
+        with client_instance as client:
+            series_id, slug = _resolve_series(client, url)
+            chapters = client.list_chapters(series_id)
 
-        target = (
-            Path(out_dir) if out_dir
-            else _find_or_default_target(client, CHAPTERS_DIR, series_id, slug)
-        )
-        if not out_dir and target.name != slug:
-            console.print(f"[dim]Matched existing directory '{target.name}' for this series.[/dim]")
-        target.mkdir(parents=True, exist_ok=True)
+            # ── Metadata + cover ──────────────────────────────────────────────
+            _log("Fetching series metadata…")
+            try:
+                meta = client.get_series_meta(slug)
+            except Exception as exc:  # noqa: BLE001
+                _error(f"Could not fetch series metadata: {exc}")
+                raise SystemExit(1) from exc
 
-        # ── Metadata + cover ──────────────────────────────────────────────────
-        console.print("[dim]Fetching series metadata…[/dim]")
-        try:
-            meta = client.get_series_meta(slug)
-
-            last_chapter = chapters[-1]["chapter_number"] if chapters else 0
-            meta_payload = {
-                "series_id": series_id,
+            _emit({
+                "type": "series",
                 "slug": slug,
-                "title": meta.get("title"),
-                "synopsis": meta.get("synopsis"),
-                "cover_url": meta.get("cover_url"),
-                "chapters_count": len(chapters),
-                "last_chapter": last_chapter,
-            }
-            write_meta(target, meta_payload)
+                "title": meta.get("title") or slug,
+                "synopsis": meta.get("synopsis") or "",
+            })
+
+            target = CHAPTERS_DIR / slug
+            target.mkdir(parents=True, exist_ok=True)
 
             if meta.get("cover_url"):
-                image_bytes, ext = client.download_cover(meta["cover_url"])
-                write_cover(target, image_bytes, ext)
-                console.print(f"[dim]Cover saved as cover.{ext}[/dim]")
-        except Exception as exc:  # noqa: BLE001
-            console.print(f"[yellow]Could not fetch metadata: {exc}[/yellow]")
+                try:
+                    image_bytes, ext = client.download_cover(meta["cover_url"])
+                    write_cover(target, image_bytes, ext)
+                    _log(f"Cover saved as cover.{ext}")
+                except Exception as exc:  # noqa: BLE001
+                    _log(f"Could not save cover: {exc}")
 
-        free_chapters = [c for c in chapters if c.get("access_type", "FREE") == "FREE"]
-        premium_count = len(chapters) - len(free_chapters)
+            # ── Chapter filtering ─────────────────────────────────────────────
+            free_chapters = [c for c in chapters if c.get("access_type", "FREE") == "FREE"]
+            premium_count = len(chapters) - len(free_chapters)
 
-        todo = [c for c in free_chapters if not chapter_exists(target, c["chapter_number"])]
-        done_count = len(free_chapters) - len(todo)
+            todo = [c for c in free_chapters if c["chapter_number"] > last]
+            skip_count = len(free_chapters) - len(todo)
 
-        console.print(f"[bold]Series:[/bold] {slug}")
-        console.print(f"[bold]Output:[/bold] {target.resolve()}")
-        console.print(
-            f"[green]{done_count}[/green] already downloaded, "
-            f"[yellow]{len(todo)}[/yellow] remaining"
-            + (f", [dim]{premium_count} paywalled[/dim]" if premium_count else "")
-            + f" of {len(chapters)} total"
-        )
+            if premium_count:
+                _log(f"{premium_count} paywalled chapter(s) skipped.")
 
-        if not todo:
-            console.print("[bold green]All chapters already downloaded.[/bold green]")
-            return
+            if skip_count > 0:
+                _log(f"Skipping {skip_count} chapter(s) already scraped (--last {last}).")
 
-        errors: list[tuple[int, str]] = []
+            if not todo:
+                _log("All chapters already scraped.")
+                _emit({
+                    "type": "done",
+                    "total": len(free_chapters),
+                    "new": 0,
+                    "skipped": skip_count,
+                })
+                return
 
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TaskProgressColumn(),
-            console=console,
-        ) as progress:
-            task = progress.add_task("Downloading...", total=len(todo))
+            _log(f"{len(todo)} chapter(s) to download.")
+
+            # ── Download ──────────────────────────────────────────────────────
+            errors: list[tuple[int, str]] = []
+
             for chapter in todo:
                 num = chapter["chapter_number"]
                 title = chapter["title"]
-                progress.update(task, description=f"Ch {num}: {title[:35]}")
-                # Emit a plain-text line per chapter when not in a terminal
-                # (e.g. when called from the reader via Port).
-                if not sys.stdout.isatty():
-                    sys.stdout.write(f"Ch {num}/{len(chapters)}: {title}\n")
-                    sys.stdout.flush()
                 try:
                     content = client.get_chapter_content(chapter["id"])
-                    write_chapter(target, chapter, content)
+                    word_count = len(content.split())
+                    _emit({
+                        "type": "chapter",
+                        "number": num,
+                        "title": title,
+                        "content": content,
+                        "word_count": word_count,
+                    })
+                    _log(f"Chapter {num} — {title} ({word_count:,} words)")
                 except Exception as exc:  # noqa: BLE001
                     errors.append((num, str(exc)))
-                progress.advance(task)
+                    _log(f"Chapter {num} failed: {exc}")
                 time.sleep(delay)
 
-        if errors:
-            console.print(f"\n[yellow]{len(errors)} chapter(s) failed:[/yellow]")
-            for num, msg in errors[:5]:
-                console.print(f"  Ch {num}: {msg}")
-            if len(errors) > 5:
-                console.print(f"  ... and {len(errors) - 5} more")
+            new_count = len(todo) - len(errors)
 
-    console.print(f"\n[bold green]Done.[/bold green] Files in: {target.resolve()}")
+            if errors:
+                _log(f"{len(errors)} chapter(s) failed to download.")
+
+            _emit({
+                "type": "done",
+                "total": len(free_chapters),
+                "new": new_count,
+                "skipped": skip_count,
+            })
+
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        _error(str(exc))
+        raise SystemExit(1) from exc
 
 
 @main.command("list")

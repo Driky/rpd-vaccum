@@ -1,15 +1,15 @@
 ## 1. Scrapper — JSONL output
 
-- [ ] 1.1 Add `--last N` flag to `scrapper scrape` CLI command (default 0)
-- [ ] 1.2 Replace `writer.write_chapter()` and `writer.write_meta()` calls in the `scrape` command with JSONL `print()` calls to stdout
-- [ ] 1.3 Emit `{"type": "series", ...}` line after fetching series metadata
-- [ ] 1.4 Emit `{"type": "log", ...}` lines for all progress messages (replace raw `click.echo` / `print` calls)
-- [ ] 1.5 Emit `{"type": "chapter", ...}` line per downloaded chapter (number, title, content, word_count)
-- [ ] 1.6 Emit `{"type": "done", ...}` line on successful completion
-- [ ] 1.7 Emit `{"type": "error", ...}` line and exit non-zero on failure
-- [ ] 1.8 Implement `--last N` skip logic: skip chapters where number ≤ N; emit a log line for the skipped range
-- [ ] 1.9 Remove `.md` and `meta.json` write functions from `writer.py`
-- [ ] 1.10 Run `uv run ruff check src/` and fix any issues
+- [x] 1.1 Add `--last N` flag to `scrapper scrape` CLI command (default 0)
+- [x] 1.2 Replace `writer.write_chapter()` and `writer.write_meta()` calls in the `scrape` command with JSONL `print()` calls to stdout
+- [x] 1.3 Emit `{"type": "series", ...}` line after fetching series metadata
+- [x] 1.4 Emit `{"type": "log", ...}` lines for all progress messages (replace raw `click.echo` / `print` calls)
+- [x] 1.5 Emit `{"type": "chapter", ...}` line per downloaded chapter (number, title, content, word_count)
+- [x] 1.6 Emit `{"type": "done", ...}` line on successful completion
+- [x] 1.7 Emit `{"type": "error", ...}` line and exit non-zero on failure
+- [x] 1.8 Implement `--last N` skip logic: skip chapters where number ≤ N; emit a log line for the skipped range
+- [x] 1.9 Remove `.md` and `meta.json` write functions from `writer.py`
+- [x] 1.10 Run `uv run ruff check src/` and fix any issues
 
 ## 2. Reader — Catalog functions
 
