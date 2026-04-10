@@ -20,6 +20,14 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
   echo '{"type":"done","total":2,"new":2,"skipped":0}'
   """
 
+  # Fake scrapper that records args to a file before emitting minimal JSONL.
+  @recording_scrapper_script ~S"""
+  #!/bin/sh
+  echo "$@" > /tmp/scrapper_args_recorded
+  echo '{"type":"series","slug":"rescrape-series","title":"Rescrape Series","synopsis":""}'
+  echo '{"type":"done","total":0,"new":0,"skipped":0}'
+  """
+
   # ── Setup ────────────────────────────────────────────────────────────────
 
   setup :install_fake_scrapper
@@ -172,6 +180,91 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       wait_for_done(view)
 
       assert render(view) =~ "Fake Series"
+    end
+  end
+
+  # ── rescrape event ────────────────────────────────────────────────────────
+
+  describe "rescrape event" do
+    @tag scrapper_script: @recording_scrapper_script
+    test "opens Port with correct URL, --last N, and --slug args", %{conn: conn} do
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "rescrape-series",
+            title: "Rescrape Series",
+            format: "flat"
+          })
+        )
+
+      Catalog.add_source_url("rescrape-series", "https://site.com/novel/rescrape-series/")
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element("[phx-click=\"rescrape\"]")
+      |> render_click(%{
+        "url" => "https://site.com/novel/rescrape-series/",
+        "slug" => series.slug,
+        "last" => "0"
+      })
+
+      wait_for_done(view)
+
+      recorded = File.read!("/tmp/scrapper_args_recorded") |> String.trim()
+      assert recorded =~ "scrape"
+      assert recorded =~ "https://site.com/novel/rescrape-series/"
+      assert recorded =~ "--slug rescrape-series"
+      assert recorded =~ "--last"
+    end
+  end
+
+  # ── scrape_with_new_url event ─────────────────────────────────────────────
+
+  describe "scrape_with_new_url event" do
+    @tag scrapper_script: @recording_scrapper_script
+    test "opens Port with new URL and --slug override", %{conn: conn} do
+      Repo.insert!(
+        Series.changeset(%Series{}, %{
+          slug: "new-url-series",
+          title: "New URL Series",
+          format: "flat"
+        })
+      )
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element("[phx-click=\"scrape_with_new_url\"]")
+      |> render_click(%{
+        "url" => "https://newsite.com/novel/new-url-series/",
+        "slug" => "new-url-series"
+      })
+
+      wait_for_done(view)
+
+      recorded = File.read!("/tmp/scrapper_args_recorded") |> String.trim()
+      assert recorded =~ "scrape"
+      assert recorded =~ "https://newsite.com/novel/new-url-series/"
+      assert recorded =~ "--slug new-url-series"
+    end
+
+    test "rejects empty URL with flash error", %{conn: conn} do
+      Repo.insert!(
+        Series.changeset(%Series{}, %{
+          slug: "reject-series",
+          title: "Reject Series",
+          format: "flat"
+        })
+      )
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element("[phx-click=\"scrape_with_new_url\"]")
+      |> render_click(%{"url" => "", "slug" => "reject-series"})
+
+      assert render(view) =~ "URL cannot be empty"
     end
   end
 
