@@ -187,7 +187,9 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
   describe "series card expand/collapse" do
     test "card is collapsed by default — inline controls not rendered", %{conn: conn} do
-      Repo.insert!(Series.changeset(%Series{}, %{slug: "ui-series", title: "UI Series", format: "flat"}))
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "ui-series", title: "UI Series", format: "flat"})
+      )
 
       {:ok, _view, html} = live(authenticated(conn), "/scrapper")
 
@@ -196,7 +198,9 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
 
     test "clicking card row expands inline controls", %{conn: conn} do
-      Repo.insert!(Series.changeset(%Series{}, %{slug: "expand-series", title: "Expand", format: "flat"}))
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "expand-series", title: "Expand", format: "flat"})
+      )
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
@@ -209,7 +213,9 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
 
     test "clicking expanded card collapses it again", %{conn: conn} do
-      Repo.insert!(Series.changeset(%Series{}, %{slug: "collapse-series", title: "Collapse", format: "flat"}))
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "collapse-series", title: "Collapse", format: "flat"})
+      )
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
@@ -228,7 +234,10 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
   describe "series card rescrape buttons" do
     test "one rescrape button per saved source URL when expanded", %{conn: conn} do
-      Repo.insert!(Series.changeset(%Series{}, %{slug: "btn-series", title: "Btn Series", format: "flat"}))
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "btn-series", title: "Btn Series", format: "flat"})
+      )
+
       Catalog.add_source_url("btn-series", "https://site1.com/novel/btn-series/")
       Catalog.add_source_url("btn-series", "https://site2.com/novel/btn-series/")
 
@@ -244,7 +253,9 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
 
     test "no rescrape buttons when series has no saved URLs", %{conn: conn} do
-      Repo.insert!(Series.changeset(%Series{}, %{slug: "nosrc-series", title: "No Src", format: "flat"}))
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "nosrc-series", title: "No Src", format: "flat"})
+      )
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 

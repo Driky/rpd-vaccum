@@ -58,4 +58,4 @@
 - [x] 7.5 Render new-URL input + button that fires `scrape_with_new_url` event
 - [x] 7.6 Disable all card controls (rescrape buttons, new-URL input) while `scrape_status == :running`
 - [x] 7.7 Write LiveView tests for card expand/collapse toggle, rescrape button presence, new-URL submission
-- [ ] 7.8 Run `mix precommit`; commit
+- [x] 7.8 Run `mix precommit`; commit
