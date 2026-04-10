@@ -713,4 +713,64 @@ defmodule RpdReader.CatalogTest do
       end
     end
   end
+
+  # ── add_source_url/2 ──────────────────────────────────────────────────────
+
+  describe "add_source_url/2" do
+    test "inserts a new source URL for a known series" do
+      series = series_fixture(%{slug: "add-url-series"})
+
+      assert {:ok, source} =
+               Catalog.add_source_url("add-url-series", "https://site.com/novel/test/")
+
+      assert source.url == "https://site.com/novel/test/"
+      assert source.series_id == series.id
+      assert source.last_used_at != nil
+    end
+
+    test "updates last_used_at on duplicate URL" do
+      series_fixture(%{slug: "dup-url-series"})
+      url = "https://site.com/novel/dup/"
+
+      {:ok, first} = Catalog.add_source_url("dup-url-series", url)
+      # Ensure at least 1 second passes so timestamps differ
+      Process.sleep(1_100)
+      {:ok, second} = Catalog.add_source_url("dup-url-series", url)
+
+      assert second.id == first.id
+      assert DateTime.compare(second.last_used_at, first.last_used_at) == :gt
+    end
+
+    test "returns error for unknown series slug" do
+      assert {:error, :not_found} = Catalog.add_source_url("no-such-series", "https://x.com/")
+    end
+  end
+
+  # ── list_source_urls/1 ────────────────────────────────────────────────────
+
+  describe "list_source_urls/1" do
+    test "returns URLs sorted by last_used_at descending" do
+      series_fixture(%{slug: "list-urls-series"})
+
+      {:ok, s1} = Catalog.add_source_url("list-urls-series", "https://site1.com/")
+      Process.sleep(1_100)
+      {:ok, s2} = Catalog.add_source_url("list-urls-series", "https://site2.com/")
+
+      urls = Catalog.list_source_urls("list-urls-series")
+
+      assert [%{url: url1}, %{url: url2}] = urls
+      assert url1 == s2.url
+      assert url2 == s1.url
+    end
+
+    test "returns empty list for series with no source URLs" do
+      series_fixture(%{slug: "no-urls-series"})
+
+      assert Catalog.list_source_urls("no-urls-series") == []
+    end
+
+    test "returns empty list for unknown series" do
+      assert Catalog.list_source_urls("ghost-series") == []
+    end
+  end
 end
