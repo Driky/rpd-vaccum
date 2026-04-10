@@ -60,6 +60,63 @@ def _make_client():
     return client, mock_session
 
 
+SERIES_HTML = """
+<html><head>
+  <meta property="og:title" content="Traigs of the Overpowered" />
+  <meta property="og:description" content="A great synopsis." />
+  <meta property="og:image" content="https://webnoveltranslations.com/wp-content/cover.jpg" />
+</head><body>
+  <div class="post-title"><h1>Traigs of the Overpowered</h1></div>
+  <div class="summary_image">
+    <img src="https://webnoveltranslations.com/wp-content/cover.jpg" />
+  </div>
+</body></html>
+"""
+
+SERIES_HTML_NO_COVER = """
+<html><head>
+  <meta property="og:title" content="No Cover Novel" />
+  <meta property="og:description" content="A synopsis." />
+</head><body>
+  <div class="post-title"><h1>No Cover Novel</h1></div>
+</body></html>
+"""
+
+
+class TestGetSeriesMeta:
+    def test_extracts_title_from_og_tag(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(SERIES_HTML)
+
+        meta = client.get_series_meta("traigs")
+
+        assert meta["title"] == "Traigs of the Overpowered"
+
+    def test_extracts_synopsis(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(SERIES_HTML)
+
+        meta = client.get_series_meta("traigs")
+
+        assert meta["synopsis"] == "A great synopsis."
+
+    def test_extracts_cover_url(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(SERIES_HTML)
+
+        meta = client.get_series_meta("traigs")
+
+        assert meta["cover_url"] == "https://webnoveltranslations.com/wp-content/cover.jpg"
+
+    def test_missing_cover_returns_none(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(SERIES_HTML_NO_COVER)
+
+        meta = client.get_series_meta("no-cover")
+
+        assert meta["cover_url"] is None
+
+
 class TestListChapters:
     def test_returns_list_sorted_ascending(self):
         client, session = _make_client()
