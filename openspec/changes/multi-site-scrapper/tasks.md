@@ -47,7 +47,7 @@
 - [x] 6.4 Implement `handle_event("rescrape", ...)` in `ScrapperLive`
 - [x] 6.5 Write tests for `scrape_with_new_url` event: opens Port with `--slug`; rejects empty URL with error
 - [x] 6.6 Implement `handle_event("scrape_with_new_url", ...)` in `ScrapperLive`
-- [ ] 6.7 Run `mix precommit`; commit
+- [x] 6.7 Run `mix precommit`; commit
 
 ## 7. Reader — ScrapperLive: Series Card UI
 

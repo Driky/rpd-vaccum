@@ -203,7 +203,7 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       # Expand the card first
       view
-      |> element("[phx-click=\"toggle_series\"][phx-value-slug=\"rescrape-series\"]")
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="rescrape-series"]))
       |> render_click()
 
       view
@@ -241,7 +241,7 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       # Expand the card first
       view
-      |> element("[phx-click=\"toggle_series\"][phx-value-slug=\"new-url-series\"]")
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="new-url-series"]))
       |> render_click()
 
       view
@@ -272,7 +272,7 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       # Expand the card first
       view
-      |> element("[phx-click=\"toggle_series\"][phx-value-slug=\"reject-series\"]")
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="reject-series"]))
       |> render_click()
 
       view

@@ -182,13 +182,13 @@ defmodule RpdReaderWeb.ScrapperLive do
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
         <%!-- Flash errors --%>
-        <%= if live_flash(@flash, :error) do %>
+        <%= if Phoenix.Flash.get(@flash, :error) do %>
           <div
             class="mb-4 rounded-lg px-4 py-3 text-sm"
             style="background-color: #fee2e2; color: #991b1b"
             role="alert"
           >
-            {live_flash(@flash, :error)}
+            {Phoenix.Flash.get(@flash, :error)}
           </div>
         <% end %>
 
@@ -349,7 +349,7 @@ defmodule RpdReaderWeb.ScrapperLive do
                   </div>
 
                   <span class="text-xs" style="color: var(--reader-fg-muted)">
-                    <%= if @expanded_series_slug == s.slug, do: "▲", else: "▼" %>
+                    {if @expanded_series_slug == s.slug, do: "▲", else: "▼"}
                   </span>
                 </button>
 
