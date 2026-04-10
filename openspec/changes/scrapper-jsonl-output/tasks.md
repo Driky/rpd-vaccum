@@ -35,9 +35,9 @@
 
 ## 4. Reader — Remove SeedFromFiles from startup
 
-- [ ] 4.1 Change `Release.migrate_and_seed/0` to call only `Repo.migrate/0` (remove `SeedFromFiles.seed()` call)
-- [ ] 4.2 Update `deploy/rpd-vaccum.service` ExecStartPre to use `migrate` instead of `migrate_and_seed`
-- [ ] 4.3 Update `deploy/HOWTO.md` to document that `mix rpd.seed_from_files` is now a manual-only tool
+- [x] 4.1 Change `Release.migrate_and_seed/0` to call only `Repo.migrate/0` (remove `SeedFromFiles.seed()` call)
+- [x] 4.2 Update `deploy/rpd-vaccum.service` ExecStartPre to use `migrate` instead of `migrate_and_seed`
+- [x] 4.3 Update `deploy/HOWTO.md` to document that `mix rpd.seed_from_files` is now a manual-only tool
 
 ## 5. Verification
 

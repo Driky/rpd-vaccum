@@ -216,21 +216,36 @@ ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
 
 ### Running the scrapper
 
-```bash
-# Inside running container
-docker exec rpd-vaccum scrapper scrape <url>
+Scraping is triggered from the `/scrapper` page in the reader UI (login required).
+The LiveView opens the scrapper as a subprocess, streams JSONL output, and writes
+chapters directly to the SQLite database — no restart needed.
 
-# Or as a one-off (reads/writes same volumes)
-docker run --rm \
-  --env-file /home/rpd-deploy/rpd-vaccum/.env \
-  -v /home/rpd-deploy/chapters:/app/chapters \
-  ghcr.io/driky/rpd-vaccum:latest \
-  scrapper scrape <url>
+To scrape from the command line (e.g. for testing or automation):
+
+```bash
+# Inside running container — has access to /app/data (DB) via ScrapperLive
+docker exec rpd-vaccum scrapper scrape <url>
 ```
 
-Scraped chapters land in `/home/rpd-deploy/chapters/` on the host
-(mounted as `/app/chapters/` inside the container). The reader picks
-them up immediately — no restart needed.
+**Note:** The one-off `docker run` pattern requires mounting `/app/data` so the
+scrapper executable can be found, but chapter DB writes are handled by the reader
+process (ScrapperLive), not the scrapper itself. Use `docker exec` for manual runs.
+
+### Seeding from legacy Markdown files (historical import / disaster recovery)
+
+`SeedFromFiles` is no longer called automatically on startup. New chapters are
+written to the DB directly by the scrapper JSONL pipeline. Use the seed task
+only for initial historical import or recovery from a DB loss when `.md` files
+are still on disk:
+
+```bash
+docker run --rm \
+  --env-file /home/rpd-deploy/rpd-vaccum/.env \
+  -v /home/rpd-deploy/data:/app/data \
+  -v /home/rpd-deploy/chapters:/app/chapters \
+  ghcr.io/driky/rpd-vaccum:latest \
+  ./bin/rpd_reader eval "RpdReader.Release.migrate_and_seed()"
+```
 
 ### FlareSolverr (Cloudflare bypass)
 

@@ -2,10 +2,14 @@ defmodule RpdReader.Release do
   @moduledoc """
   Release tasks for production deployments.
 
-  The systemd service calls these as `ExecStartPre` steps:
+  The systemd service calls `migrate/0` as an `ExecStartPre` step:
 
       ./bin/rpd_reader eval "RpdReader.Release.migrate()"
-      ./bin/rpd_reader eval "RpdReader.Release.migrate_and_seed()"
+
+  `migrate_and_seed/0` is retained for manual historical bootstrap only and
+  is no longer called automatically on startup. New chapters are written
+  directly to the database by the scrapper via ScrapperLive (JSONL pipeline).
+  To seed from legacy `.md` files run `mix rpd.seed_from_files` manually.
   """
 
   @app :rpd_reader
@@ -23,14 +27,14 @@ defmodule RpdReader.Release do
   end
 
   @doc """
-  Run migrations, seed series/chapters from filesystem, and finalize read_chapters.
+  Run migrations and seed series/chapters from filesystem.
 
-  Requires the chapters volume to be mounted. Safe to re-run on every restart —
-  all operations are idempotent.
+  **Manual use only.** No longer called on automatic startup.
+  Use this for initial historical data import or disaster recovery when
+  `.md` files are available on disk.
 
-  All steps run inside a single `with_repo` block so the repo stays alive for
-  both migrations and seeding. (Calling `migrate/0` separately first would stop
-  the repo before `seed/0` gets a chance to use it.)
+  Requires the chapters volume to be mounted. Safe to re-run — all operations
+  are idempotent.
   """
   @spec migrate_and_seed() :: :ok
   def migrate_and_seed do
