@@ -83,6 +83,77 @@ SERIES_HTML_NO_COVER = """
 """
 
 
+CHAPTER_HTML = """
+<html><body>
+  <div class="reading-content">
+    <div class="text-left">
+      <p>First paragraph.</p>
+      <p>Second paragraph.</p>
+      <p>Third paragraph.</p>
+    </div>
+  </div>
+</body></html>
+"""
+
+CHAPTER_HTML_WITH_MARKUP = """
+<html><body>
+  <div class="reading-content">
+    <div class="text-left">
+      <p>Normal <em>italic word</em> text.</p>
+      <p>Normal <strong>bold word</strong> text.</p>
+    </div>
+  </div>
+</body></html>
+"""
+
+CHAPTER_HTML_WITH_EMPTY_P = """
+<html><body>
+  <div class="reading-content">
+    <div class="text-left">
+      <p>Real content.</p>
+      <p></p>
+      <p>   </p>
+      <p>More content.</p>
+    </div>
+  </div>
+</body></html>
+"""
+
+
+class TestGetChapterContent:
+    def test_paragraphs_joined_with_double_newline(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(CHAPTER_HTML)
+
+        content = client.get_chapter_content("https://webnoveltranslations.com/novel/traigs/chapter-1/")
+
+        assert content == "First paragraph.\n\nSecond paragraph.\n\nThird paragraph."
+
+    def test_em_converted_to_italic_markdown(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(CHAPTER_HTML_WITH_MARKUP)
+
+        content = client.get_chapter_content("https://webnoveltranslations.com/novel/traigs/chapter-1/")
+
+        assert "*italic word*" in content
+
+    def test_strong_converted_to_bold_markdown(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(CHAPTER_HTML_WITH_MARKUP)
+
+        content = client.get_chapter_content("https://webnoveltranslations.com/novel/traigs/chapter-1/")
+
+        assert "**bold word**" in content
+
+    def test_empty_paragraphs_omitted(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(CHAPTER_HTML_WITH_EMPTY_P)
+
+        content = client.get_chapter_content("https://webnoveltranslations.com/novel/traigs/chapter-1/")
+
+        assert content == "Real content.\n\nMore content."
+
+
 class TestGetSeriesMeta:
     def test_extracts_title_from_og_tag(self):
         client, session = _make_client()
