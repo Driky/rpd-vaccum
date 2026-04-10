@@ -12,7 +12,7 @@
 - [x] 2.4 Implement `MadaraClient.get_series_meta` to make tests green
 - [x] 2.5 Write tests for `MadaraClient.get_chapter_content`: joins `<p>` tags with `\n\n`; converts `<em>` → `*`, `<strong>` → `**`; omits empty paragraphs
 - [x] 2.6 Implement `MadaraClient.get_chapter_content` to make tests green
-- [ ] 2.7 Run `uv run ruff check src/` and fix any issues
+- [x] 2.7 Run `uv run ruff check src/` and fix any issues
 
 ## 3. Scrapper — CLI: Adapter Routing & --slug Flag
 
