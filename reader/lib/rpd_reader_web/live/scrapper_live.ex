@@ -40,7 +40,8 @@ defmodule RpdReaderWeb.ScrapperLive do
      |> assign(:scrape_log, [])
      |> assign(:scrape_port, nil)
      |> assign(:scrape_url, nil)
-     |> assign(:current_series, nil)}
+     |> assign(:current_series, nil)
+     |> assign(:expanded_series_slug, nil)}
   end
 
   @impl Phoenix.LiveView
@@ -85,6 +86,66 @@ defmodule RpdReaderWeb.ScrapperLive do
     end
   end
 
+  @impl Phoenix.LiveView
+  def handle_event("toggle_series", %{"slug" => slug}, socket) do
+    expanded =
+      if socket.assigns.expanded_series_slug == slug, do: nil, else: slug
+
+    {:noreply, assign(socket, :expanded_series_slug, expanded)}
+  end
+
+  @impl Phoenix.LiveView
+  def handle_event(
+        "rescrape",
+        %{"url" => url, "slug" => slug, "last" => last_str},
+        socket
+      ) do
+    last_n = String.to_integer(last_str)
+    {exec, base_args} = scrapper_executable()
+    full_args = base_args ++ ["scrape", url, "--last", to_string(last_n), "--slug", slug]
+
+    port =
+      Port.open(
+        {:spawn_executable, exec},
+        [:binary, :exit_status, {:line, 524_288}, :stderr_to_stdout, {:args, full_args}]
+      )
+
+    {:noreply,
+     socket
+     |> assign(:scrape_status, :running)
+     |> assign(:scrape_log, [])
+     |> assign(:scrape_port, port)
+     |> assign(:scrape_url, url)
+     |> assign(:current_series, nil)}
+  end
+
+  @impl Phoenix.LiveView
+  def handle_event("scrape_with_new_url", %{"url" => url, "slug" => slug}, socket) do
+    url = String.trim(url)
+
+    if url == "" do
+      {:noreply, put_flash(socket, :error, "URL cannot be empty")}
+    else
+      last_n = Catalog.last_chapter_number(slug)
+      {exec, base_args} = scrapper_executable()
+      full_args = base_args ++ ["scrape", url, "--last", to_string(last_n), "--slug", slug]
+
+      port =
+        Port.open(
+          {:spawn_executable, exec},
+          [:binary, :exit_status, {:line, 524_288}, :stderr_to_stdout, {:args, full_args}]
+        )
+
+      {:noreply,
+       socket
+       |> assign(:scrape_status, :running)
+       |> assign(:scrape_log, [])
+       |> assign(:scrape_port, port)
+       |> assign(:scrape_url, url)
+       |> assign(:current_series, nil)}
+    end
+  end
+
   # Incoming line from the scrapper process — parse as JSONL and dispatch by type
   @impl Phoenix.LiveView
   def handle_info({port, {:data, {:eol, line}}}, %{assigns: %{scrape_port: port}} = socket) do
@@ -120,6 +181,17 @@ defmodule RpdReaderWeb.ScrapperLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
+        <%!-- Flash errors --%>
+        <%= if live_flash(@flash, :error) do %>
+          <div
+            class="mb-4 rounded-lg px-4 py-3 text-sm"
+            style="background-color: #fee2e2; color: #991b1b"
+            role="alert"
+          >
+            {live_flash(@flash, :error)}
+          </div>
+        <% end %>
+
         <%!-- Header --%>
         <div class="flex items-center justify-between mb-8">
           <div>
@@ -238,42 +310,93 @@ defmodule RpdReaderWeb.ScrapperLive do
           <div class="grid gap-3">
             <%= for s <- @series do %>
               <div
-                class="flex items-center gap-4 rounded-lg p-4"
+                class="rounded-lg"
                 style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
               >
-                <%!-- Cover thumbnail --%>
-                <%= if s.cover_filename do %>
-                  <img
-                    src={~p"/covers/#{s.slug}"}
-                    alt={s.title}
-                    class="shrink-0 rounded object-cover"
-                    style="width: 3rem; height: 4rem"
-                  />
-                <% else %>
+                <%!-- Card row — click to toggle --%>
+                <button
+                  class="flex items-center gap-4 w-full p-4 text-left"
+                  phx-click="toggle_series"
+                  phx-value-slug={s.slug}
+                  aria-expanded={to_string(@expanded_series_slug == s.slug)}
+                >
+                  <%!-- Cover thumbnail --%>
+                  <%= if s.cover_filename do %>
+                    <img
+                      src={~p"/covers/#{s.slug}"}
+                      alt={s.title}
+                      class="shrink-0 rounded object-cover"
+                      style="width: 3rem; height: 4rem"
+                    />
+                  <% else %>
+                    <div
+                      class="shrink-0 rounded flex items-center justify-center text-xs"
+                      style="width: 3rem; height: 4rem; background-color: var(--reader-border); color: var(--reader-fg-muted)"
+                    >
+                      –
+                    </div>
+                  <% end %>
+
+                  <%!-- Info --%>
+                  <div class="flex-1 min-w-0">
+                    <span class="font-semibold" style="color: var(--reader-fg)">{s.title}</span>
+                    <p class="text-sm mt-0.5" style="color: var(--reader-fg-muted)">
+                      {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
+                      <%= if s.last_chapter do %>
+                        · last ch. {s.last_chapter}
+                      <% end %>
+                    </p>
+                  </div>
+
+                  <span class="text-xs" style="color: var(--reader-fg-muted)">
+                    <%= if @expanded_series_slug == s.slug, do: "▲", else: "▼" %>
+                  </span>
+                </button>
+
+                <%!-- Inline controls — visible when expanded --%>
+                <%= if @expanded_series_slug == s.slug do %>
                   <div
-                    class="shrink-0 rounded flex items-center justify-center text-xs"
-                    style="width: 3rem; height: 4rem; background-color: var(--reader-border); color: var(--reader-fg-muted)"
+                    class="border-t px-4 pb-4 pt-3 flex flex-col gap-3"
+                    style="border-color: var(--reader-border)"
                   >
-                    –
+                    <%!-- Rescrape buttons — one per saved URL --%>
+                    <%= for src <- s.source_urls do %>
+                      <button
+                        phx-click="rescrape"
+                        phx-value-url={src.url}
+                        phx-value-slug={s.slug}
+                        phx-value-last={to_string(s.last_chapter || 0)}
+                        disabled={@scrape_status == :running}
+                        class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50"
+                        style="background-color: var(--reader-border); color: var(--reader-fg)"
+                      >
+                        ↺ {URI.parse(src.url).host}
+                      </button>
+                    <% end %>
+
+                    <%!-- New URL input --%>
+                    <div class="flex gap-2">
+                      <input
+                        id={"new-url-#{s.slug}"}
+                        type="url"
+                        placeholder="https://…"
+                        disabled={@scrape_status == :running}
+                        class="flex-1 rounded px-2 py-1.5 text-sm border"
+                        style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+                      />
+                      <button
+                        phx-click="scrape_with_new_url"
+                        phx-value-slug={s.slug}
+                        disabled={@scrape_status == :running}
+                        class="text-sm px-3 py-1.5 rounded disabled:opacity-50"
+                        style="background-color: var(--reader-accent); color: #fff"
+                        onclick={"this.setAttribute('phx-value-url', document.getElementById('new-url-#{s.slug}').value)"}
+                      >
+                        Scrape
+                      </button>
+                    </div>
                   </div>
                 <% end %>
-
-                <%!-- Info --%>
-                <div class="flex-1 min-w-0">
-                  <.link
-                    navigate={~p"/serie/#{s.slug}"}
-                    class="font-semibold hover:underline"
-                    style="color: var(--reader-fg)"
-                  >
-                    {s.title}
-                  </.link>
-                  <p class="text-sm mt-0.5" style="color: var(--reader-fg-muted)">
-                    {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
-                    <%= if s.last_chapter do %>
-                      · last ch. {s.last_chapter}
-                    <% end %>
-                  </p>
-                </div>
               </div>
             <% end %>
           </div>

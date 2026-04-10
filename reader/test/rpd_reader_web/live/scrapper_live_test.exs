@@ -201,6 +201,11 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
+      # Expand the card first
+      view
+      |> element("[phx-click=\"toggle_series\"][phx-value-slug=\"rescrape-series\"]")
+      |> render_click()
+
       view
       |> element("[phx-click=\"rescrape\"]")
       |> render_click(%{
@@ -234,6 +239,11 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
+      # Expand the card first
+      view
+      |> element("[phx-click=\"toggle_series\"][phx-value-slug=\"new-url-series\"]")
+      |> render_click()
+
       view
       |> element("[phx-click=\"scrape_with_new_url\"]")
       |> render_click(%{
@@ -259,6 +269,11 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       )
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      # Expand the card first
+      view
+      |> element("[phx-click=\"toggle_series\"][phx-value-slug=\"reject-series\"]")
+      |> render_click()
 
       view
       |> element("[phx-click=\"scrape_with_new_url\"]")

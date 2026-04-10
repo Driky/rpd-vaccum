@@ -44,9 +44,9 @@
 - [x] 6.1 Write tests for `handle_series` saving source URL: `add_source_url` called with series slug and current scrape URL after `series` JSONL event
 - [x] 6.2 Add `scrape_url` to socket assigns (set when Port is opened); call `Catalog.add_source_url/2` in `handle_series/2`
 - [x] 6.3 Write tests for `rescrape` event: opens Port with correct URL, `--last N`, and `--slug {slug}` args
-- [ ] 6.4 Implement `handle_event("rescrape", ...)` in `ScrapperLive`
-- [ ] 6.5 Write tests for `scrape_with_new_url` event: opens Port with `--slug`; rejects empty URL with error
-- [ ] 6.6 Implement `handle_event("scrape_with_new_url", ...)` in `ScrapperLive`
+- [x] 6.4 Implement `handle_event("rescrape", ...)` in `ScrapperLive`
+- [x] 6.5 Write tests for `scrape_with_new_url` event: opens Port with `--slug`; rejects empty URL with error
+- [x] 6.6 Implement `handle_event("scrape_with_new_url", ...)` in `ScrapperLive`
 - [ ] 6.7 Run `mix precommit`; commit
 
 ## 7. Reader — ScrapperLive: Series Card UI
