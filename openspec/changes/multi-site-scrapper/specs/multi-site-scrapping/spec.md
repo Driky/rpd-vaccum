@@ -42,7 +42,7 @@ The `scrapper scrape` command SHALL accept an optional `--slug <value>` flag. Wh
 - **THEN** `get_series_meta` returns `cover_url: None`
 
 ### Requirement: MadaraClient lists chapters via the ajax/chapters endpoint
-`MadaraClient` SHALL retrieve the chapter list by sending a POST request to `{series_url}ajax/chapters/?t=1`. The response is an HTML fragment containing `li.wp-manga-chapter` elements. If the response contains a `.pagination` element, `MadaraClient` SHALL fetch additional pages by incrementing the `t` parameter (`?t=2`, `?t=3`, …) until a response contains no `li.wp-manga-chapter` items. Each chapter entry SHALL include `chapter_number` (integer, extracted from the leading numeric segment of the chapter URL path), `title`, `url`, and `access_type: "FREE"`. The final list SHALL be sorted ascending by `chapter_number`.
+`MadaraClient` SHALL retrieve the chapter list by sending a POST request to `{series_url}ajax/chapters/?t=1`. The response is an HTML fragment containing `li.wp-manga-chapter` elements. If the response contains a `.pagination` element, `MadaraClient` SHALL fetch additional pages by incrementing the `t` parameter (`?t=2`, `?t=3`, …) until a response contains no `li.wp-manga-chapter` items. Each chapter entry SHALL include `chapter_number` (integer, extracted from the leading numeric segment of the chapter URL path — handles bare `/chapter-N/`, slug-style `/chapter-N-title/`, and version-suffix `/chapter-Nv2/` formats), `title`, `url`, and `access_type: "FREE"`. The final list SHALL be sorted ascending by `chapter_number`.
 
 #### Scenario: Chapter list fetched via AJAX endpoint
 - **WHEN** `MadaraClient.list_chapters("some-slug")` is called
@@ -63,6 +63,10 @@ The `scrapper scrape` command SHALL accept an optional `--slug <value>` flag. Wh
 #### Scenario: Chapter number extracted from slug-style URL
 - **WHEN** the chapter link href is `/novel/black-tech/chapter-55-a-weird-little-shop/`
 - **THEN** `chapter_number` is `55`
+
+#### Scenario: Chapter number extracted from version-suffix URL
+- **WHEN** the chapter link href is `/novel/series/chapter-820v2/`
+- **THEN** `chapter_number` is `820`
 
 #### Scenario: All chapters treated as free
 - **WHEN** any chapter is listed
