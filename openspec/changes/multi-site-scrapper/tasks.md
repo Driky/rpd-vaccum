@@ -6,7 +6,7 @@
 
 ## 2. Scrapper — MadaraClient
 
-- [ ] 2.1 Write tests for `MadaraClient.list_chapters`: parses `li.wp-manga-chapter` HTML fixture, returns sorted list with correct `chapter_number`, `title`, `url`, `access_type: "FREE"`
+- [x] 2.1 Write tests for `MadaraClient.list_chapters`: parses `li.wp-manga-chapter` HTML fixture, returns sorted list with correct `chapter_number`, `title`, `url`, `access_type: "FREE"`
 - [ ] 2.2 Implement `MadaraClient.list_chapters` to make tests green
 - [ ] 2.3 Write tests for `MadaraClient.get_series_meta`: extracts `title`, `synopsis`, `cover_url` from OG tags and Madara selectors; handles missing cover
 - [ ] 2.4 Implement `MadaraClient.get_series_meta` to make tests green
