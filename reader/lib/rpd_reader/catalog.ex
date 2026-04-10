@@ -12,7 +12,7 @@ defmodule RpdReader.Catalog do
 
   import Ecto.Query, warn: false
 
-  alias RpdReader.Catalog.{Chapter, Series, Volume}
+  alias RpdReader.Catalog.{Chapter, Series, SeriesSource, Volume}
   alias RpdReader.Repo
 
   @chapters_dir Application.compile_env(:rpd_reader, :chapters_dir)
@@ -234,6 +234,57 @@ defmodule RpdReader.Catalog do
       series ->
         Repo.aggregate(from(c in Chapter, where: c.series_id == ^series.id), :max, :global_number) ||
           0
+    end
+  end
+
+  @doc """
+  Persist a source URL for the series identified by `slug`.
+
+  Upserts on `(series_id, url)`: inserts a new row if the URL is new for this
+  series, or updates `last_used_at` if it already exists.
+
+  Returns `{:ok, source}` on success, `{:error, :not_found}` if the series
+  slug does not exist, or `{:error, changeset}` on other failures.
+  """
+  @spec add_source_url(String.t(), String.t()) ::
+          {:ok, SeriesSource.t()} | {:error, :not_found | Ecto.Changeset.t()}
+  def add_source_url(slug, url) do
+    case Repo.get_by(Series, slug: slug) do
+      nil ->
+        {:error, :not_found}
+
+      series ->
+        now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+        Repo.insert(
+          %SeriesSource{series_id: series.id, url: url, last_used_at: now},
+          on_conflict: [set: [last_used_at: now]],
+          conflict_target: [:series_id, :url],
+          returning: true
+        )
+    end
+  end
+
+  @doc """
+  Return all source URLs for the series identified by `slug`, sorted by
+  `last_used_at` descending (most recently used first).
+
+  Returns `[]` if the series has no source URLs or does not exist.
+  """
+  @spec list_source_urls(String.t()) :: [%{url: String.t(), last_used_at: DateTime.t() | nil}]
+  def list_source_urls(slug) do
+    case Repo.get_by(Series, slug: slug) do
+      nil ->
+        []
+
+      series ->
+        Repo.all(
+          from(ss in SeriesSource,
+            where: ss.series_id == ^series.id,
+            order_by: [desc_nulls_last: ss.last_used_at],
+            select: %{url: ss.url, last_used_at: ss.last_used_at}
+          )
+        )
     end
   end
 
