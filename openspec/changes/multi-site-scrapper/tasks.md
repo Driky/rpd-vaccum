@@ -9,7 +9,7 @@
 - [x] 2.1 Write tests for `MadaraClient.list_chapters`: parses `li.wp-manga-chapter` HTML fixture, returns sorted list with correct `chapter_number`, `title`, `url`, `access_type: "FREE"`
 - [x] 2.2 Implement `MadaraClient.list_chapters` to make tests green
 - [x] 2.3 Write tests for `MadaraClient.get_series_meta`: extracts `title`, `synopsis`, `cover_url` from OG tags and Madara selectors; handles missing cover
-- [ ] 2.4 Implement `MadaraClient.get_series_meta` to make tests green
+- [x] 2.4 Implement `MadaraClient.get_series_meta` to make tests green
 - [ ] 2.5 Write tests for `MadaraClient.get_chapter_content`: joins `<p>` tags with `\n\n`; converts `<em>` → `*`, `<strong>` → `**`; omits empty paragraphs
 - [ ] 2.6 Implement `MadaraClient.get_chapter_content` to make tests green
 - [ ] 2.7 Run `uv run ruff check src/` and fix any issues
