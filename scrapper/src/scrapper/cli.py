@@ -94,7 +94,13 @@ def main() -> None:
     type=int,
     help="Skip chapters with number <= this value (0 = download all)",
 )
-def scrape(url: str, delay: float, last: int) -> None:
+@click.option(
+    "--slug",
+    "slug_override",
+    default=None,
+    help="Override the series slug derived from the URL",
+)
+def scrape(url: str, delay: float, last: int, slug_override: str | None) -> None:
     """Scrape all free chapters of a series from URL, emitting JSONL to stdout."""
     if FLARESOLVERR_URL:
         _log("Solving Cloudflare challenge via FlareSolverr…")
@@ -107,25 +113,26 @@ def scrape(url: str, delay: float, last: int) -> None:
 
     try:
         with client_instance as client:
-            series_id, slug = _resolve_series(client, url)
+            series_id, url_slug = _resolve_series(client, url)
+            effective_slug = slug_override or url_slug
             chapters = client.list_chapters(series_id)
 
             # ── Metadata + cover ──────────────────────────────────────────────
             _log("Fetching series metadata…")
             try:
-                meta = client.get_series_meta(slug)
+                meta = client.get_series_meta(url_slug)
             except Exception as exc:  # noqa: BLE001
                 _error(f"Could not fetch series metadata: {exc}")
                 raise SystemExit(1) from exc
 
             _emit({
                 "type": "series",
-                "slug": slug,
-                "title": meta.get("title") or slug,
+                "slug": effective_slug,
+                "title": meta.get("title") or effective_slug,
                 "synopsis": meta.get("synopsis") or "",
             })
 
-            target = CHAPTERS_DIR / slug
+            target = CHAPTERS_DIR / effective_slug
             target.mkdir(parents=True, exist_ok=True)
 
             if meta.get("cover_url"):
