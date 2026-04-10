@@ -175,6 +175,24 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── Source URL persistence ────────────────────────────────────────────────
+
+  describe "source URL persistence" do
+    test "URL is saved to series_sources after series JSONL event", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+      scrape_url = "https://example.com/series/fake-series"
+
+      view
+      |> form("#scrape-form", scrape: %{url: scrape_url})
+      |> render_submit()
+
+      wait_for_done(view)
+
+      urls = Catalog.list_source_urls("fake-series")
+      assert [%{url: ^scrape_url}] = urls
+    end
+  end
+
   # ── Non-JSON fallback ────────────────────────────────────────────────────
 
   describe "scrape event — non-JSON fallback" do

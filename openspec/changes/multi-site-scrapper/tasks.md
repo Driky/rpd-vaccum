@@ -41,7 +41,7 @@
 
 ## 6. Reader — ScrapperLive: URL Persistence & Rescrape Events
 
-- [ ] 6.1 Write tests for `handle_series` saving source URL: `add_source_url` called with series slug and current scrape URL after `series` JSONL event
+- [x] 6.1 Write tests for `handle_series` saving source URL: `add_source_url` called with series slug and current scrape URL after `series` JSONL event
 - [ ] 6.2 Add `scrape_url` to socket assigns (set when Port is opened); call `Catalog.add_source_url/2` in `handle_series/2`
 - [ ] 6.3 Write tests for `rescrape` event: opens Port with correct URL, `--last N`, and `--slug {slug}` args
 - [ ] 6.4 Implement `handle_event("rescrape", ...)` in `ScrapperLive`
