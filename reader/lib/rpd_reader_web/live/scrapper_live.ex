@@ -39,6 +39,7 @@ defmodule RpdReaderWeb.ScrapperLive do
      |> assign(:scrape_status, :idle)
      |> assign(:scrape_log, [])
      |> assign(:scrape_port, nil)
+     |> assign(:scrape_url, nil)
      |> assign(:current_series, nil)}
   end
 
@@ -78,6 +79,7 @@ defmodule RpdReaderWeb.ScrapperLive do
        |> assign(:scrape_status, :running)
        |> assign(:scrape_log, [])
        |> assign(:scrape_port, port)
+       |> assign(:scrape_url, url)
        |> assign(:current_series, nil)
        |> assign(:form, to_form(%{"url" => url}, as: :scrape))}
     end
@@ -302,8 +304,15 @@ defmodule RpdReaderWeb.ScrapperLive do
            title: data["title"],
            synopsis: data["synopsis"]
          }) do
-      {:ok, series} -> assign(socket, :current_series, series)
-      {:error, _} -> append_log(socket, "Warning: could not upsert series #{data["slug"]}")
+      {:ok, series} ->
+        if url = socket.assigns.scrape_url do
+          Catalog.add_source_url(data["slug"], url)
+        end
+
+        assign(socket, :current_series, series)
+
+      {:error, _} ->
+        append_log(socket, "Warning: could not upsert series #{data["slug"]}")
     end
   end
 
