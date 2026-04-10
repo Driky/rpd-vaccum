@@ -563,7 +563,11 @@ defmodule RpdReader.CatalogTest do
   describe "upsert_series/1" do
     test "inserts a new series with source=scraped and format=flat" do
       assert {:ok, series} =
-               Catalog.upsert_series(%{slug: "new-scraped", title: "New Scraped", synopsis: "A synopsis"})
+               Catalog.upsert_series(%{
+                 slug: "new-scraped",
+                 title: "New Scraped",
+                 synopsis: "A synopsis"
+               })
 
       assert series.slug == "new-scraped"
       assert series.title == "New Scraped"
@@ -573,10 +577,19 @@ defmodule RpdReader.CatalogTest do
     end
 
     test "updates title and synopsis when slug already exists" do
-      series_fixture(%{slug: "existing-s", title: "Old Title", synopsis: "Old synopsis", format: "flat"})
+      series_fixture(%{
+        slug: "existing-s",
+        title: "Old Title",
+        synopsis: "Old synopsis",
+        format: "flat"
+      })
 
       assert {:ok, updated} =
-               Catalog.upsert_series(%{slug: "existing-s", title: "New Title", synopsis: "New synopsis"})
+               Catalog.upsert_series(%{
+                 slug: "existing-s",
+                 title: "New Title",
+                 synopsis: "New synopsis"
+               })
 
       assert updated.title == "New Title"
       assert updated.synopsis == "New synopsis"
@@ -585,18 +598,21 @@ defmodule RpdReader.CatalogTest do
     test "does not overwrite format on conflict" do
       series_fixture(%{slug: "volumed-s", title: "Volumed", format: "volumed"})
 
-      {:ok, updated} = Catalog.upsert_series(%{slug: "volumed-s", title: "Updated", synopsis: nil})
+      {:ok, updated} =
+        Catalog.upsert_series(%{slug: "volumed-s", title: "Updated", synopsis: nil})
 
       assert updated.format == "volumed"
     end
 
     test "does not overwrite pdf_processor on conflict" do
-      Repo.insert!(Series.changeset(%Series{}, %{
-        slug: "proc-s",
-        title: "Proc Series",
-        format: "flat",
-        pdf_processor: "RpdReader.PdfProcessor.Custom"
-      }))
+      Repo.insert!(
+        Series.changeset(%Series{}, %{
+          slug: "proc-s",
+          title: "Proc Series",
+          format: "flat",
+          pdf_processor: "RpdReader.PdfProcessor.Custom"
+        })
+      )
 
       {:ok, updated} = Catalog.upsert_series(%{slug: "proc-s", title: "Updated", synopsis: nil})
 
@@ -627,7 +643,13 @@ defmodule RpdReader.CatalogTest do
 
     test "updates existing chapter on (series_id, global_number) conflict" do
       series = series_fixture(%{slug: "scrape-upd", title: "Scrape Upd", format: "flat"})
-      chapter_fixture(series, %{global_number: 5, title: "Old Title", content: "old", content_html: "<p>old</p>"})
+
+      chapter_fixture(series, %{
+        global_number: 5,
+        title: "Old Title",
+        content: "old",
+        content_html: "<p>old</p>"
+      })
 
       attrs = %{number: 5, title: "New Title", content: "New content.", word_count: 2}
 

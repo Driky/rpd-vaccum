@@ -179,11 +179,11 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
   describe "scrape event — non-JSON fallback" do
     @tag scrapper_script: ~S"""
-    #!/bin/sh
-    echo 'Plain text progress line'
-    echo '{"type":"series","slug":"mixed-series","title":"Mixed","synopsis":""}'
-    echo '{"type":"done","total":0,"new":0,"skipped":0}'
-    """
+         #!/bin/sh
+         echo 'Plain text progress line'
+         echo '{"type":"series","slug":"mixed-series","title":"Mixed","synopsis":""}'
+         echo '{"type":"done","total":0,"new":0,"skipped":0}'
+         """
     test "non-JSON stdout lines appear in scrape log without crashing", %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 

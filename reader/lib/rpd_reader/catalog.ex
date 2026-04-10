@@ -232,7 +232,8 @@ defmodule RpdReader.Catalog do
         0
 
       series ->
-        Repo.aggregate(from(c in Chapter, where: c.series_id == ^series.id), :max, :global_number) || 0
+        Repo.aggregate(from(c in Chapter, where: c.series_id == ^series.id), :max, :global_number) ||
+          0
     end
   end
 
