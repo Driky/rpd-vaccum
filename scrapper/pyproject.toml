@@ -7,6 +7,7 @@ authors = [
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "beautifulsoup4>=4.12",
     "click>=8.3.1",
     "curl-cffi>=0.7",
     "pymupdf>=1.24",

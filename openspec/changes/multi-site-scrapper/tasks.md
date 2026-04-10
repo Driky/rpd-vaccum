@@ -1,8 +1,8 @@
 ## 1. Scrapper — Adapter Protocol & Refactor
 
-- [ ] 1.1 Create `scrapper/src/scrapper/adapters/__init__.py` defining `SiteAdapter` Protocol with `get_series_meta`, `list_chapters`, `get_chapter_content`, `download_cover`, context manager methods
-- [ ] 1.2 Move `scrapper/src/scrapper/client.py` → `scrapper/src/scrapper/adapters/rapid.py`; update imports in `cli.py`; verify `uv run ruff check src/` passes
-- [ ] 1.3 Add `beautifulsoup4` to `scrapper/pyproject.toml` dependencies
+- [x] 1.1 Create `scrapper/src/scrapper/adapters/__init__.py` defining `SiteAdapter` Protocol with `get_series_meta`, `list_chapters`, `get_chapter_content`, `download_cover`, context manager methods
+- [x] 1.2 Move `scrapper/src/scrapper/client.py` → `scrapper/src/scrapper/adapters/rapid.py`; update imports in `cli.py`; verify `uv run ruff check src/` passes
+- [x] 1.3 Add `beautifulsoup4` to `scrapper/pyproject.toml` dependencies
 
 ## 2. Scrapper — MadaraClient
 

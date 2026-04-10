@@ -12,7 +12,7 @@ import click
 from rich.console import Console
 from rich.table import Table
 
-from scrapper.client import RapidClient
+from scrapper.adapters.rapid import RapidClient
 from scrapper.pdf_extract import extract_text
 from scrapper.writer import write_cover
 
