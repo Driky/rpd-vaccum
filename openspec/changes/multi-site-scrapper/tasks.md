@@ -6,8 +6,8 @@
 
 ## 2. Scrapper — MadaraClient
 
-- [x] 2.1 Write tests for `MadaraClient.list_chapters`: parses `li.wp-manga-chapter` HTML fixture, returns sorted list with correct `chapter_number`, `title`, `url`, `access_type: "FREE"`
-- [x] 2.2 Implement `MadaraClient.list_chapters` to make tests green
+- [ ] 2.1 Write tests for `MadaraClient.list_chapters`: mocks a POST to `ajax/chapters/?t=1` returning an HTML fixture with `li.wp-manga-chapter` elements; asserts sorted list with correct `chapter_number` (handles both bare `/chapter-N/` and slug-style `/chapter-N-title/` URLs), `title`, `url`, `access_type: "FREE"`; also tests paginated case (first response has `.pagination`, second has no items)
+- [ ] 2.2 Implement `MadaraClient.list_chapters`: POST to `{series_url}ajax/chapters/?t=1`; parse `li.wp-manga-chapter` from response HTML; if `.pagination` present fetch `?t=2`, `?t=3`… until empty; update `_extract_chapter_number` to handle slug-style URLs (leading integer before optional `-title` suffix)
 - [x] 2.3 Write tests for `MadaraClient.get_series_meta`: extracts `title`, `synopsis`, `cover_url` from OG tags and Madara selectors; handles missing cover
 - [x] 2.4 Implement `MadaraClient.get_series_meta` to make tests green
 - [x] 2.5 Write tests for `MadaraClient.get_chapter_content`: joins `<p>` tags with `\n\n`; converts `<em>` → `*`, `<strong>` → `**`; omits empty paragraphs

@@ -41,16 +41,28 @@ The `scrapper scrape` command SHALL accept an optional `--slug <value>` flag. Wh
 - **WHEN** the series page has no cover image
 - **THEN** `get_series_meta` returns `cover_url: None`
 
-### Requirement: MadaraClient lists chapters from the series page DOM
-`MadaraClient` SHALL parse `li.wp-manga-chapter` elements from the series page to build the chapter list. Each entry SHALL include `chapter_number` (integer, extracted from the chapter URL path), `title`, and `url`. All chapters SHALL be treated as free (`access_type: "FREE"`). Chapter list SHALL be sorted ascending by `chapter_number`.
+### Requirement: MadaraClient lists chapters via the ajax/chapters endpoint
+`MadaraClient` SHALL retrieve the chapter list by sending a POST request to `{series_url}ajax/chapters/?t=1`. The response is an HTML fragment containing `li.wp-manga-chapter` elements. If the response contains a `.pagination` element, `MadaraClient` SHALL fetch additional pages by incrementing the `t` parameter (`?t=2`, `?t=3`, …) until a response contains no `li.wp-manga-chapter` items. Each chapter entry SHALL include `chapter_number` (integer, extracted from the leading numeric segment of the chapter URL path), `title`, `url`, and `access_type: "FREE"`. The final list SHALL be sorted ascending by `chapter_number`.
 
-#### Scenario: Chapter list extracted from series page
-- **WHEN** `MadaraClient.list_chapters` is called for a series with chapters in the DOM
-- **THEN** it returns a list of dicts with `chapter_number`, `title`, and `url`, sorted ascending
+#### Scenario: Chapter list fetched via AJAX endpoint
+- **WHEN** `MadaraClient.list_chapters("some-slug")` is called
+- **THEN** it POSTs to `https://{host}/novel/some-slug/ajax/chapters/?t=1` and parses the returned HTML fragment
 
-#### Scenario: Chapter number extracted from URL path
+#### Scenario: Single-page response returns all chapters
+- **WHEN** the `ajax/chapters/?t=1` response contains no `.pagination` element
+- **THEN** `list_chapters` returns all chapters from that single response without further requests
+
+#### Scenario: Paginated response fetches all pages
+- **WHEN** the `ajax/chapters/?t=1` response contains a `.pagination` element
+- **THEN** `list_chapters` continues fetching `?t=2`, `?t=3`, … until a response contains no `li.wp-manga-chapter` items, then returns the combined list
+
+#### Scenario: Chapter number extracted from numeric URL prefix
 - **WHEN** the chapter link href is `/novel/traigs/chapter-989/`
 - **THEN** `chapter_number` is `989`
+
+#### Scenario: Chapter number extracted from slug-style URL
+- **WHEN** the chapter link href is `/novel/black-tech/chapter-55-a-weird-little-shop/`
+- **THEN** `chapter_number` is `55`
 
 #### Scenario: All chapters treated as free
 - **WHEN** any chapter is listed

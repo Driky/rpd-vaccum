@@ -63,7 +63,8 @@ An `expanded_series_slug` assign on the socket controls which card shows its inl
 
 - **Slug collision across sites**: If RAPID and a Madara site use different slugs for the same series, scraping the Madara URL from the top form (no `--slug`) creates a second series record. Mitigation: the series card's "new URL" input always passes `--slug`, so existing series are safe. New series from the top form inherit whatever slug the site uses — same risk as today.
 - **Madara chapter numbering**: Madara chapter titles are "Chapter N" strings; chapter numbers are extracted from the URL path (`/chapter-989/`). If a site uses non-numeric chapter slugs, extraction fails. Mitigation: `MadaraClient` validates extracted numbers and raises a clear error.
-- **Madara chapter list completeness**: All 511 chapters on webnoveltranslations.com are server-rendered. Some Madara sites lazy-load via AJAX. Mitigation: `MadaraClient` falls back to the `manga_get_chapters` AJAX endpoint if the DOM chapter list is empty.
+- **Madara chapter list completeness**: Chapters on Madara sites are **always** loaded via AJAX — the initial HTML page response contains an empty `#manga-chapters-holder` div. The JS client (`madara-core/script.js`) fires a POST to `{series_url}ajax/chapters/?t=1` to populate it. `MadaraClient` must use this endpoint directly rather than parsing the series page HTML. If the response contains a pagination element, subsequent pages are fetched by incrementing the `t` parameter. Verified across three series on webnoveltranslations.com: all chapters arrive in a single `t=1` response with no pagination.
+- **Madara chapter URL slugs**: Some series use slug-style chapter URLs (e.g. `/chapter-55-a-weird-little-shop/`) rather than bare numeric URLs (e.g. `/chapter-55/`). `_extract_chapter_number` must extract the leading integer from the chapter path segment, ignoring any trailing title suffix.
 
 ## Migration Plan
 
