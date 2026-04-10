@@ -17,8 +17,11 @@ DEFAULT_HEADERS = {
 
 
 def _extract_chapter_number(url: str) -> int:
-    """Extract chapter number from a Madara chapter URL path."""
-    m = re.search(r"/chapter-(\d+)/?$", url.rstrip("/"))
+    """Extract chapter number from a Madara chapter URL path.
+
+    Handles both bare (/chapter-N/) and slug-style (/chapter-N-some-title/) URLs.
+    """
+    m = re.search(r"/chapter-(\d+)(?:-[^/]+)?/?$", url.rstrip("/"))
     if not m:
         raise ValueError(f"Cannot extract chapter number from URL: {url!r}")
     return int(m.group(1))
@@ -75,26 +78,40 @@ class MadaraClient:
         return {"title": title, "synopsis": synopsis, "cover_url": cover_url}
 
     def list_chapters(self, slug: str) -> list[dict]:
-        """Return all chapters from the series page, sorted ascending by chapter_number."""
-        resp = self._session.get(self._url(f"/novel/{slug}/"))
-        resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "html.parser")
+        """Return all chapters via AJAX endpoint, sorted ascending by chapter_number.
 
+        POSTs to {series_url}ajax/chapters/?t=N and paginates until empty.
+        """
+        ajax_url = self._url(f"/novel/{slug}/ajax/chapters/")
         chapters = []
-        for li in soup.select("li.wp-manga-chapter"):
-            a = li.find("a")
-            if not a:
-                continue
-            url = a.get("href", "")
-            title = a.get_text(strip=True)
-            chapter_number = _extract_chapter_number(url)
-            chapters.append({
-                "id": url,
-                "chapter_number": chapter_number,
-                "title": title,
-                "url": url,
-                "access_type": "FREE",
-            })
+        page = 1
+        while True:
+            resp = self._session.post(f"{ajax_url}?t={page}")
+            resp.raise_for_status()
+            soup = BeautifulSoup(resp.text, "html.parser")
+
+            items = soup.select("li.wp-manga-chapter")
+            if not items:
+                break
+
+            for li in items:
+                a = li.find("a")
+                if not a:
+                    continue
+                url = a.get("href", "")
+                title = a.get_text(strip=True)
+                chapter_number = _extract_chapter_number(url)
+                chapters.append({
+                    "id": url,
+                    "chapter_number": chapter_number,
+                    "title": title,
+                    "url": url,
+                    "access_type": "FREE",
+                })
+
+            if not soup.select_one(".pagination"):
+                break
+            page += 1
 
         return sorted(chapters, key=lambda c: c["chapter_number"])
 
