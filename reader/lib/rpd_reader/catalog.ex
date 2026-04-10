@@ -29,7 +29,8 @@ defmodule RpdReader.Catalog do
           cover_filename: String.t() | nil,
           cover_hue: non_neg_integer(),
           last_scraped_at: String.t() | nil,
-          last_chapter: non_neg_integer() | nil
+          last_chapter: non_neg_integer() | nil,
+          source_urls: [%{url: String.t(), last_used_at: DateTime.t() | nil}]
         }
 
   @type chapter_summary :: %{
@@ -61,8 +62,23 @@ defmodule RpdReader.Catalog do
       Repo.all(from(c in Chapter, group_by: c.series_id, select: {c.series_id, count(c.id)}))
       |> Map.new()
 
+    source_urls_by_series =
+      Repo.all(
+        from(ss in SeriesSource,
+          order_by: [desc_nulls_last: ss.last_used_at],
+          select: %{series_id: ss.series_id, url: ss.url, last_used_at: ss.last_used_at}
+        )
+      )
+      |> Enum.group_by(& &1.series_id, &Map.take(&1, [:url, :last_used_at]))
+
     Repo.all(from(s in Series, order_by: s.slug))
-    |> Enum.map(&build_series_info(&1, Map.get(chapter_counts, &1.id, 0)))
+    |> Enum.map(fn series ->
+      build_series_info(
+        series,
+        Map.get(chapter_counts, series.id, 0),
+        Map.get(source_urls_by_series, series.id, [])
+      )
+    end)
   end
 
   @doc """
@@ -503,8 +519,10 @@ defmodule RpdReader.Catalog do
 
   # ── Private helpers ───────────────────────────────────────────────────────
 
-  @spec build_series_info(Series.t(), non_neg_integer()) :: series_info()
-  defp build_series_info(%Series{} = series, chapter_count) do
+  @spec build_series_info(Series.t(), non_neg_integer(), [
+          %{url: String.t(), last_used_at: DateTime.t() | nil}
+        ]) :: series_info()
+  defp build_series_info(%Series{} = series, chapter_count, source_urls \\ []) do
     meta = read_meta(series.slug)
     cover = find_cover_filename(series.slug)
     last_chapter = meta["last_chapter"] || max_global_number(series.id)
@@ -519,7 +537,8 @@ defmodule RpdReader.Catalog do
       cover_filename: cover,
       cover_hue: slug_hue(series.slug),
       last_scraped_at: meta["last_scraped_at"],
-      last_chapter: last_chapter
+      last_chapter: last_chapter,
+      source_urls: source_urls
     }
   end
 
