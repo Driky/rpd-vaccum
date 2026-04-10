@@ -27,7 +27,7 @@
 - [x] 4.1 Create migration `add_series_sources` with `series_sources` table: `id`, `series_id` (FK → series, cascade delete), `url` (text not null), `last_used_at` (utc_datetime), `inserted_at` (utc_datetime); unique index on `(series_id, url)`
 - [x] 4.2 Create `reader/lib/rpd_reader/catalog/series_source.ex` Ecto schema with changeset
 - [x] 4.3 Add `has_many(:sources, SeriesSource)` to `Series` schema
-- [ ] 4.4 Run `mix ecto.migrate` to apply; run `mix precommit`; commit
+- [x] 4.4 Run `mix ecto.migrate` to apply; run `mix precommit`; commit
 
 ## 5. Reader — Catalog Functions
 
