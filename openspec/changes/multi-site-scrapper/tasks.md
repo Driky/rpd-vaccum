@@ -37,7 +37,7 @@
 - [x] 5.4 Implement `Catalog.list_source_urls/1` to make tests green
 - [x] 5.5 Write tests for `list_series/0` `source_urls` field: populated for series with URLs, empty list for series without
 - [x] 5.6 Update `list_series/0` and `series_info` type to include `source_urls`; update `build_series_info/2`
-- [ ] 5.7 Run `mix precommit`; commit
+- [x] 5.7 Run `mix precommit`; commit
 
 ## 6. Reader — ScrapperLive: URL Persistence & Rescrape Events
 
