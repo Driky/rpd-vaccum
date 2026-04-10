@@ -41,7 +41,7 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run `mix precommit` (compile + format + credo + test) — fix any failures
+- [x] 5.1 Run `mix precommit` (compile + format + credo + test) — fix any failures
 - [ ] 5.2 Manually test: scrape a known series URL → confirm chapters appear in reader without restart
 - [ ] 5.3 Manually test incremental scrape: scrape same series again → confirm `--last N` skips existing chapters, only new ones written
 - [ ] 5.4 Manually test progress log: confirm scrape log in UI remains readable with JSONL changes

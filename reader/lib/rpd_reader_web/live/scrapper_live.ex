@@ -54,7 +54,14 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "Please enter a series URL")}
     else
-      slug = url |> URI.parse() |> Map.get(:path, "") |> String.split("/") |> List.last() |> String.trim()
+      slug =
+        url
+        |> URI.parse()
+        |> Map.get(:path, "")
+        |> String.split("/")
+        |> List.last()
+        |> String.trim()
+
       last_n = Catalog.last_chapter_number(slug)
 
       {exec, base_args} = scrapper_executable()
@@ -279,40 +286,62 @@ defmodule RpdReaderWeb.ScrapperLive do
   @spec dispatch_line(String.t(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   defp dispatch_line(line, socket) do
     case Jason.decode(line) do
-      {:ok, %{"type" => "log", "message" => msg}} ->
-        append_log(socket, msg)
-
-      {:ok, %{"type" => "series"} = data} ->
-        case Catalog.upsert_series(%{
-               slug: data["slug"],
-               title: data["title"],
-               synopsis: data["synopsis"]
-             }) do
-          {:ok, series} -> assign(socket, :current_series, series)
-          {:error, _} -> append_log(socket, "Warning: could not upsert series #{data["slug"]}")
-        end
-
-      {:ok, %{"type" => "chapter"} = data} ->
-        socket = handle_chapter(socket, data)
-        append_log(socket, "Chapter #{data["number"]} — #{data["title"]} (#{data["word_count"]} words)")
-
-      {:ok, %{"type" => "done"} = data} ->
-        msg = "Done. #{data["new"]} new chapter(s), #{data["skipped"]} skipped (#{data["total"]} total free)."
-        append_log(socket, msg)
-
-      {:ok, %{"type" => "error", "message" => msg}} ->
-        append_log(socket, "Error: #{msg}")
-
-      {:error, _} ->
-        # Non-JSON line: show raw in log (safe fallback)
-        clean = line |> String.replace(~r/\e\[[0-9;]*[a-zA-Z]/, "") |> String.replace("\r", "") |> String.trim()
-        if clean != "", do: append_log(socket, clean), else: socket
+      {:ok, %{"type" => "log", "message" => msg}} -> append_log(socket, msg)
+      {:ok, %{"type" => "series"} = data} -> handle_series(data, socket)
+      {:ok, %{"type" => "chapter"} = data} -> handle_chapter_line(data, socket)
+      {:ok, %{"type" => "done"} = data} -> handle_done(data, socket)
+      {:ok, %{"type" => "error", "message" => msg}} -> append_log(socket, "Error: #{msg}")
+      {:error, _} -> handle_non_json(line, socket)
     end
+  end
+
+  @spec handle_series(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  defp handle_series(data, socket) do
+    case Catalog.upsert_series(%{
+           slug: data["slug"],
+           title: data["title"],
+           synopsis: data["synopsis"]
+         }) do
+      {:ok, series} -> assign(socket, :current_series, series)
+      {:error, _} -> append_log(socket, "Warning: could not upsert series #{data["slug"]}")
+    end
+  end
+
+  @spec handle_chapter_line(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  defp handle_chapter_line(data, socket) do
+    socket = handle_chapter(socket, data)
+
+    append_log(
+      socket,
+      "Chapter #{data["number"]} — #{data["title"]} (#{data["word_count"]} words)"
+    )
+  end
+
+  @spec handle_done(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  defp handle_done(data, socket) do
+    msg =
+      "Done. #{data["new"]} new chapter(s), #{data["skipped"]} skipped (#{data["total"]} total free)."
+
+    append_log(socket, msg)
+  end
+
+  @spec handle_non_json(String.t(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  defp handle_non_json(line, socket) do
+    clean =
+      line
+      |> String.replace(~r/\e\[[0-9;]*[a-zA-Z]/, "")
+      |> String.replace("\r", "")
+      |> String.trim()
+
+    if clean != "", do: append_log(socket, clean), else: socket
   end
 
   @spec handle_chapter(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
   defp handle_chapter(%{assigns: %{current_series: nil}} = socket, data) do
-    append_log(socket, "Warning: chapter #{data["number"]} received before series metadata, skipping.")
+    append_log(
+      socket,
+      "Warning: chapter #{data["number"]} received before series metadata, skipping."
+    )
   end
 
   defp handle_chapter(%{assigns: %{current_series: series}} = socket, data) do
