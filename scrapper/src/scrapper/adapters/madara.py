@@ -21,7 +21,7 @@ def _extract_chapter_number(url: str) -> int:
 
     Handles both bare (/chapter-N/) and slug-style (/chapter-N-some-title/) URLs.
     """
-    m = re.search(r"/chapter-(\d+)(?:-[^/]+)?/?$", url.rstrip("/"))
+    m = re.search(r"/chapter-(\d+)[^/]*/?$", url.rstrip("/"))
     if not m:
         raise ValueError(f"Cannot extract chapter number from URL: {url!r}")
     return int(m.group(1))

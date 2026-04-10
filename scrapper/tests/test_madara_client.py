@@ -46,6 +46,16 @@ CHAPTERS_HTML_SLUG_STYLE = """
 </body></html>
 """
 
+CHAPTERS_HTML_VERSION_SUFFIX = """
+<html><body>
+<ul class="version-chap">
+  <li class="wp-manga-chapter">
+    <a href="https://webnoveltranslations.com/novel/series/chapter-820v2/">Chapter 820</a>
+  </li>
+</ul>
+</body></html>
+"""
+
 CHAPTERS_HTML_PAGINATED_PAGE1 = """
 <html><body>
 <ul class="version-chap">
@@ -270,6 +280,14 @@ class TestListChapters:
         chapters = client.list_chapters("traigs")
 
         assert chapters[0]["chapter_number"] == 5
+
+    def test_chapter_number_from_version_suffix_url(self):
+        client, session = _make_client()
+        session.post.return_value = _make_response(CHAPTERS_HTML_VERSION_SUFFIX)
+
+        chapters = client.list_chapters("series")
+
+        assert chapters[0]["chapter_number"] == 820
 
     def test_pagination_fetches_next_page_until_empty(self):
         client, session = _make_client()
