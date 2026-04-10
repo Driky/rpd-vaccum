@@ -17,6 +17,7 @@ defmodule RpdReader.Catalog.Series do
 
     has_many(:volumes, RpdReader.Catalog.Volume)
     has_many(:chapters, RpdReader.Catalog.Chapter)
+    has_many(:sources, RpdReader.Catalog.SeriesSource)
 
     timestamps(type: :utc_datetime)
   end
