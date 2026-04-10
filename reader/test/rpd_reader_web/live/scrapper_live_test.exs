@@ -1,0 +1,198 @@
+defmodule RpdReaderWeb.ScrapperLiveTest do
+  # async: false because we temporarily mutate the PATH environment variable,
+  # which is global to the BEAM process.
+  use RpdReaderWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import RpdReader.AccountsFixtures
+
+  alias RpdReader.Catalog
+  alias RpdReader.Catalog.Series
+  alias RpdReader.Repo
+
+  # Fake scrapper that immediately outputs canned JSONL and exits.
+  @scrapper_script ~S"""
+  #!/bin/sh
+  echo '{"type":"log","message":"Fetching metadata..."}'
+  echo '{"type":"series","slug":"fake-series","title":"Fake Series","synopsis":"A synopsis"}'
+  echo '{"type":"chapter","number":1,"title":"Ch 1","content":"Hello world.","word_count":2}'
+  echo '{"type":"chapter","number":2,"title":"Ch 2","content":"Second chapter.","word_count":2}'
+  echo '{"type":"done","total":2,"new":2,"skipped":0}'
+  """
+
+  # ── Setup ────────────────────────────────────────────────────────────────
+
+  setup :install_fake_scrapper
+
+  defp install_fake_scrapper(context) do
+    script = Map.get(context, :scrapper_script, @scrapper_script)
+    dir = Path.join(System.tmp_dir!(), "scrapper-test-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    script_path = Path.join(dir, "scrapper")
+    File.write!(script_path, script)
+    File.chmod!(script_path, 0o755)
+
+    old_path = System.get_env("PATH", "")
+    System.put_env("PATH", dir <> ":" <> old_path)
+
+    on_exit(fn ->
+      System.put_env("PATH", old_path)
+      File.rm_rf!(dir)
+    end)
+
+    {:ok, scrapper_dir: dir}
+  end
+
+  defp authenticated(conn) do
+    log_in_user(conn, user_fixture())
+  end
+
+  # Poll until the done/error banner appears (scrape completed), up to `timeout` ms.
+  defp wait_for_done(view, timeout \\ 3000) do
+    deadline = System.monotonic_time(:millisecond) + timeout
+    do_wait(view, deadline)
+  end
+
+  defp do_wait(view, deadline) do
+    html = render(view)
+
+    cond do
+      html =~ "Scraping completed" or html =~ "Scraping failed" ->
+        html
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("Scrape did not complete within timeout. Last render:\n#{html}")
+
+      true ->
+        Process.sleep(50)
+        do_wait(view, deadline)
+    end
+  end
+
+  # ── Mount ────────────────────────────────────────────────────────────────
+
+  describe "mount" do
+    test "renders the scrape form and page heading", %{conn: conn} do
+      {:ok, _view, html} = live(authenticated(conn), "/scrapper")
+      assert html =~ "Scrapper"
+      assert html =~ "Add or update a series"
+    end
+
+    test "scrape log is hidden on initial mount", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+      refute render(view) =~ "id=\"scrape-log\""
+    end
+  end
+
+  # ── Validation ───────────────────────────────────────────────────────────
+
+  describe "scrape event — validation" do
+    test "empty URL does not start a scrape (log remains hidden)", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+      view |> form("#scrape-form", scrape: %{url: ""}) |> render_submit()
+      refute render(view) =~ "id=\"scrape-log\""
+    end
+  end
+
+  # ── JSONL processing ─────────────────────────────────────────────────────
+
+  describe "scrape event — JSONL processing" do
+    test "log lines appear in the scrape log", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> render_submit()
+
+      html = wait_for_done(view)
+      assert html =~ "id=\"scrape-log\""
+      assert html =~ "Fetching metadata"
+    end
+
+    test "series JSONL line creates series in DB", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> render_submit()
+
+      wait_for_done(view)
+
+      series = Repo.get_by(Series, slug: "fake-series")
+      assert series != nil
+      assert series.title == "Fake Series"
+      assert series.synopsis == "A synopsis"
+    end
+
+    test "chapter JSONL lines write chapters to DB", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> render_submit()
+
+      wait_for_done(view)
+
+      assert Catalog.get_chapter("fake-series", 1) != nil
+      assert Catalog.get_chapter("fake-series", 2) != nil
+    end
+
+    test "chapter content_html is rendered by Earmark", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> render_submit()
+
+      wait_for_done(view)
+
+      ch1 = Catalog.get_chapter("fake-series", 1)
+      assert ch1 != nil
+      assert String.contains?(ch1.html, "Hello world")
+    end
+
+    test "completion shows success status banner", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> render_submit()
+
+      html = wait_for_done(view)
+      assert html =~ "Scraping completed successfully"
+    end
+
+    test "series list is refreshed after scrape", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> render_submit()
+
+      wait_for_done(view)
+
+      assert render(view) =~ "Fake Series"
+    end
+  end
+
+  # ── Non-JSON fallback ────────────────────────────────────────────────────
+
+  describe "scrape event — non-JSON fallback" do
+    @tag scrapper_script: ~S"""
+    #!/bin/sh
+    echo 'Plain text progress line'
+    echo '{"type":"series","slug":"mixed-series","title":"Mixed","synopsis":""}'
+    echo '{"type":"done","total":0,"new":0,"skipped":0}'
+    """
+    test "non-JSON stdout lines appear in scrape log without crashing", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/mixed-series"})
+      |> render_submit()
+
+      html = wait_for_done(view)
+      assert html =~ "Plain text progress line"
+    end
+  end
+end
