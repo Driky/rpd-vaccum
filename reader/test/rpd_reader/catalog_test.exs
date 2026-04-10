@@ -81,6 +81,23 @@ defmodule RpdReader.CatalogTest do
       [info] = Catalog.list_series()
       assert info.chapter_count == 2
     end
+
+    test "source_urls is populated for series with saved URLs" do
+      series_fixture(%{slug: "sourced-series"})
+      Catalog.add_source_url("sourced-series", "https://site.com/novel/sourced-series/")
+
+      [info] = Catalog.list_series()
+
+      assert [%{url: "https://site.com/novel/sourced-series/"}] = info.source_urls
+    end
+
+    test "source_urls is empty list for series without URLs" do
+      series_fixture(%{slug: "no-src-series"})
+
+      [info] = Catalog.list_series()
+
+      assert info.source_urls == []
+    end
   end
 
   # ── get_series_meta/1 ──────────────────────────────────────────────────────
