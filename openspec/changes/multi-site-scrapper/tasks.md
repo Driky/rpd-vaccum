@@ -51,11 +51,11 @@
 
 ## 7. Reader — ScrapperLive: Series Card UI
 
-- [ ] 7.1 Add `expanded_series_slug` assign (initially `nil`) to `mount/3`
-- [ ] 7.2 Implement `handle_event("toggle_series", %{"slug" => slug}, socket)` to toggle `expanded_series_slug`
-- [ ] 7.3 Update series card render: clicking card row fires `toggle_series`; shows inline controls when `expanded_series_slug == s.slug`
-- [ ] 7.4 Render rescrape buttons (one per saved URL, showing domain label) that fire `rescrape` event
-- [ ] 7.5 Render new-URL input + button that fires `scrape_with_new_url` event
-- [ ] 7.6 Disable all card controls (rescrape buttons, new-URL input) while `scrape_status == :running`
+- [x] 7.1 Add `expanded_series_slug` assign (initially `nil`) to `mount/3`
+- [x] 7.2 Implement `handle_event("toggle_series", %{"slug" => slug}, socket)` to toggle `expanded_series_slug`
+- [x] 7.3 Update series card render: clicking card row fires `toggle_series`; shows inline controls when `expanded_series_slug == s.slug`
+- [x] 7.4 Render rescrape buttons (one per saved URL, showing domain label) that fire `rescrape` event
+- [x] 7.5 Render new-URL input + button that fires `scrape_with_new_url` event
+- [x] 7.6 Disable all card controls (rescrape buttons, new-URL input) while `scrape_status == :running`
 - [ ] 7.7 Write LiveView tests for card expand/collapse toggle, rescrape button presence, new-URL submission
 - [ ] 7.8 Run `mix precommit`; commit
