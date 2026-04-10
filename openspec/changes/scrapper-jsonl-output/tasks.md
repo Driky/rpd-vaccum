@@ -22,16 +22,16 @@
 
 ## 3. Reader — ScrapperLive JSONL parsing
 
-- [ ] 3.1 Increase Port line buffer from `{:line, 4096}` to `{:line, 524_288}`
-- [ ] 3.2 Query `Catalog.last_chapter_number/1` before opening the Port; build `--last N` arg
-- [ ] 3.3 Replace ANSI-strip-and-log logic with `Jason.decode/1` dispatch on each line
-- [ ] 3.4 Handle `log` type: append message to scrape_log (preserves existing UI behaviour)
-- [ ] 3.5 Handle `series` type: call `Catalog.upsert_series/1`
-- [ ] 3.6 Handle `chapter` type: call `Catalog.upsert_scraped_chapter/2`; append progress message to scrape_log
-- [ ] 3.7 Handle `done` type: show summary in UI
-- [ ] 3.8 Handle `error` type: show error in UI
-- [ ] 3.9 Handle non-JSON fallback: append raw line to scrape_log (no crash)
-- [ ] 3.10 Write tests for ScrapperLive JSONL parsing (unit-test the handle_info clauses)
+- [x] 3.1 Increase Port line buffer from `{:line, 4096}` to `{:line, 524_288}`
+- [x] 3.2 Query `Catalog.last_chapter_number/1` before opening the Port; build `--last N` arg
+- [x] 3.3 Replace ANSI-strip-and-log logic with `Jason.decode/1` dispatch on each line
+- [x] 3.4 Handle `log` type: append message to scrape_log (preserves existing UI behaviour)
+- [x] 3.5 Handle `series` type: call `Catalog.upsert_series/1`
+- [x] 3.6 Handle `chapter` type: call `Catalog.upsert_scraped_chapter/2`; append progress message to scrape_log
+- [x] 3.7 Handle `done` type: show summary in UI
+- [x] 3.8 Handle `error` type: show error in UI
+- [x] 3.9 Handle non-JSON fallback: append raw line to scrape_log (no crash)
+- [x] 3.10 Write tests for ScrapperLive JSONL parsing (unit-test the handle_info clauses)
 
 ## 4. Reader — Remove SeedFromFiles from startup
 

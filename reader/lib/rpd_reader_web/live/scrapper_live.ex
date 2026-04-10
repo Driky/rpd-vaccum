@@ -3,11 +3,24 @@ defmodule RpdReaderWeb.ScrapperLive do
   Dedicated page for managing series scraping.
 
   Displays all scraped series with their metadata (cover, title, synopsis,
-  chapter count, last scraped date) and allows triggering a new scrape by
-  submitting a series URL.
+  chapter count) and allows triggering a new scrape by submitting a series URL.
 
   The scrapper process runs via Port.open so output is streamed line-by-line
-  back to the LiveView in real time. The command is auto-detected:
+  back to the LiveView in real time. Each line is parsed as JSON (JSONL format):
+
+  - `{"type":"log","message":"..."}` — progress message shown in the log
+  - `{"type":"series","slug":"...","title":"...","synopsis":"..."}` — upsert series in DB
+  - `{"type":"chapter","number":N,"title":"...","content":"...","word_count":N}` — write chapter to DB
+  - `{"type":"done","total":N,"new":N,"skipped":N}` — completion summary
+  - `{"type":"error","message":"..."}` — failure message
+
+  Non-JSON lines are appended to the log as-is (safe fallback).
+
+  Before opening the Port, ScrapperLive queries the highest chapter number
+  already in the DB for the series slug and passes `--last N` to the scrapper,
+  so only new chapters are downloaded.
+
+  The command is auto-detected:
   - In production the `scrapper` wrapper is on PATH.
   - In dev the `uv run scrapper` invocation is used as a fallback.
   """
@@ -25,7 +38,8 @@ defmodule RpdReaderWeb.ScrapperLive do
      |> assign(:form, to_form(%{"url" => ""}, as: :scrape))
      |> assign(:scrape_status, :idle)
      |> assign(:scrape_log, [])
-     |> assign(:scrape_port, nil)}
+     |> assign(:scrape_port, nil)
+     |> assign(:current_series, nil)}
   end
 
   @impl Phoenix.LiveView
@@ -40,13 +54,16 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "Please enter a series URL")}
     else
+      slug = url |> URI.parse() |> Map.get(:path, "") |> String.split("/") |> List.last() |> String.trim()
+      last_n = Catalog.last_chapter_number(slug)
+
       {exec, base_args} = scrapper_executable()
-      full_args = base_args ++ ["scrape", url]
+      full_args = base_args ++ ["scrape", url, "--last", to_string(last_n)]
 
       port =
         Port.open(
           {:spawn_executable, exec},
-          [:binary, :exit_status, {:line, 4096}, :stderr_to_stdout, {:args, full_args}]
+          [:binary, :exit_status, {:line, 524_288}, :stderr_to_stdout, {:args, full_args}]
         )
 
       {:noreply,
@@ -54,24 +71,15 @@ defmodule RpdReaderWeb.ScrapperLive do
        |> assign(:scrape_status, :running)
        |> assign(:scrape_log, [])
        |> assign(:scrape_port, port)
+       |> assign(:current_series, nil)
        |> assign(:form, to_form(%{"url" => url}, as: :scrape))}
     end
   end
 
-  # Incoming line from the scrapper process
+  # Incoming line from the scrapper process — parse as JSONL and dispatch by type
   @impl Phoenix.LiveView
   def handle_info({port, {:data, {:eol, line}}}, %{assigns: %{scrape_port: port}} = socket) do
-    clean = strip_ansi(line)
-
-    socket =
-      if clean != "" do
-        # Keep last 300 lines to avoid unbounded memory growth
-        lines = Enum.take(socket.assigns.scrape_log ++ [clean], -300)
-        assign(socket, :scrape_log, lines)
-      else
-        socket
-      end
-
+    socket = dispatch_line(line, socket)
     {:noreply, socket}
   end
 
@@ -91,6 +99,7 @@ defmodule RpdReaderWeb.ScrapperLive do
      socket
      |> assign(:scrape_status, status)
      |> assign(:scrape_port, nil)
+     |> assign(:current_series, nil)
      |> assign(:series, Catalog.list_series())}
   end
 
@@ -255,11 +264,6 @@ defmodule RpdReaderWeb.ScrapperLive do
                       · last ch. {s.last_chapter}
                     <% end %>
                   </p>
-                  <%= if s.last_scraped_at do %>
-                    <p class="text-xs mt-0.5" style="color: var(--reader-fg-muted)">
-                      Scraped {format_date(s.last_scraped_at)}
-                    </p>
-                  <% end %>
                 </div>
               </div>
             <% end %>
@@ -272,6 +276,65 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   # ── Private ───────────────────────────────────────────────────────────────
 
+  @spec dispatch_line(String.t(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  defp dispatch_line(line, socket) do
+    case Jason.decode(line) do
+      {:ok, %{"type" => "log", "message" => msg}} ->
+        append_log(socket, msg)
+
+      {:ok, %{"type" => "series"} = data} ->
+        case Catalog.upsert_series(%{
+               slug: data["slug"],
+               title: data["title"],
+               synopsis: data["synopsis"]
+             }) do
+          {:ok, series} -> assign(socket, :current_series, series)
+          {:error, _} -> append_log(socket, "Warning: could not upsert series #{data["slug"]}")
+        end
+
+      {:ok, %{"type" => "chapter"} = data} ->
+        socket = handle_chapter(socket, data)
+        append_log(socket, "Chapter #{data["number"]} — #{data["title"]} (#{data["word_count"]} words)")
+
+      {:ok, %{"type" => "done"} = data} ->
+        msg = "Done. #{data["new"]} new chapter(s), #{data["skipped"]} skipped (#{data["total"]} total free)."
+        append_log(socket, msg)
+
+      {:ok, %{"type" => "error", "message" => msg}} ->
+        append_log(socket, "Error: #{msg}")
+
+      {:error, _} ->
+        # Non-JSON line: show raw in log (safe fallback)
+        clean = line |> String.replace(~r/\e\[[0-9;]*[a-zA-Z]/, "") |> String.replace("\r", "") |> String.trim()
+        if clean != "", do: append_log(socket, clean), else: socket
+    end
+  end
+
+  @spec handle_chapter(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
+  defp handle_chapter(%{assigns: %{current_series: nil}} = socket, data) do
+    append_log(socket, "Warning: chapter #{data["number"]} received before series metadata, skipping.")
+  end
+
+  defp handle_chapter(%{assigns: %{current_series: series}} = socket, data) do
+    attrs = %{
+      number: data["number"],
+      title: data["title"],
+      content: data["content"],
+      word_count: data["word_count"] || 0
+    }
+
+    case Catalog.upsert_scraped_chapter(series, attrs) do
+      {:ok, _} -> socket
+      {:error, _} -> append_log(socket, "Warning: could not write chapter #{data["number"]}")
+    end
+  end
+
+  @spec append_log(Phoenix.LiveView.Socket.t(), String.t()) :: Phoenix.LiveView.Socket.t()
+  defp append_log(socket, line) do
+    lines = Enum.take(socket.assigns.scrape_log ++ [line], -300)
+    assign(socket, :scrape_log, lines)
+  end
+
   @spec scrapper_executable() :: {String.t(), [String.t()]}
   defp scrapper_executable do
     case System.find_executable("scrapper") do
@@ -281,21 +344,6 @@ defmodule RpdReaderWeb.ScrapperLive do
 
       path ->
         {path, []}
-    end
-  end
-
-  @spec strip_ansi(String.t()) :: String.t()
-  defp strip_ansi(str) do
-    str
-    |> String.replace(~r/\e\[[0-9;]*[a-zA-Z]/, "")
-    |> String.replace("\r", "")
-    |> String.trim()
-  end
-
-  defp format_date(iso_string) do
-    case DateTime.from_iso8601(iso_string) do
-      {:ok, dt, _} -> Calendar.strftime(dt, "%Y-%m-%d")
-      _ -> iso_string
     end
   end
 end
