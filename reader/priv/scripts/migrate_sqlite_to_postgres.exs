@@ -30,11 +30,26 @@ unless File.exists?(sqlite_path) do
   System.halt(1)
 end
 
+# DATABASE_URL override is handled in config/runtime.exs (evaluated before the
+# application starts). Setting it here via Application.put_env would be too late
+# because `mix run` starts the full application — including the Repo — before
+# script code runs. runtime.exs is the correct hook point.
+
 # Ensure the app (and Repo) is started
 Application.ensure_all_started(:rpd_reader)
 
 alias Ecto.Adapters.SQL
 alias RpdReader.Repo
+
+# Run Ecto schema migrations so all tables exist before we populate them.
+# Idempotent: already-applied migrations are skipped.
+Ecto.Migrator.run(
+  Repo,
+  Application.app_dir(:rpd_reader, "priv/repo/migrations"),
+  :up,
+  all: true,
+  log_migrations_sql: false
+)
 
 IO.puts("=== SQLite → Postgres migration ===")
 IO.puts("Source: #{sqlite_path}")

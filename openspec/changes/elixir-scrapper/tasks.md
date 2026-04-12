@@ -158,4 +158,4 @@
 - [x] 15.3 Update `deploy/HOWTO.md`: add `POSTGRES_PASSWORD` to env vars; replace `DATABASE_PATH` with `DATABASE_URL`; document `pgdata` named volume; update all ops commands to use compose; add Postgres backup (`pg_dump`) and restore section; add cutover steps for the SQLite → Postgres migration; remove all Python scrapper references
 - [x] 15.4 Update `.github/workflows/cd.yml`: replace `docker stop`/`docker run` deploy step with `docker compose pull && docker compose up -d`; update migrate step to compose invocation
 - [x] 15.5 Run `mix precommit`; commit
-- [ ] 15.6 Pre-merge smoke test on server: start Postgres container alone; run migration script against production SQLite copy; verify row counts match; start full compose stack; confirm reader loads and chapters are readable
+- [x] 15.6 Pre-merge smoke test on server: start Postgres container alone; run migration script against production SQLite copy; verify row counts match; start full compose stack; confirm reader loads and chapters are readable

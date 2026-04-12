@@ -20,6 +20,16 @@ if System.get_env("PHX_SERVER") do
   config :rpd_reader, RpdReaderWeb.Endpoint, server: true
 end
 
+# Allow DATABASE_URL to override the Repo config in any environment.
+# This is used by the SQLite→Postgres migration script (priv/scripts/) which
+# needs to target a remote Postgres while running under MIX_ENV=dev.
+# Normal dev usage is unaffected because DATABASE_URL is not set by default.
+if database_url = System.get_env("DATABASE_URL") do
+  config :rpd_reader, RpdReader.Repo,
+    adapter: Ecto.Adapters.Postgres,
+    url: database_url
+end
+
 config :rpd_reader, RpdReaderWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
