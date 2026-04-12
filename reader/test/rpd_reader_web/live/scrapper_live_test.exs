@@ -183,6 +183,32 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── Duplicate log suppression ─────────────────────────────────────────────
+
+  describe "chapter JSONL event — log entry count" do
+    # This scrapper emits the chapter event followed by the scrapper's own log event,
+    # exactly as the real scrapper does. The reader must NOT add an additional log entry.
+    @tag scrapper_script: ~S"""
+         #!/bin/sh
+         echo '{"type":"series","slug":"log-count-series","title":"Log Count","synopsis":""}'
+         echo '{"type":"chapter","number":1,"title":"Log Ch","content":"content.","word_count":2}'
+         echo '{"type":"log","message":"Chapter 1 — Log Ch (2 words)"}'
+         echo '{"type":"done","total":1,"new":1,"skipped":0}'
+         """
+    test "chapter event produces exactly one log entry for that chapter", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/log-count-series"})
+      |> render_submit()
+
+      html = wait_for_done(view)
+
+      count = html |> String.split("Chapter 1 — Log Ch") |> length() |> Kernel.-(1)
+      assert count == 1, "Expected exactly 1 log entry for the chapter, got #{count}"
+    end
+  end
+
   # ── Series card UI ────────────────────────────────────────────────────────
 
   describe "series card expand/collapse" do
