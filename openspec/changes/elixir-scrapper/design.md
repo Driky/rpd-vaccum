@@ -173,10 +173,10 @@ For Madara (webnoveltranslations.com): the Python adapter used `curl_cffi` with 
 TLS impersonation. Elixir has no equivalent. The risk is that the site's bot detection
 catches the Erlang TLS fingerprint even without a JS challenge.
 
-**Decision**: a dedicated spike (first task in implementation) verifies whether
-`Req` + Chrome User-Agent header is sufficient for `webnoveltranslations.com`. If direct
-requests are blocked, the Madara adapter's `fetch_queue` switches to `:rapid_fetch` (which
-routes through FlareSolverr), and `:madara_fetch` is repurposed or removed.
+**Spike result (2026-04-12)**: `Req.get/2` with a Chrome User-Agent header against
+`https://webnoveltranslations.com/novel/the-reincarnated-assassin-is-a-genius-swordsman/`
+returned HTTP 200 with 178 KB of HTML — no Cloudflare challenge, no CAPTCHA. **Direct
+`Req` works for Madara.** The `:madara_fetch` queue uses `:direct` backend as planned.
 
 The `HttpClient` module abstracts the two backends:
 

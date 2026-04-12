@@ -1,8 +1,8 @@
 ## 0. Branch + Spike
 
-- [ ] 0.1 Create feature branch `feat/elixir-scrapper` from `main`
-- [ ] 0.2 Spike: write a one-off iex script that fetches a `webnoveltranslations.com` series page using `Req.get/2` with a Chrome User-Agent header; confirm HTML is returned (not a Cloudflare block/CAPTCHA page)
-- [ ] 0.3 Update design.md D6 with spike outcome (direct Req works / must route Madara through FlareSolverr)
+- [x] 0.1 Create feature branch `feat/elixir-scrapper` from `main`
+- [x] 0.2 Spike: write a one-off iex script that fetches a `webnoveltranslations.com` series page using `Req.get/2` with a Chrome User-Agent header; confirm HTML is returned (not a Cloudflare block/CAPTCHA page)
+- [x] 0.3 Update design.md D6 with spike outcome (direct Req works / must route Madara through FlareSolverr)
 
 ## 1. Remove Python scrapper
 
