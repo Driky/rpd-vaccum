@@ -1,0 +1,70 @@
+defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
+  @moduledoc """
+  Oban worker that spawns `FetchChapterContent` jobs from a parsed chapter list.
+
+  For each chapter entry in the parsed result, it checks whether a
+  `scrape_raw_results` row already exists for `(series_id, chapter_number)`.
+  Only missing chapters get a new `FetchChapterContent` job enqueued.
+  Records parent–child relationships in `scrape_job_lineage`.
+  """
+
+  use Oban.Worker, queue: :parse, max_attempts: 1
+
+  import Ecto.Query
+
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.FetchChapterContent
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{id: job_id, args: args}) do
+    series_id = args["series_id"]
+    parsed_result_id = args["parsed_result_id"]
+    adapter_module = args["adapter_module"]
+
+    parsed = Repo.get!(ScrapeParsedResult, parsed_result_id)
+    chapters = parsed.parsed_data["chapters"] || []
+
+    # Find chapter numbers that already have raw results
+    all_numbers = Enum.map(chapters, & &1["chapter_number"])
+
+    existing_numbers =
+      Repo.all(
+        from(r in ScrapeRawResult,
+          where:
+            r.series_id == ^series_id and
+              r.artifact_type == "chapter_content" and
+              r.chapter_number in ^all_numbers,
+          select: r.chapter_number
+        )
+      )
+
+    missing = chapters |> Enum.reject(fn c -> c["chapter_number"] in existing_numbers end)
+
+    Enum.each(missing, fn chapter ->
+      {:ok, oban_job} =
+        FetchChapterContent.new(%{
+          "series_id" => series_id,
+          "chapter_number" => chapter["chapter_number"],
+          "chapter_url" => chapter["url"],
+          "chapter_title" => chapter["title"],
+          "adapter_module" => adapter_module
+        })
+        |> Oban.insert()
+
+      record_lineage(job_id, oban_job.id)
+    end)
+
+    :ok
+  end
+
+  defp record_lineage(parent_job_id, child_job_id) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    Repo.insert_all(
+      "scrape_job_lineage",
+      [%{parent_job_id: parent_job_id, child_job_id: child_job_id, inserted_at: now}],
+      on_conflict: :nothing
+    )
+  end
+end

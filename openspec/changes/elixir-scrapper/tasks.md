@@ -77,23 +77,23 @@
 
 ## 8. Oban workers — chapter list pipeline
 
-- [ ] 8.1 Write tests for `Workers.FetchChapterList`: inserts raw row for `artifact_type = 'chapter_list'`; enqueues `ParseChapterList`
-- [ ] 8.2 Implement `Workers.FetchChapterList`; commit tests then code
-- [ ] 8.3 Write tests for `Workers.ParseChapterList`: reads raw row; calls `parse_chapter_list`; inserts parsed row; enqueues `SpawnChapterFetch`
-- [ ] 8.4 Implement `Workers.ParseChapterList`; commit tests then code
-- [ ] 8.5 Write tests for `Workers.SpawnChapterFetch`: enqueues `FetchChapterContent` for chapters without `scrape_raw_results`; skips chapters that already have raw data; records lineage
-- [ ] 8.6 Implement `Workers.SpawnChapterFetch`; commit tests then code
-- [ ] 8.7 Run `mix precommit`; commit
+- [x] 8.1 Write tests for `Workers.FetchChapterList`: inserts raw row for `artifact_type = 'chapter_list'`; enqueues `ParseChapterList`
+- [x] 8.2 Implement `Workers.FetchChapterList`; commit tests then code
+- [x] 8.3 Write tests for `Workers.ParseChapterList`: reads raw row; calls `parse_chapter_list`; inserts parsed row; enqueues `SpawnChapterFetch`
+- [x] 8.4 Implement `Workers.ParseChapterList`; commit tests then code
+- [x] 8.5 Write tests for `Workers.SpawnChapterFetch`: enqueues `FetchChapterContent` for chapters without `scrape_raw_results`; skips chapters that already have raw data; records lineage
+- [x] 8.6 Implement `Workers.SpawnChapterFetch`; commit tests then code
+- [x] 8.7 Run `mix precommit`; commit
 
 ## 9. Oban workers — chapter content pipeline
 
-- [ ] 9.1 Write tests for `Workers.FetchChapterContent`: inserts raw row; enqueues `ParseChapterContent`; configured with `max_attempts: 5`
-- [ ] 9.2 Implement `Workers.FetchChapterContent`; commit tests then code
-- [ ] 9.3 Write tests for `Workers.ParseChapterContent`: reads raw row; calls `parse_chapter_content`; inserts parsed row; enqueues `StoreChapterContent`; configured with `max_attempts: 1`
-- [ ] 9.4 Implement `Workers.ParseChapterContent`; commit tests then code
-- [ ] 9.5 Write tests for `Workers.StoreChapterContent`: calls `Catalog.upsert_scraped_chapter/2`; configured with `max_attempts: 1`
-- [ ] 9.6 Implement `Workers.StoreChapterContent`; commit tests then code
-- [ ] 9.7 Run `mix precommit`; commit
+- [x] 9.1 Write tests for `Workers.FetchChapterContent`: inserts raw row; enqueues `ParseChapterContent`; configured with `max_attempts: 5`
+- [x] 9.2 Implement `Workers.FetchChapterContent`; commit tests then code
+- [x] 9.3 Write tests for `Workers.ParseChapterContent`: reads raw row; calls `parse_chapter_content`; inserts parsed row; enqueues `StoreChapterContent`; configured with `max_attempts: 1`
+- [x] 9.4 Implement `Workers.ParseChapterContent`; commit tests then code
+- [x] 9.5 Write tests for `Workers.StoreChapterContent`: calls `Catalog.upsert_scraped_chapter/2`; configured with `max_attempts: 1`
+- [x] 9.6 Implement `Workers.StoreChapterContent`; commit tests then code
+- [x] 9.7 Run `mix precommit`; commit
 
 ## 10. Oban workers — cover pipeline + coordinator + log retention
 

@@ -1,0 +1,71 @@
+defmodule RpdReader.Scrapper.Workers.FetchChapterContentTest do
+  use RpdReader.DataCase, async: false
+  use Oban.Testing, repo: RpdReader.Repo
+
+  import Ecto.Query
+  import RpdReader.CatalogFixtures
+
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.FetchChapterContent
+
+  @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
+
+  setup do
+    series = series_fixture(%{slug: "test-fetch-chapter-content"})
+    {:ok, series: series}
+  end
+
+  defp job_args(series) do
+    %{
+      "series_id" => series.id,
+      "chapter_number" => 1,
+      "chapter_url" => "https://rapd.io/series/test-series/chapter-1",
+      "adapter_module" => @test_adapter
+    }
+  end
+
+  describe "perform/1" do
+    test "inserts scrape_raw_results row for artifact_type chapter_content", %{series: series} do
+      job = %Oban.Job{id: System.unique_integer([:positive]), args: job_args(series)}
+
+      assert :ok = FetchChapterContent.perform(job)
+
+      raw =
+        Repo.one!(
+          from(r in ScrapeRawResult,
+            where:
+              r.series_id == ^series.id and r.artifact_type == "chapter_content" and
+                r.chapter_number == 1
+          )
+        )
+
+      assert raw.adapter_module == @test_adapter
+    end
+
+    test "writes at least one row to scrape_job_logs", %{series: series} do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series)}
+
+      :ok = FetchChapterContent.perform(job)
+
+      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id))
+      assert logs != []
+    end
+
+    test "enqueues ParseChapterContent job on success", %{series: series} do
+      job = %Oban.Job{id: System.unique_integer([:positive]), args: job_args(series)}
+
+      :ok = FetchChapterContent.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.ParseChapterContent,
+        args: %{"series_id" => series.id, "chapter_number" => 1}
+      )
+    end
+
+    test "is configured with max_attempts: 5" do
+      assert FetchChapterContent.__opts__()[:max_attempts] == 5
+    end
+  end
+end

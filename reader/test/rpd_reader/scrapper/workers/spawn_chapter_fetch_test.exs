@@ -1,0 +1,136 @@
+defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
+  use RpdReader.DataCase, async: false
+  use Oban.Testing, repo: RpdReader.Repo
+
+  import Ecto.Query
+  import RpdReader.CatalogFixtures
+
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, SpawnChapterFetch}
+
+  @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
+
+  defp chapter_list_entry(num, url \\ nil) do
+    %{
+      "chapter_number" => num,
+      "title" => "Chapter #{num}",
+      "url" => url || "https://example.com/chapter-#{num}",
+      "access_type" => "FREE"
+    }
+  end
+
+  defp insert_parsed_chapter_list(series, chapters) do
+    {:ok, raw} =
+      %ScrapeRawResult{}
+      |> ScrapeRawResult.changeset(%{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "chapter_list",
+        series_id: series.id,
+        adapter_module: @test_adapter,
+        url: "https://example.com/series",
+        raw_data: "[]",
+        fetched_at: DateTime.utc_now()
+      })
+      |> Repo.insert()
+
+    {:ok, parsed} =
+      %ScrapeParsedResult{}
+      |> ScrapeParsedResult.changeset(%{
+        oban_job_id: System.unique_integer([:positive]),
+        raw_result_id: raw.id,
+        parsed_data: %{"chapters" => chapters},
+        parsed_at: DateTime.utc_now()
+      })
+      |> Repo.insert()
+
+    parsed
+  end
+
+  describe "perform/1" do
+    test "enqueues FetchChapterContent for chapters without scrape_raw_results" do
+      series = series_fixture(%{slug: "spawn-all-chapters"})
+      chapters = Enum.map(1..3, &chapter_list_entry/1)
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      jobs = all_enqueued(worker: FetchChapterContent)
+      assert length(jobs) == 3
+    end
+
+    test "skips chapters that already have a scrape_raw_results row" do
+      series = series_fixture(%{slug: "spawn-skip-existing"})
+      chapters = Enum.map(1..3, &chapter_list_entry/1)
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      # Pre-insert raw result for chapter 2
+      {:ok, _} =
+        %ScrapeRawResult{}
+        |> ScrapeRawResult.changeset(%{
+          oban_job_id: System.unique_integer([:positive]),
+          artifact_type: "chapter_content",
+          series_id: series.id,
+          chapter_number: 2,
+          adapter_module: @test_adapter,
+          url: "https://example.com/chapter-2",
+          raw_data: "content",
+          fetched_at: DateTime.utc_now()
+        })
+        |> Repo.insert()
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      jobs = all_enqueued(worker: FetchChapterContent)
+      chapter_numbers = Enum.map(jobs, & &1.args["chapter_number"])
+      assert Enum.sort(chapter_numbers) == [1, 3]
+    end
+
+    test "records lineage for each enqueued job" do
+      series = series_fixture(%{slug: "spawn-lineage"})
+      chapters = [chapter_list_entry(1)]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      parent_job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: parent_job_id,
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      lineage_count =
+        Repo.one(
+          from(l in "scrape_job_lineage",
+            where: l.parent_job_id == ^parent_job_id,
+            select: count()
+          )
+        )
+
+      assert lineage_count == 1
+    end
+  end
+end
