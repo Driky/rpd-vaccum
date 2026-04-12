@@ -441,12 +441,7 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   @spec handle_chapter_line(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
   defp handle_chapter_line(data, socket) do
-    socket = handle_chapter(socket, data)
-
-    append_log(
-      socket,
-      "Chapter #{data["number"]} — #{data["title"]} (#{data["word_count"]} words)"
-    )
+    handle_chapter(socket, data)
   end
 
   @spec handle_done(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()

@@ -18,6 +18,6 @@
 
 ## 4. Reader — Remove duplicate chapter log entry in ScrapperLive
 
-- [ ] 4.1 Write (or update) a LiveView test asserting that receiving a `chapter` JSONL event results in exactly one log entry (from the scrapper's own `log` event), not two
-- [ ] 4.2 Remove the `append_log` call from `handle_chapter_line/2` in `scrapper_live.ex:448`
-- [ ] 4.3 Run `mix precommit`; commit
+- [x] 4.1 Write (or update) a LiveView test asserting that receiving a `chapter` JSONL event results in exactly one log entry (from the scrapper's own `log` event), not two
+- [x] 4.2 Remove the `append_log` call from `handle_chapter_line/2` in `scrapper_live.ex:448`
+- [x] 4.3 Run `mix precommit`; commit
