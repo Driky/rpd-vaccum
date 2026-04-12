@@ -97,14 +97,14 @@
 
 ## 10. Oban workers — cover pipeline + coordinator + log retention
 
-- [ ] 10.1 Write tests for `Workers.FetchCover`: downloads cover bytes; inserts raw row with `artifact_type = 'cover'`; enqueues `StoreCover`
-- [ ] 10.2 Implement `Workers.FetchCover`; commit tests then code
-- [ ] 10.3 Write tests for `Workers.StoreCover`: writes cover file to chapters dir; calls `Catalog.upsert_series/1` with `cover_filename`
-- [ ] 10.4 Implement `Workers.StoreCover`; commit tests then code
-- [ ] 10.5 Write tests for `Workers.ScrapeSeriesPage` coordinator: enqueues `FetchSeriesMeta`, `FetchCover`, `FetchChapterList` in the correct queues; inserts three lineage rows; transitions to completed immediately (does not wait for children)
-- [ ] 10.6 Implement `Workers.ScrapeSeriesPage`; commit tests then code
-- [ ] 10.7 Implement `Workers.LogRetention` Oban periodic worker (via `Oban.Plugins.Cron`): deletes `scrape_job_logs` rows older than 7 days for `completed` Oban jobs; leaves `discarded` job logs untouched
-- [ ] 10.8 Run `mix precommit`; commit
+- [x] 10.1 Write tests for `Workers.FetchCover`: downloads cover bytes; inserts raw row with `artifact_type = 'cover'`; enqueues `StoreCover`
+- [x] 10.2 Implement `Workers.FetchCover`; commit tests then code
+- [x] 10.3 Write tests for `Workers.StoreCover`: writes cover file to chapters dir; calls `Catalog.upsert_series/1` with `cover_filename`
+- [x] 10.4 Implement `Workers.StoreCover`; commit tests then code
+- [x] 10.5 Write tests for `Workers.ScrapeSeriesPage` coordinator: enqueues `FetchSeriesMeta`, `FetchCover`, `FetchChapterList` in the correct queues; inserts three lineage rows; transitions to completed immediately (does not wait for children)
+- [x] 10.6 Implement `Workers.ScrapeSeriesPage`; commit tests then code
+- [x] 10.7 Implement `Workers.LogRetention` Oban periodic worker (via `Oban.Plugins.Cron`): deletes `scrape_job_logs` rows older than 7 days for `completed` Oban jobs; leaves `discarded` job logs untouched
+- [x] 10.8 Run `mix precommit`; commit
 
 ## 11. ScrapperLive — Port removal and job dispatch
 
