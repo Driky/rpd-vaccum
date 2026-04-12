@@ -51,6 +51,26 @@ def _make_scrape_client_mock(slug: str = "my-series") -> MagicMock:
     return client
 
 
+class TestListCommandRouting:
+    def test_list_uses_make_client_for_madara_url(self):
+        """list command routes through _make_client, not hardcoded RapidClient."""
+        runner = CliRunner()
+        mock_client = MagicMock()
+        mock_client.__enter__ = MagicMock(return_value=mock_client)
+        mock_client.__exit__ = MagicMock(return_value=False)
+        mock_client.list_chapters.return_value = []
+
+        with patch("scrapper.cli._make_client", return_value=mock_client) as mock_make_client:
+            runner.invoke(
+                main,
+                ["list", "https://webnoveltranslations.com/novel/some-slug/"],
+            )
+
+        mock_make_client.assert_called_once_with(
+            "https://webnoveltranslations.com/novel/some-slug/"
+        )
+
+
 class TestSlugFlag:
     def _series_events(self, output: str) -> list[dict]:
         events = []
