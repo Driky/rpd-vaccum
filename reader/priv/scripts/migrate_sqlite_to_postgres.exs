@@ -341,6 +341,39 @@ defmodule Migrator do
     :ok
   end
 
+  def migrate_read_chapters(db) do
+    IO.puts("→ read_chapters")
+    rows = SqliteHelper.query_all(db, "SELECT * FROM read_chapters")
+    sqlite_count = length(rows)
+
+    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_naive()
+
+    Enum.each(rows, fn row ->
+      SQL.query!(
+        Repo,
+        """
+        INSERT INTO read_chapters (id, user_id, chapter_id, read_at, inserted_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (user_id, chapter_id) DO UPDATE SET
+          read_at = EXCLUDED.read_at,
+          updated_at = EXCLUDED.updated_at
+        """,
+        [
+          row["id"],
+          row["user_id"],
+          row["chapter_id"],
+          parse_dt(row["read_at"]) || now,
+          parse_dt(row["inserted_at"]) || now,
+          parse_dt(row["updated_at"]) || now
+        ]
+      )
+    end)
+
+    pg_count = PgHelper.count("read_chapters")
+    print_summary("read_chapters", sqlite_count, pg_count)
+    :ok
+  end
+
   def migrate_user_passkeys(db) do
     IO.puts("→ user_passkeys")
     rows = SqliteHelper.query_all(db, "SELECT * FROM user_passkeys")
@@ -424,6 +457,7 @@ if "chapters" in tables_in_sqlite, do: Migrator.migrate_chapters(db)
 if "users" in tables_in_sqlite, do: Migrator.migrate_users(db)
 if "users_tokens" in tables_in_sqlite, do: Migrator.migrate_users_tokens(db)
 if "user_passkeys" in tables_in_sqlite, do: Migrator.migrate_user_passkeys(db)
+if "read_chapters" in tables_in_sqlite, do: Migrator.migrate_read_chapters(db)
 
 :ok = Exqlite.Sqlite3.close(db)
 
