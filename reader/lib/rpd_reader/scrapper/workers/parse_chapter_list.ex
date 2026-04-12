@@ -38,7 +38,8 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
     {:ok, _} =
       RpdReader.Scrapper.Workers.SpawnChapterFetch.new(%{
         "series_id" => series_id,
-        "parsed_result_id" => parsed.id
+        "parsed_result_id" => parsed.id,
+        "adapter_module" => to_string(adapter_module)
       })
       |> Oban.insert()
 

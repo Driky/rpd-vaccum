@@ -2,15 +2,13 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
   use RpdReaderWeb.ConnCase, async: false
   use Oban.Testing, repo: RpdReader.Repo
 
-  import Ecto.Query
   import Phoenix.LiveViewTest
   import RpdReader.AccountsFixtures
-  import RpdReader.CatalogFixtures
 
   alias RpdReader.Catalog
   alias RpdReader.Catalog.{Chapter, Series}
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeParsedResult, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.{FetchChapterContent, ScrapeSeriesPage}
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -80,7 +78,10 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       Catalog.add_source_url("rescrape-oban", "https://site.com/novel/rescrape-oban/")
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-      view |> element(~s([phx-click="toggle_series"][phx-value-slug="rescrape-oban"])) |> render_click()
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="rescrape-oban"]))
+      |> render_click()
 
       view
       |> element("[phx-click='rescrape']")
@@ -101,7 +102,10 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       )
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-      view |> element(~s([phx-click="toggle_series"][phx-value-slug="new-url-oban"])) |> render_click()
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="new-url-oban"]))
+      |> render_click()
 
       view
       |> element("[phx-click='scrape_with_new_url']")
@@ -122,7 +126,10 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       )
 
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-      view |> element(~s([phx-click="toggle_series"][phx-value-slug="reject-oban"])) |> render_click()
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="reject-oban"]))
+      |> render_click()
 
       view
       |> element("[phx-click='scrape_with_new_url']")
