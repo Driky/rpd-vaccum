@@ -276,6 +276,13 @@ volumes:
   pgdata:
 ```
 
+**Postgres is not exposed to the host.** No `ports:` mapping is defined for the `postgres`
+service — it is reachable only within the Compose-managed Docker network under the hostname
+`postgres`. The app container connects to `ecto://rpd_reader:...@postgres/rpd_reader`
+internally. Host port 5432 is never touched, so no conflict with any existing Postgres
+instance on the server. Admin access to Postgres (e.g. for `psql` debugging) goes through
+`docker compose exec postgres psql -U rpd_reader`, not via a host port.
+
 The systemd unit switches from bare `docker run` to `docker compose up/down`:
 ```
 ExecStart=docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml up
