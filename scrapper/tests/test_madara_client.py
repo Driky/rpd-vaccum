@@ -111,6 +111,20 @@ SERIES_HTML = """
 </body></html>
 """
 
+SERIES_HTML_LAZY_COVER = """
+<html><head>
+  <meta property="og:title" content="Traigs of the Overpowered" />
+  <meta property="og:description" content="A great synopsis." />
+</head><body>
+  <div class="post-title"><h1>Traigs of the Overpowered</h1></div>
+  <div class="summary_image">
+    <img class="img-responsive lazyload"
+         src="https://webnoveltranslations.com/wp-themes/madara/images/d/lazy.png"
+         data-src="https://webnoveltranslations.com/wp-content/uploads/2024/04/cover-193x278.jpg" />
+  </div>
+</body></html>
+"""
+
 SERIES_HTML_NO_COVER = """
 <html><head>
   <meta property="og:title" content="No Cover Novel" />
@@ -255,6 +269,14 @@ class TestGetSeriesMeta:
         meta = client.get_series_meta("traigs")
 
         assert meta["cover_url"] == "https://webnoveltranslations.com/wp-content/cover.jpg"
+
+    def test_lazy_loaded_cover_uses_data_src(self):
+        client, session = _make_client()
+        session.get.return_value = _make_response(SERIES_HTML_LAZY_COVER)
+
+        meta = client.get_series_meta("traigs")
+
+        assert meta["cover_url"] == "https://webnoveltranslations.com/wp-content/uploads/2024/04/cover-193x278.jpg"
 
     def test_missing_cover_returns_none(self):
         client, session = _make_client()
