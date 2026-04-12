@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rpd_reader
+      POSTGRES_USER: rpd_reader
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rpd_reader"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    image: ghcr.io/driky/rpd-vaccum:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: "ecto://rpd_reader:${POSTGRES_PASSWORD}@postgres/rpd_reader"
+    ports:
+      - "${HOST_PORT:-4001}:4000"
+    volumes:
+      - /home/rpd-deploy/chapters:/app/chapters
+
+volumes:
+  pgdata:
