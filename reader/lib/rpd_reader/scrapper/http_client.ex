@@ -1,0 +1,99 @@
+defmodule RpdReader.Scrapper.HttpClient do
+  @moduledoc """
+  HTTP client abstraction for the scrapper.
+
+  Supports two backends:
+  - `:direct` — uses `Req` with a Chrome User-Agent header directly
+  - `:flaresolverr` — routes through a FlareSolverr instance to bypass Cloudflare protection
+  """
+
+  @chrome_user_agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+  @doc """
+  Fetch a URL using the specified backend.
+
+  ## Backends
+
+  - `:direct` — direct HTTP GET with Chrome User-Agent header
+  - `:flaresolverr` — POST to FlareSolverr proxy (requires `FLARESOLVERR_URL` env var)
+
+  ## Options
+
+  - `:req_options` — passed directly to `Req.get/2` or `Req.post/2` (useful for testing)
+
+  ## Returns
+
+  `{:ok, body}` on success, `{:error, reason}` on failure.
+  """
+  @spec get(atom(), String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
+  def get(backend, url, opts \\ [])
+
+  def get(:direct, url, opts) do
+    req_options = Keyword.get(opts, :req_options, [])
+
+    base_options = [
+      headers: [{"user-agent", @chrome_user_agent}],
+      receive_timeout: 30_000,
+      retry: false
+    ]
+
+    merged = Keyword.merge(base_options, req_options)
+
+    case Req.get(url, merged) do
+      {:ok, %{status: status, body: body}} when status in 200..299 -> {:ok, body}
+      {:ok, %{status: status}} -> {:error, {:http_error, status}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  def get(:flaresolverr, url, opts) do
+    case System.get_env("FLARESOLVERR_URL") do
+      nil ->
+        {:error, :flaresolverr_url_not_configured}
+
+      solver_url ->
+        req_options = Keyword.get(opts, :req_options, [])
+
+        payload = %{
+          "cmd" => "request.get",
+          "url" => url,
+          "maxTimeout" => 60_000
+        }
+
+        base_options = [
+          json: payload,
+          receive_timeout: 90_000,
+          retry: false
+        ]
+
+        merged = Keyword.merge(base_options, req_options)
+
+        case Req.post(solver_url <> "/v1", merged) do
+          {:ok, %{status: 200, body: body}} ->
+            extract_solution(body)
+
+          {:ok, %{status: status}} ->
+            {:error, {:flaresolverr_http_error, status}}
+
+          {:error, reason} ->
+            {:error, reason}
+        end
+    end
+  end
+
+  @spec extract_solution(map() | binary()) :: {:ok, binary()} | {:error, term()}
+  defp extract_solution(body) when is_binary(body) do
+    case Jason.decode(body) do
+      {:ok, decoded} -> extract_solution(decoded)
+      {:error, _} -> {:error, {:flaresolverr_invalid_json, body}}
+    end
+  end
+
+  defp extract_solution(%{"solution" => %{"response" => response}}) when is_binary(response) do
+    {:ok, response}
+  end
+
+  defp extract_solution(body) do
+    {:error, {:flaresolverr_no_solution, body}}
+  end
+end
