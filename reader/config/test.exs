@@ -35,8 +35,8 @@ config :phoenix, :plug_init_mode, :runtime
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
 
-# Disable Oban queue execution during tests (use inline testing)
-config :rpd_reader, Oban, testing: :inline
+# Queue jobs but don't execute them during tests; use assert_enqueued/perform_job for assertions
+config :rpd_reader, Oban, testing: :manual
 
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,

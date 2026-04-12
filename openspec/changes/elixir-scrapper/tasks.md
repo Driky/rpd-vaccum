@@ -67,13 +67,13 @@
 
 ## 7. Oban workers — series metadata pipeline
 
-- [ ] 7.1 Write tests for `Workers.FetchSeriesMeta`: inserts `scrape_raw_results` row; writes to `scrape_job_logs`; broadcasts PubSub log event; enqueues `ParseSeriesMeta` on success
-- [ ] 7.2 Implement `Workers.FetchSeriesMeta`; commit tests then code
-- [ ] 7.3 Write tests for `Workers.ParseSeriesMeta`: reads raw row; calls adapter's `parse_series_meta`; inserts `scrape_parsed_results` row; enqueues `StoreSeriesMeta`
-- [ ] 7.4 Implement `Workers.ParseSeriesMeta`; commit tests then code
-- [ ] 7.5 Write tests for `Workers.StoreSeriesMeta`: calls `Catalog.upsert_series/1`; upserts genres; reconciles `series_genres` (adds new, removes stale); does not delete genre rows used by other series
-- [ ] 7.6 Implement `Workers.StoreSeriesMeta`; commit tests then code
-- [ ] 7.7 Run `mix precommit`; commit
+- [x] 7.1 Write tests for `Workers.FetchSeriesMeta`: inserts `scrape_raw_results` row; writes to `scrape_job_logs`; broadcasts PubSub log event; enqueues `ParseSeriesMeta` on success
+- [x] 7.2 Implement `Workers.FetchSeriesMeta`; commit tests then code
+- [x] 7.3 Write tests for `Workers.ParseSeriesMeta`: reads raw row; calls adapter's `parse_series_meta`; inserts `scrape_parsed_results` row; enqueues `StoreSeriesMeta`
+- [x] 7.4 Implement `Workers.ParseSeriesMeta`; commit tests then code
+- [x] 7.5 Write tests for `Workers.StoreSeriesMeta`: calls `Catalog.upsert_series/1`; upserts genres; reconciles `series_genres` (adds new, removes stale); does not delete genre rows used by other series
+- [x] 7.6 Implement `Workers.StoreSeriesMeta`; commit tests then code
+- [x] 7.7 Run `mix precommit`; commit
 
 ## 8. Oban workers — chapter list pipeline
 

@@ -7,10 +7,10 @@ defmodule RpdReader.Scrapper.Schemas.ScrapeJobLog do
   @type t() :: %__MODULE__{}
 
   schema "scrape_job_logs" do
-    field :oban_job_id, :integer
-    field :level, :string
-    field :message, :string
-    field :logged_at, :utc_datetime_usec
+    field(:oban_job_id, :integer)
+    field(:level, :string)
+    field(:message, :string)
+    field(:logged_at, :utc_datetime_usec)
   end
 
   @doc "Changeset for inserting a log line."

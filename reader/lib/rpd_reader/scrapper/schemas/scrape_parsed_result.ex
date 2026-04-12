@@ -7,10 +7,10 @@ defmodule RpdReader.Scrapper.Schemas.ScrapeParsedResult do
   @type t() :: %__MODULE__{}
 
   schema "scrape_parsed_results" do
-    field :oban_job_id, :integer
-    field :raw_result_id, :id
-    field :parsed_data, :map
-    field :parsed_at, :utc_datetime_usec
+    field(:oban_job_id, :integer)
+    field(:raw_result_id, :id)
+    field(:parsed_data, :map)
+    field(:parsed_at, :utc_datetime_usec)
   end
 
   @doc "Changeset for inserting a parsed result."

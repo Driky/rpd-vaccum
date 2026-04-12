@@ -30,7 +30,13 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
 
       assert :ok = FetchSeriesMeta.perform(job)
 
-      raw = Repo.one!(from(r in ScrapeRawResult, where: r.series_id == ^series.id and r.artifact_type == "series_meta"))
+      raw =
+        Repo.one!(
+          from(r in ScrapeRawResult,
+            where: r.series_id == ^series.id and r.artifact_type == "series_meta"
+          )
+        )
+
       assert raw.adapter_module == @test_adapter
     end
 
@@ -41,7 +47,7 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
       :ok = FetchSeriesMeta.perform(job)
 
       logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id))
-      assert length(logs) > 0
+      assert logs != []
     end
 
     test "broadcasts PubSub log event on the job's topic", %{series: series} do

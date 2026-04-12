@@ -18,7 +18,11 @@ defmodule RpdReader.Scrapper.TestAdapter do
 
   @impl true
   def fetch_series_meta(_url) do
-    {:ok, Process.get(:test_adapter_series_meta_html, "<html><head><meta property='og:title' content='Test Series'/><meta property='og:description' content='Test synopsis'/></head></html>")}
+    {:ok,
+     Process.get(
+       :test_adapter_series_meta_html,
+       "<html><head><meta property='og:title' content='Test Series'/><meta property='og:description' content='Test synopsis'/></head></html>"
+     )}
   end
 
   @impl true

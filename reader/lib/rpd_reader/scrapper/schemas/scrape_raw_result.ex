@@ -7,14 +7,14 @@ defmodule RpdReader.Scrapper.Schemas.ScrapeRawResult do
   @type t() :: %__MODULE__{}
 
   schema "scrape_raw_results" do
-    field :oban_job_id, :integer
-    field :artifact_type, :string
-    field :series_id, :id
-    field :chapter_number, :integer
-    field :adapter_module, :string
-    field :url, :string
-    field :raw_data, :string
-    field :fetched_at, :utc_datetime_usec
+    field(:oban_job_id, :integer)
+    field(:artifact_type, :string)
+    field(:series_id, :id)
+    field(:chapter_number, :integer)
+    field(:adapter_module, :string)
+    field(:url, :string)
+    field(:raw_data, :string)
+    field(:fetched_at, :utc_datetime_usec)
   end
 
   @doc "Changeset for inserting a raw result."
