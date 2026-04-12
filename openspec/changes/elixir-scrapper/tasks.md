@@ -23,13 +23,13 @@
 
 ## 3. DB migrations — scrapper tables
 
-- [ ] 3.1 Write and run migration: `scrape_raw_results` (id bigserial, oban_job_id bigint nullable, artifact_type text, series_id FK cascade, chapter_number int nullable, adapter_module text, url text, raw_data text, fetched_at timestamptz); unique index on `(series_id, chapter_number)` filtered to `artifact_type = 'chapter_content'`
-- [ ] 3.2 Write and run migration: `scrape_parsed_results` (id bigserial, oban_job_id bigint nullable, raw_result_id FK cascade, parsed_data jsonb, parsed_at timestamptz)
-- [ ] 3.3 Write and run migration: `scrape_job_logs` (id bigserial, oban_job_id bigint not null, level text, message text, logged_at timestamptz); index on `oban_job_id`
-- [ ] 3.4 Write and run migration: `scrape_job_lineage` (parent_job_id bigint, child_job_id bigint, inserted_at timestamptz, PK (parent_job_id, child_job_id))
-- [ ] 3.5 Write and run migration: `genres` (id bigserial, name text unique not null, slug text unique not null, timestamps); `series_genres` (series_id FK cascade, genre_id FK cascade, PK (series_id, genre_id))
-- [ ] 3.6 Write and run migration: `series_pipeline_overrides` (id bigserial, adapter_module text not null, series_id FK nullable cascade, fetch_backend text, parse_module text, opts jsonb, timestamps); unique index on `(adapter_module, series_id)`
-- [ ] 3.7 Run `mix precommit`; commit
+- [x] 3.1 Write and run migration: `scrape_raw_results` (id bigserial, oban_job_id bigint nullable, artifact_type text, series_id FK cascade, chapter_number int nullable, adapter_module text, url text, raw_data text, fetched_at timestamptz); unique index on `(series_id, chapter_number)` filtered to `artifact_type = 'chapter_content'`
+- [x] 3.2 Write and run migration: `scrape_parsed_results` (id bigserial, oban_job_id bigint nullable, raw_result_id FK cascade, parsed_data jsonb, parsed_at timestamptz)
+- [x] 3.3 Write and run migration: `scrape_job_logs` (id bigserial, oban_job_id bigint not null, level text, message text, logged_at timestamptz); index on `oban_job_id`
+- [x] 3.4 Write and run migration: `scrape_job_lineage` (parent_job_id bigint, child_job_id bigint, inserted_at timestamptz, PK (parent_job_id, child_job_id))
+- [x] 3.5 Write and run migration: `genres` (id bigserial, name text unique not null, slug text unique not null, timestamps); `series_genres` (series_id FK cascade, genre_id FK cascade, PK (series_id, genre_id))
+- [x] 3.6 Write and run migration: `series_pipeline_overrides` (id bigserial, adapter_module text not null, series_id FK nullable cascade, fetch_backend text, parse_module text, opts jsonb, timestamps); unique index on `(adapter_module, series_id)`
+- [x] 3.7 Run `mix precommit`; commit
 
 ## 4. SiteAdapter behaviour, HttpClient, AdapterRegistry, PipelineConfig
 
