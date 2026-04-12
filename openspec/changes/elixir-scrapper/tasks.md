@@ -148,8 +148,8 @@
 - [x] 14.2 Implement idempotent upserts for: `series`, `chapters`, `series_sources`, `app_settings`
 - [x] 14.3 Implement idempotent upserts for: `users`, `user_tokens`, `user_passkeys`
 - [x] 14.4 Print row-count summary for each table (SQLite count vs Postgres count after migration)
-- [ ] 14.5 Test locally against a copy of production SQLite data; verify all counts match; fix any issues
-- [ ] 14.6 Run `mix precommit`; commit
+- [x] 14.5 Test locally against a copy of production SQLite data; verify all counts match; fix any issues
+- [x] 14.6 Run `mix precommit`; commit
 
 ## 15. Deploy infrastructure
 
