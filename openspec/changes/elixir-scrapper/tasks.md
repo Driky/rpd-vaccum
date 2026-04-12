@@ -144,10 +144,10 @@
 
 ## 14. SQLite → Postgres migration script
 
-- [ ] 14.1 Create `priv/scripts/migrate_sqlite_to_postgres.exs`; read `SQLITE_PATH` env var; raise immediately if missing; open SQLite connection via `:ecto_sqlite3` (added as test-only dep for this script) or raw `:esqlite3`
-- [ ] 14.2 Implement idempotent upserts for: `series`, `chapters`, `series_sources`, `app_settings`
-- [ ] 14.3 Implement idempotent upserts for: `users`, `user_tokens`, `user_passkeys`
-- [ ] 14.4 Print row-count summary for each table (SQLite count vs Postgres count after migration)
+- [x] 14.1 Create `priv/scripts/migrate_sqlite_to_postgres.exs`; read `SQLITE_PATH` env var; raise immediately if missing; open SQLite connection via `:ecto_sqlite3` (added as test-only dep for this script) or raw `:esqlite3`
+- [x] 14.2 Implement idempotent upserts for: `series`, `chapters`, `series_sources`, `app_settings`
+- [x] 14.3 Implement idempotent upserts for: `users`, `user_tokens`, `user_passkeys`
+- [x] 14.4 Print row-count summary for each table (SQLite count vs Postgres count after migration)
 - [ ] 14.5 Test locally against a copy of production SQLite data; verify all counts match; fix any issues
 - [ ] 14.6 Run `mix precommit`; commit
 
