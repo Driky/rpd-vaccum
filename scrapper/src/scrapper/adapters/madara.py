@@ -73,7 +73,7 @@ class MadaraClient:
         cover_url: str | None = None
         img = soup.select_one(".summary_image img")
         if img:
-            cover_url = img.get("src") or img.get("data-src")
+            cover_url = img.get("data-src") or img.get("src")
 
         return {"title": title, "synopsis": synopsis, "cover_url": cover_url}
 
