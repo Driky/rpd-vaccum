@@ -41,14 +41,17 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  database_path =
-    System.get_env("DATABASE_PATH") ||
+  database_url =
+    System.get_env("DATABASE_URL") ||
       raise """
-      environment variable DATABASE_PATH is missing.
-      For example: /var/lib/rpd_reader/rpd_reader.db
+      environment variable DATABASE_URL is missing.
+      Example: ecto://user:password@hostname/database
       """
 
-  config :rpd_reader, RpdReader.Repo, database: database_path
+  config :rpd_reader, RpdReader.Repo,
+    adapter: Ecto.Adapters.Postgres,
+    url: database_url,
+    pool_size: String.to_integer(System.get_env("POOL_SIZE", "10"))
 
   host = System.get_env("PHX_HOST") || "example.com"
 

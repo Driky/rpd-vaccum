@@ -11,9 +11,13 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
   server: false
 
 config :rpd_reader, RpdReader.Repo,
-  database: Path.expand("../../rpd_reader_test_sandbox.db", __DIR__),
+  adapter: Ecto.Adapters.Postgres,
+  hostname: "localhost",
+  database: "rpd_reader_test",
+  username: "postgres",
+  password: "postgres",
   pool: Ecto.Adapters.SQL.Sandbox,
-  busy_timeout: 5_000
+  pool_size: 10
 
 config :rpd_reader,
   chapters_dir: Path.expand("../test/support/fixtures/chapters", __DIR__)
@@ -30,6 +34,9 @@ config :phoenix, :plug_init_mode, :runtime
 # Enable helpful, but potentially expensive runtime checks
 config :phoenix_live_view,
   enable_expensive_runtime_checks: true
+
+# Disable Oban queue execution during tests (use inline testing)
+config :rpd_reader, Oban, testing: :inline
 
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,

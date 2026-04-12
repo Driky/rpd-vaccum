@@ -57,7 +57,13 @@ config :rpd_reader, RpdReaderWeb.Endpoint,
     ]
   ]
 
-config :rpd_reader, RpdReader.Repo, database: Path.expand("../rpd_reader_dev.db", __DIR__)
+config :rpd_reader, RpdReader.Repo,
+  adapter: Ecto.Adapters.Postgres,
+  hostname: "localhost",
+  database: "rpd_reader_dev",
+  username: "postgres",
+  password: "postgres",
+  pool_size: 10
 
 config :rpd_reader, :backup,
   gdrive_oauth_client_id:

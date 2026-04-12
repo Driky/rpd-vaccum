@@ -13,13 +13,13 @@
 
 ## 2. Postgres + Oban setup
 
-- [ ] 2.1 Add `{:postgrex, ">= 0.0.0"}` and `{:oban, "~> 2.18"}` to `reader/mix.exs`; remove `{:ecto_sqlite3, ...}`; run `mix deps.get`
-- [ ] 2.2 Update `config/dev.exs` and `config/test.exs` to use Postgres (hostname, database, pool settings); remove SQLite adapter config
-- [ ] 2.3 Update `config/runtime.exs`: replace `DATABASE_PATH` / `Ecto.Adapters.SQLite3` with `DATABASE_URL` / `Ecto.Adapters.Postgres`; raise clearly if `DATABASE_URL` is unset in prod
-- [ ] 2.4 Add Oban config to `config/config.exs`: queues `rapid_fetch: 2`, `madara_fetch: 3`, `discovery: 1`, `parse: 20`, `store: 10`; plugins `Oban.Plugins.Pruner` and `Oban.Plugins.Cron`
-- [ ] 2.5 Add `{Oban, oban_config()}` to `RpdReader.Application` supervision tree
-- [ ] 2.6 Add `services: postgres` block to `.github/workflows/ci.yml` (image `postgres:16`, env vars, healthcheck); set `DATABASE_URL` env for test steps
-- [ ] 2.7 Run `mix ecto.create && mix ecto.migrate` locally; run `mix precommit`; commit
+- [x] 2.1 Add `{:postgrex, ">= 0.0.0"}` and `{:oban, "~> 2.18"}` to `reader/mix.exs`; remove `{:ecto_sqlite3, ...}`; run `mix deps.get`
+- [x] 2.2 Update `config/dev.exs` and `config/test.exs` to use Postgres (hostname, database, pool settings); remove SQLite adapter config
+- [x] 2.3 Update `config/runtime.exs`: replace `DATABASE_PATH` / `Ecto.Adapters.SQLite3` with `DATABASE_URL` / `Ecto.Adapters.Postgres`; raise clearly if `DATABASE_URL` is unset in prod
+- [x] 2.4 Add Oban config to `config/config.exs`: queues `rapid_fetch: 2`, `madara_fetch: 3`, `discovery: 1`, `parse: 20`, `store: 10`; plugins `Oban.Plugins.Pruner` and `Oban.Plugins.Cron`
+- [x] 2.5 Add `{Oban, oban_config()}` to `RpdReader.Application` supervision tree
+- [x] 2.6 Add `services: postgres` block to `.github/workflows/ci.yml` (image `postgres:16`, env vars, healthcheck); set `DATABASE_URL` env for test steps
+- [x] 2.7 Run `mix ecto.create && mix ecto.migrate` locally; run `mix precommit`; commit
 
 ## 3. DB migrations — scrapper tables
 

@@ -214,8 +214,14 @@ defmodule RpdReader.SeedFromFiles do
 
   @spec column_exists?(String.t(), String.t()) :: boolean()
   defp column_exists?(table, column) do
-    result = Ecto.Adapters.SQL.query!(Repo, "PRAGMA table_info(#{table})", [])
-    Enum.any?(result.rows, fn row -> Enum.at(row, 1) == column end)
+    result =
+      Ecto.Adapters.SQL.query!(
+        Repo,
+        "SELECT column_name FROM information_schema.columns WHERE table_name = $1 AND column_name = $2",
+        [table, column]
+      )
+
+    result.num_rows > 0
   end
 
   @spec read_meta(String.t()) :: map()
