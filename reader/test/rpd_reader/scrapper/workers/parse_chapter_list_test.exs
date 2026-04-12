@@ -59,5 +59,21 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterListTest do
         args: %{"series_id" => series.id}
       )
     end
+
+    test "SpawnChapterFetch child job carries coordinator_job_id", %{series: series, raw: raw} do
+      coordinator_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: Map.put(job_args(series, raw), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = ParseChapterList.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.SpawnChapterFetch,
+        args: %{"coordinator_job_id" => coordinator_id}
+      )
+    end
   end
 end

@@ -21,6 +21,7 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
     series_id = args["series_id"]
     parsed_result_id = args["parsed_result_id"]
     adapter_module = args["adapter_module"]
+    coordinator_job_id = args["coordinator_job_id"]
 
     parsed = Repo.get!(ScrapeParsedResult, parsed_result_id)
     chapters = parsed.parsed_data["chapters"] || []
@@ -48,7 +49,8 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
           "chapter_number" => chapter["chapter_number"],
           "chapter_url" => chapter["url"],
           "chapter_title" => chapter["title"],
-          "adapter_module" => adapter_module
+          "adapter_module" => adapter_module,
+          "coordinator_job_id" => coordinator_job_id
         })
         |> Oban.insert()
 

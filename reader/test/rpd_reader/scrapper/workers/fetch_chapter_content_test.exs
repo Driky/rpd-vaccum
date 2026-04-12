@@ -67,5 +67,20 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContentTest do
     test "is configured with max_attempts: 5" do
       assert FetchChapterContent.__opts__()[:max_attempts] == 5
     end
+
+    test "broadcasts log on coordinator channel when coordinator_job_id is set", %{series: series} do
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: Map.put(job_args(series), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = FetchChapterContent.perform(job)
+
+      assert_received {:scrape_log, ^job_id, %{message: _}}
+    end
   end
 end

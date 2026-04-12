@@ -18,8 +18,9 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
     series_id = args["series_id"]
     cover_url = args["cover_url"]
     adapter_module = args["adapter_module"] |> String.to_existing_atom()
+    coordinator_job_id = args["coordinator_job_id"]
 
-    WorkerHelper.log(job_id, "info", "Fetching cover from #{cover_url}")
+    WorkerHelper.log(job_id, "info", "Fetching cover from #{cover_url}", coordinator_job_id)
 
     case adapter_module.fetch_cover(cover_url) do
       {:ok, bytes, ext} ->
@@ -36,20 +37,32 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
           })
           |> Repo.insert()
 
-        WorkerHelper.log(job_id, "info", "Cover bytes stored (id=#{raw.id}, ext=#{ext})")
+        WorkerHelper.log(
+          job_id,
+          "info",
+          "Cover bytes stored (id=#{raw.id}, ext=#{ext})",
+          coordinator_job_id
+        )
 
         {:ok, _} =
           RpdReader.Scrapper.Workers.StoreCover.new(%{
             "series_id" => series_id,
             "raw_result_id" => raw.id,
-            "ext" => ext
+            "ext" => ext,
+            "coordinator_job_id" => coordinator_job_id
           })
           |> Oban.insert()
 
         :ok
 
       {:error, reason} ->
-        WorkerHelper.log(job_id, "error", "Cover fetch failed: #{inspect(reason)}")
+        WorkerHelper.log(
+          job_id,
+          "error",
+          "Cover fetch failed: #{inspect(reason)}",
+          coordinator_job_id
+        )
+
         {:error, reason}
     end
   end

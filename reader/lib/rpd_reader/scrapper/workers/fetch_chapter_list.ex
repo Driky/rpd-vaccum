@@ -18,8 +18,14 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
     series_id = args["series_id"]
     series_url = args["series_url"]
     adapter_module = args["adapter_module"] |> String.to_existing_atom()
+    coordinator_job_id = args["coordinator_job_id"]
 
-    WorkerHelper.log(job_id, "info", "Fetching chapter list from #{series_url}")
+    WorkerHelper.log(
+      job_id,
+      "info",
+      "Fetching chapter list from #{series_url}",
+      coordinator_job_id
+    )
 
     case adapter_module.fetch_chapter_list(series_url) do
       {:ok, raw_data} ->
@@ -36,19 +42,25 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
           })
           |> Repo.insert()
 
-        WorkerHelper.log(job_id, "info", "Raw chapter list stored (id=#{raw.id})")
+        WorkerHelper.log(
+          job_id,
+          "info",
+          "Raw chapter list stored (id=#{raw.id})",
+          coordinator_job_id
+        )
 
         {:ok, _} =
           RpdReader.Scrapper.Workers.ParseChapterList.new(%{
             "series_id" => series_id,
-            "raw_result_id" => raw.id
+            "raw_result_id" => raw.id,
+            "coordinator_job_id" => coordinator_job_id
           })
           |> Oban.insert()
 
         :ok
 
       {:error, reason} ->
-        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}")
+        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}", coordinator_job_id)
         {:error, reason}
     end
   end

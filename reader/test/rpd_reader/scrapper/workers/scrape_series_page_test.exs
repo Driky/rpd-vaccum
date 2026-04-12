@@ -67,5 +67,23 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
 
       assert :ok = ScrapeSeriesPage.perform(job)
     end
+
+    test "child jobs carry coordinator_job_id equal to the parent job id" do
+      parent_job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: parent_job_id,
+        args: %{
+          "series_url" => @test_url,
+          "series_slug" => "test-coordinator-id"
+        }
+      }
+
+      :ok = ScrapeSeriesPage.perform(job)
+
+      assert_enqueued(worker: FetchSeriesMeta, args: %{"coordinator_job_id" => parent_job_id})
+      assert_enqueued(worker: FetchCover, args: %{"coordinator_job_id" => parent_job_id})
+      assert_enqueued(worker: FetchChapterList, args: %{"coordinator_job_id" => parent_job_id})
+    end
   end
 end

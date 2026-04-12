@@ -91,7 +91,7 @@ config :rpd_reader, Oban,
     store: 10
   ],
   plugins: [
-    Oban.Plugins.Pruner,
+    {Oban.Plugins.Pruner, max_age: 60 * 60 * 24},
     {Oban.Plugins.Cron,
      crontab: [
        {"@daily", RpdReader.Scrapper.Workers.LogRetention}

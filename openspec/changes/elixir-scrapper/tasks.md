@@ -159,6 +159,14 @@
 - [x] 16.4 Ran via SQL pipe: `cat backfill_read_chapters.sql | ssh ... docker exec -i postgres psql ...`; verified 168/168 rows in prod Postgres (Ecto tunnel approach hit pool exhaustion from running app)
 - [x] 16.5 Run `mix precommit`; commit tasks.md
 
+## 17. Scrapper log visibility (found during prod smoke test)
+
+- [x] 17.1 Fix `Oban.Plugins.Pruner` max_age from default 60 s to 24 h so jobs are visible on the jobs page
+- [x] 17.2 Update `WorkerHelper.log/3` to accept optional `coordinator_job_id`; when set and different from `job_id`, also broadcast on `"scrape:job:#{coordinator_job_id}"`; add tests
+- [x] 17.3 Update `ScrapeSeriesPage` to pass `"coordinator_job_id" => job_id` to all direct children; add test
+- [x] 17.4 Update each pipeline worker to read and forward `coordinator_job_id` through every `.new(%{...})` spawn call and every `WorkerHelper.log` call (FetchSeriesMeta, ParseSeriesMeta, FetchCover, FetchChapterList, ParseChapterList, SpawnChapterFetch, FetchChapterContent); add/update tests per worker
+- [x] 17.5 Run `mix precommit`; commit
+
 ## 15. Deploy infrastructure
 
 - [x] 15.1 Write `deploy/docker-compose.yml`: `postgres` service (image `postgres:16-alpine`, `pgdata` named volume, no host port mapping, healthcheck via `pg_isready`); `app` service (GHCR image, `depends_on: {postgres: {condition: service_healthy}}`, `DATABASE_URL` from compose env)

@@ -132,5 +132,29 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
 
       assert lineage_count == 1
     end
+
+    test "FetchChapterContent child jobs carry coordinator_job_id" do
+      series = series_fixture(%{slug: "spawn-coordinator-id"})
+      coordinator_id = System.unique_integer([:positive])
+      chapters = [chapter_list_entry(1)]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter,
+          "coordinator_job_id" => coordinator_id
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      assert_enqueued(
+        worker: FetchChapterContent,
+        args: %{"coordinator_job_id" => coordinator_id}
+      )
+    end
   end
 end

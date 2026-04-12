@@ -16,6 +16,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
   def perform(%Oban.Job{id: job_id, args: args}) do
     series_id = args["series_id"]
     raw_result_id = args["raw_result_id"]
+    coordinator_job_id = args["coordinator_job_id"]
 
     raw = Repo.get!(ScrapeRawResult, raw_result_id)
     adapter_module = raw.adapter_module |> String.to_existing_atom()
@@ -39,7 +40,8 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
       RpdReader.Scrapper.Workers.SpawnChapterFetch.new(%{
         "series_id" => series_id,
         "parsed_result_id" => parsed.id,
-        "adapter_module" => to_string(adapter_module)
+        "adapter_module" => to_string(adapter_module),
+        "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
 

@@ -20,8 +20,14 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContent do
     chapter_url = args["chapter_url"]
     chapter_title = args["chapter_title"]
     adapter_module = args["adapter_module"] |> String.to_existing_atom()
+    coordinator_job_id = args["coordinator_job_id"]
 
-    WorkerHelper.log(job_id, "info", "Fetching chapter #{chapter_number} from #{chapter_url}")
+    WorkerHelper.log(
+      job_id,
+      "info",
+      "Fetching chapter #{chapter_number} from #{chapter_url}",
+      coordinator_job_id
+    )
 
     case adapter_module.fetch_chapter_content(chapter_url) do
       {:ok, raw_data} ->
@@ -39,7 +45,12 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContent do
           })
           |> Repo.insert()
 
-        WorkerHelper.log(job_id, "info", "Raw chapter content stored (id=#{raw.id})")
+        WorkerHelper.log(
+          job_id,
+          "info",
+          "Raw chapter content stored (id=#{raw.id})",
+          coordinator_job_id
+        )
 
         {:ok, _} =
           RpdReader.Scrapper.Workers.ParseChapterContent.new(%{
@@ -53,7 +64,7 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContent do
         :ok
 
       {:error, reason} ->
-        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}")
+        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}", coordinator_job_id)
         {:error, reason}
     end
   end

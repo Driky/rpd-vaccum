@@ -16,6 +16,7 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMeta do
   def perform(%Oban.Job{id: job_id, args: args}) do
     series_id = args["series_id"]
     raw_result_id = args["raw_result_id"]
+    coordinator_job_id = args["coordinator_job_id"]
 
     raw = Repo.get!(ScrapeRawResult, raw_result_id)
     adapter_module = raw.adapter_module |> String.to_existing_atom()
@@ -35,7 +36,8 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMeta do
     {:ok, _} =
       RpdReader.Scrapper.Workers.StoreSeriesMeta.new(%{
         "series_id" => series_id,
-        "parsed_result_id" => parsed.id
+        "parsed_result_id" => parsed.id,
+        "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
 

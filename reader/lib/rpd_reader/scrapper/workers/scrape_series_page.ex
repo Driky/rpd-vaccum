@@ -33,17 +33,20 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
       FetchSeriesMeta.new(%{
         "series_id" => series.id,
         "series_url" => series_url,
-        "adapter_module" => adapter_str
+        "adapter_module" => adapter_str,
+        "coordinator_job_id" => job_id
       }),
       FetchCover.new(%{
         "series_id" => series.id,
         "cover_url" => cover_url || series_url,
-        "adapter_module" => adapter_str
+        "adapter_module" => adapter_str,
+        "coordinator_job_id" => job_id
       }),
       FetchChapterList.new(%{
         "series_id" => series.id,
         "series_url" => series_url,
-        "adapter_module" => adapter_str
+        "adapter_module" => adapter_str,
+        "coordinator_job_id" => job_id
       })
     ]
 
