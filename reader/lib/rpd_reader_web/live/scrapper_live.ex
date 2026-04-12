@@ -233,14 +233,23 @@ defmodule RpdReaderWeb.ScrapperLive do
             </.link>
             <h1 class="text-3xl font-bold" style="color: var(--reader-fg)">Scrapper</h1>
           </div>
-          <.link
-            href={~p"/users/log-out"}
-            method="delete"
-            class="text-sm hover:underline"
-            style="color: var(--reader-fg-muted)"
-          >
-            Log out
-          </.link>
+          <div class="flex items-center gap-4">
+            <.link
+              navigate={~p"/jobs"}
+              class="text-sm hover:underline"
+              style="color: var(--reader-fg-muted)"
+            >
+              Jobs
+            </.link>
+            <.link
+              href={~p"/users/log-out"}
+              method="delete"
+              class="text-sm hover:underline"
+              style="color: var(--reader-fg-muted)"
+            >
+              Log out
+            </.link>
+          </div>
         </div>
 
         <%!-- Scrape form --%>
