@@ -84,8 +84,7 @@ jobs:
       - name: Deploy to server
         run: |
           ssh -p ${{ secrets.DEPLOY_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml pull && \
-             docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml up -d"
+            "sudo systemctl restart rpd-vaccum"
 
       - name: Verify containers are running
         run: |
