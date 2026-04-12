@@ -56,14 +56,14 @@
 
 ## 6. Madara adapter
 
-- [ ] 6.1 Write tests for `Adapters.Madara.parse_series_meta/1` from HTML fixture: title from `.post-title h1`; synopsis; cover_url from `.summary_image img`; missing cover returns `nil`; genres from `.genres-content a` elements
-- [ ] 6.2 Implement `Adapters.Madara.parse_series_meta/1`; commit tests then code
-- [ ] 6.3 Write tests for `Adapters.Madara.parse_chapter_list/1`: bare `/chapter-N/`; slug `/chapter-N-title/`; version-suffix `/chapter-Nv2/` number extraction; paginated response fetches subsequent pages; result sorted ascending
-- [ ] 6.4 Implement `Adapters.Madara.parse_chapter_list/1`; commit tests then code
-- [ ] 6.5 Write tests for `Adapters.Madara.parse_chapter_content/1`: paragraphs joined; `<em>` / `<strong>` converted; `<CharacterName>` → `&lt;CharacterName&gt;`; empty paragraphs omitted
-- [ ] 6.6 Implement `Adapters.Madara.parse_chapter_content/1`; commit tests then code
-- [ ] 6.7 Implement `Adapters.Madara` fetch callbacks using backend from spike result (`:direct` or `:flaresolverr`); `fetch_chapter_list` POSTs to `{series_url}ajax/chapters/?t=1`; `fetch_queue/0` returns `:madara_fetch`
-- [ ] 6.8 Run `mix precommit`; commit
+- [x] 6.1 Write tests for `Adapters.Madara.parse_series_meta/1` from HTML fixture: title from `.post-title h1`; synopsis; cover_url from `.summary_image img`; missing cover returns `nil`; genres from `.genres-content a` elements
+- [x] 6.2 Implement `Adapters.Madara.parse_series_meta/1`; commit tests then code
+- [x] 6.3 Write tests for `Adapters.Madara.parse_chapter_list/1`: bare `/chapter-N/`; slug `/chapter-N-title/`; version-suffix `/chapter-Nv2/` number extraction; paginated response fetches subsequent pages; result sorted ascending
+- [x] 6.4 Implement `Adapters.Madara.parse_chapter_list/1`; commit tests then code
+- [x] 6.5 Write tests for `Adapters.Madara.parse_chapter_content/1`: paragraphs joined; `<em>` / `<strong>` converted; `<CharacterName>` → `&lt;CharacterName&gt;`; empty paragraphs omitted
+- [x] 6.6 Implement `Adapters.Madara.parse_chapter_content/1`; commit tests then code
+- [x] 6.7 Implement `Adapters.Madara` fetch callbacks using backend from spike result (`:direct` or `:flaresolverr`); `fetch_chapter_list` POSTs to `{series_url}ajax/chapters/?t=1`; `fetch_queue/0` returns `:madara_fetch`
+- [x] 6.8 Run `mix precommit`; commit
 
 ## 7. Oban workers — series metadata pipeline
 

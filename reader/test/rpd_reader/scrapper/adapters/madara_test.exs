@@ -26,7 +26,9 @@ defmodule RpdReader.Scrapper.Adapters.MadaraTest do
       html = fixture("madara_series_meta.html")
 
       assert {:ok, meta} = Madara.parse_series_meta(html)
-      assert meta.cover_url == "https://webnoveltranslations.com/wp-content/uploads/traigs-cover.jpg"
+
+      assert meta.cover_url ==
+               "https://webnoveltranslations.com/wp-content/uploads/traigs-cover.jpg"
     end
 
     test "returns nil cover_url when .summary_image has no img" do
