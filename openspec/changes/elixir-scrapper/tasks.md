@@ -45,14 +45,14 @@
 
 ## 5. RAPID adapter
 
-- [ ] 5.1 Write tests for `Adapters.Rapid.parse_series_meta/1` from HTML fixture: title, synopsis, cover_url extracted from OG meta tags; missing cover returns `nil`
-- [ ] 5.2 Implement `Adapters.Rapid.parse_series_meta/1`; commit tests then code
-- [ ] 5.3 Write tests for `Adapters.Rapid.parse_chapter_list/1` from JSON fixture: sorted list of `%{chapter_number, title, url, access_type: "FREE"}`; premium chapters filtered out
-- [ ] 5.4 Implement `Adapters.Rapid.parse_chapter_list/1`; commit tests then code
-- [ ] 5.5 Write tests for `Adapters.Rapid.parse_chapter_content/1` from HTML fixture: paragraphs joined by `\n\n`; `<em>` → `*text*`; `<strong>` → `**text**`; empty paragraphs omitted
-- [ ] 5.6 Implement `Adapters.Rapid.parse_chapter_content/1`; commit tests then code
-- [ ] 5.7 Implement `Adapters.Rapid` fetch callbacks (`fetch_series_meta`, `fetch_chapter_list`, `fetch_chapter_content`, `fetch_cover`) using `HttpClient.get(:flaresolverr, url)`; `fetch_queue/0` returns `:rapid_fetch`
-- [ ] 5.8 Run `mix precommit`; commit
+- [x] 5.1 Write tests for `Adapters.Rapid.parse_series_meta/1` from HTML fixture: title, synopsis, cover_url extracted from OG meta tags; missing cover returns `nil`
+- [x] 5.2 Implement `Adapters.Rapid.parse_series_meta/1`; commit tests then code
+- [x] 5.3 Write tests for `Adapters.Rapid.parse_chapter_list/1` from JSON fixture: sorted list of `%{chapter_number, title, url, access_type: "FREE"}`; premium chapters filtered out
+- [x] 5.4 Implement `Adapters.Rapid.parse_chapter_list/1`; commit tests then code
+- [x] 5.5 Write tests for `Adapters.Rapid.parse_chapter_content/1` from HTML fixture: paragraphs joined by `\n\n`; `<em>` → `*text*`; `<strong>` → `**text**`; empty paragraphs omitted
+- [x] 5.6 Implement `Adapters.Rapid.parse_chapter_content/1`; commit tests then code
+- [x] 5.7 Implement `Adapters.Rapid` fetch callbacks (`fetch_series_meta`, `fetch_chapter_list`, `fetch_chapter_content`, `fetch_cover`) using `HttpClient.get(:flaresolverr, url)`; `fetch_queue/0` returns `:rapid_fetch`
+- [x] 5.8 Run `mix precommit`; commit
 
 ## 6. Madara adapter
 

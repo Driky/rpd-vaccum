@@ -70,6 +70,7 @@ defmodule RpdReader.MixProject do
       {:swoosh, "~> 1.24"},
       {:wax_, "~> 0.7"},
       {:req, "~> 0.5"},
+      {:floki, "~> 0.38"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
     ]
