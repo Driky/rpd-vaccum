@@ -153,9 +153,9 @@
 
 ## 15. Deploy infrastructure
 
-- [ ] 15.1 Write `deploy/docker-compose.yml`: `postgres` service (image `postgres:16-alpine`, `pgdata` named volume, no host port mapping, healthcheck via `pg_isready`); `app` service (GHCR image, `depends_on: {postgres: {condition: service_healthy}}`, `DATABASE_URL` from compose env)
-- [ ] 15.2 Update `deploy/rpd-vaccum.service`: replace `docker run`/`docker stop` with `docker compose up`/`docker compose down`; update migrate `ExecStartPre` to `docker compose run --rm app ...`; replace `docker pull` with `docker compose pull`; add compose file path `-f /home/rpd-deploy/rpd-vaccum/docker-compose.yml` to all compose invocations
-- [ ] 15.3 Update `deploy/HOWTO.md`: add `POSTGRES_PASSWORD` to env vars; replace `DATABASE_PATH` with `DATABASE_URL`; document `pgdata` named volume; update all ops commands to use compose; add Postgres backup (`pg_dump`) and restore section; add cutover steps for the SQLite → Postgres migration; remove all Python scrapper references
-- [ ] 15.4 Update `.github/workflows/cd.yml`: replace `docker stop`/`docker run` deploy step with `docker compose pull && docker compose up -d`; update migrate step to compose invocation
-- [ ] 15.5 Run `mix precommit`; commit
+- [x] 15.1 Write `deploy/docker-compose.yml`: `postgres` service (image `postgres:16-alpine`, `pgdata` named volume, no host port mapping, healthcheck via `pg_isready`); `app` service (GHCR image, `depends_on: {postgres: {condition: service_healthy}}`, `DATABASE_URL` from compose env)
+- [x] 15.2 Update `deploy/rpd-vaccum.service`: replace `docker run`/`docker stop` with `docker compose up`/`docker compose down`; update migrate `ExecStartPre` to `docker compose run --rm app ...`; replace `docker pull` with `docker compose pull`; add compose file path `-f /home/rpd-deploy/rpd-vaccum/docker-compose.yml` to all compose invocations
+- [x] 15.3 Update `deploy/HOWTO.md`: add `POSTGRES_PASSWORD` to env vars; replace `DATABASE_PATH` with `DATABASE_URL`; document `pgdata` named volume; update all ops commands to use compose; add Postgres backup (`pg_dump`) and restore section; add cutover steps for the SQLite → Postgres migration; remove all Python scrapper references
+- [x] 15.4 Update `.github/workflows/cd.yml`: replace `docker stop`/`docker run` deploy step with `docker compose pull && docker compose up -d`; update migrate step to compose invocation
+- [x] 15.5 Run `mix precommit`; commit
 - [ ] 15.6 Pre-merge smoke test on server: start Postgres container alone; run migration script against production SQLite copy; verify row counts match; start full compose stack; confirm reader loads and chapters are readable
