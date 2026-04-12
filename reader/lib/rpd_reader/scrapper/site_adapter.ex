@@ -40,8 +40,8 @@ defmodule RpdReader.Scrapper.SiteAdapter do
 
   @doc "Parse: transform raw bytes into structured data."
   @callback parse_series_meta(raw :: binary()) ::
-              {:ok, %{title: String.t(), synopsis: String.t(), cover_url: String.t() | nil}} |
-              {:error, term()}
+              {:ok, %{title: String.t(), synopsis: String.t(), cover_url: String.t() | nil}}
+              | {:error, term()}
 
   @callback parse_chapter_list(raw :: binary()) ::
               {:ok,

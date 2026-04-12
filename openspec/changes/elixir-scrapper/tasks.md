@@ -33,15 +33,15 @@
 
 ## 4. SiteAdapter behaviour, HttpClient, AdapterRegistry, PipelineConfig
 
-- [ ] 4.1 Write tests for `HttpClient.get(:direct, url)`: assert Req called with Chrome User-Agent; assert `{:ok, body}` on 200; assert `{:error, _}` on failure
-- [ ] 4.2 Write tests for `HttpClient.get(:flaresolverr, url)`: assert POST to `FLARESOLVERR_URL <> "/v1"`; assert `solution.response` extracted from JSON; assert error on missing `solution`; assert clear error when `FLARESOLVERR_URL` env unset
-- [ ] 4.3 Implement `RpdReader.Scrapper.HttpClient` to make tests green; commit tests then code
-- [ ] 4.4 Define `RpdReader.Scrapper.SiteAdapter` behaviour with all required and optional callbacks
-- [ ] 4.5 Write tests for `AdapterRegistry.for_url/1`: RAPID domain → Rapid module; `webnoveltranslations.com` → Madara module; unknown domain → Rapid module
-- [ ] 4.6 Implement `RpdReader.Scrapper.AdapterRegistry` with domain-map configurable via application config; commit tests then code
-- [ ] 4.7 Write tests for `PipelineConfig.resolve/2`: series+site row wins; site-default used when no series override; adapter defaults as fallback; fields resolved independently (nil at one level falls through)
-- [ ] 4.8 Implement `RpdReader.Scrapper.PipelineConfig.resolve/2`; commit tests then code
-- [ ] 4.9 Run `mix precommit`; commit
+- [x] 4.1 Write tests for `HttpClient.get(:direct, url)`: assert Req called with Chrome User-Agent; assert `{:ok, body}` on 200; assert `{:error, _}` on failure
+- [x] 4.2 Write tests for `HttpClient.get(:flaresolverr, url)`: assert POST to `FLARESOLVERR_URL <> "/v1"`; assert `solution.response` extracted from JSON; assert error on missing `solution`; assert clear error when `FLARESOLVERR_URL` env unset
+- [x] 4.3 Implement `RpdReader.Scrapper.HttpClient` to make tests green; commit tests then code
+- [x] 4.4 Define `RpdReader.Scrapper.SiteAdapter` behaviour with all required and optional callbacks
+- [x] 4.5 Write tests for `AdapterRegistry.for_url/1`: RAPID domain → Rapid module; `webnoveltranslations.com` → Madara module; unknown domain → Rapid module
+- [x] 4.6 Implement `RpdReader.Scrapper.AdapterRegistry` with domain-map configurable via application config; commit tests then code
+- [x] 4.7 Write tests for `PipelineConfig.resolve/2`: series+site row wins; site-default used when no series override; adapter defaults as fallback; fields resolved independently (nil at one level falls through)
+- [x] 4.8 Implement `RpdReader.Scrapper.PipelineConfig.resolve/2`; commit tests then code
+- [x] 4.9 Run `mix precommit`; commit
 
 ## 5. RAPID adapter
 

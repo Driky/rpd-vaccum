@@ -33,7 +33,8 @@ defmodule RpdReader.Scrapper.HttpClientTest do
     test "returns {:error, _} when request fails" do
       plug = fn conn -> Plug.Conn.send_resp(conn, 500, "server error") end
 
-      assert {:error, _} = HttpClient.get(:direct, "http://localhost/page", req_options: [plug: plug])
+      assert {:error, _} =
+               HttpClient.get(:direct, "http://localhost/page", req_options: [plug: plug])
     end
   end
 
@@ -71,9 +72,7 @@ defmodule RpdReader.Scrapper.HttpClientTest do
       System.put_env("FLARESOLVERR_URL", "http://localhost")
 
       assert {:ok, "<html>page</html>"} =
-               HttpClient.get(:flaresolverr, "https://example.com",
-                 req_options: [plug: plug]
-               )
+               HttpClient.get(:flaresolverr, "https://example.com", req_options: [plug: plug])
     end
 
     test "returns {:error, _} when solution key is missing" do
@@ -85,9 +84,7 @@ defmodule RpdReader.Scrapper.HttpClientTest do
       System.put_env("FLARESOLVERR_URL", "http://localhost")
 
       assert {:error, _} =
-               HttpClient.get(:flaresolverr, "https://example.com",
-                 req_options: [plug: plug]
-               )
+               HttpClient.get(:flaresolverr, "https://example.com", req_options: [plug: plug])
     end
 
     test "returns {:error, :flaresolverr_url_not_configured} when env var unset" do
