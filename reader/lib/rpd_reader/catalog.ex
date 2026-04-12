@@ -33,7 +33,8 @@ defmodule RpdReader.Catalog do
           last_scraped_at: String.t() | nil,
           last_chapter: non_neg_integer() | nil,
           source_urls: [%{url: String.t(), last_used_at: DateTime.t() | nil}],
-          missing_raw_count: non_neg_integer()
+          missing_raw_count: non_neg_integer(),
+          genres: [%{id: pos_integer(), name: String.t(), slug: String.t()}]
         }
 
   @type chapter_summary :: %{
@@ -75,6 +76,7 @@ defmodule RpdReader.Catalog do
       |> Enum.group_by(& &1.series_id, &Map.take(&1, [:url, :last_used_at]))
 
     missing_raw_by_series = count_missing_raw_by_series()
+    genres_by_series = load_genres_by_series()
 
     Repo.all(from(s in Series, order_by: s.slug))
     |> Enum.map(fn series ->
@@ -82,7 +84,8 @@ defmodule RpdReader.Catalog do
         series,
         Map.get(chapter_counts, series.id, 0),
         Map.get(source_urls_by_series, series.id, []),
-        Map.get(missing_raw_by_series, series.id, 0)
+        Map.get(missing_raw_by_series, series.id, 0),
+        Map.get(genres_by_series, series.id, [])
       )
     end)
   end
@@ -536,16 +539,16 @@ defmodule RpdReader.Catalog do
   @spec build_series_info(
           Series.t(),
           non_neg_integer(),
-          [
-            %{url: String.t(), last_used_at: DateTime.t() | nil}
-          ],
-          non_neg_integer()
+          [%{url: String.t(), last_used_at: DateTime.t() | nil}],
+          non_neg_integer(),
+          [%{id: pos_integer(), name: String.t(), slug: String.t()}]
         ) :: series_info()
   defp build_series_info(
          %Series{} = series,
          chapter_count,
          source_urls \\ [],
-         missing_raw_count \\ 0
+         missing_raw_count \\ 0,
+         genres \\ []
        ) do
     meta = read_meta(series.slug)
     cover = find_cover_filename(series.slug)
@@ -563,8 +566,23 @@ defmodule RpdReader.Catalog do
       last_scraped_at: meta["last_scraped_at"],
       last_chapter: last_chapter,
       source_urls: source_urls,
-      missing_raw_count: missing_raw_count
+      missing_raw_count: missing_raw_count,
+      genres: genres
     }
+  end
+
+  @spec load_genres_by_series() :: %{
+          integer() => [%{id: integer(), name: String.t(), slug: String.t()}]
+        }
+  defp load_genres_by_series do
+    Repo.all(
+      from(sg in "series_genres",
+        join: g in "genres",
+        on: sg.genre_id == g.id,
+        select: %{series_id: sg.series_id, id: g.id, name: g.name, slug: g.slug}
+      )
+    )
+    |> Enum.group_by(& &1.series_id, &Map.take(&1, [:id, :name, :slug]))
   end
 
   @spec count_missing_raw_by_series() :: %{integer() => non_neg_integer()}

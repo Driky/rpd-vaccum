@@ -392,6 +392,19 @@ defmodule RpdReaderWeb.ScrapperLive do
                           else: ""} without raw data
                       </p>
                     <% end %>
+                    <%!-- Genre tags --%>
+                    <%= if s.genres != [] do %>
+                      <div class="flex flex-wrap gap-1 mt-1">
+                        <%= for g <- s.genres do %>
+                          <span
+                            class="text-xs px-1.5 py-0.5 rounded"
+                            style="background-color: var(--reader-border); color: var(--reader-fg-muted)"
+                          >
+                            {g.name}
+                          </span>
+                        <% end %>
+                      </div>
+                    <% end %>
                   </div>
 
                   <span class="text-xs" style="color: var(--reader-fg-muted)">

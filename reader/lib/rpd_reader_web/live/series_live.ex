@@ -349,6 +349,19 @@ defmodule RpdReaderWeb.SeriesLive do
           <% else %>
             <div class="pt-4" />
           <% end %>
+          <%!-- Genre tags --%>
+          <%= if @series.genres != [] do %>
+            <div class="px-6 pb-4 flex flex-wrap gap-1.5">
+              <%= for g <- @series.genres do %>
+                <span
+                  class="text-xs px-2 py-0.5 rounded-full"
+                  style="background-color: rgba(255,255,255,0.12); color: var(--reader-fg)"
+                >
+                  {g.name}
+                </span>
+              <% end %>
+            </div>
+          <% end %>
           <%!-- Action buttons --%>
           <div class="px-6 pb-6 flex flex-col gap-3">
             <.link
