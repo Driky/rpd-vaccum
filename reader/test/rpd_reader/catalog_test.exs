@@ -677,6 +677,18 @@ defmodule RpdReader.CatalogTest do
       assert String.contains?(updated.content_html, "New content")
     end
 
+    test "does not crash when content contains angle-bracket character names" do
+      series = series_fixture(%{slug: "earmark-crash", title: "Earmark Crash", format: "flat"})
+
+      # Content with a raw angle-bracket character name that confuses Earmark
+      # (the scrapper fix will prevent this in practice, but the reader must be defensive)
+      attrs = %{number: 678, title: "The Meeting", content: "<Gluttony> looked at the adventurer.", word_count: 6}
+
+      assert {:ok, chapter} = Catalog.upsert_scraped_chapter(series, attrs)
+      assert is_binary(chapter.content_html)
+      assert chapter.content_html != ""
+    end
+
     test "upsert does not duplicate: only one chapter exists after insert then update" do
       series = series_fixture(%{slug: "scrape-nodup", title: "No Dup", format: "flat"})
       attrs = %{number: 1, title: "Ch 1", content: "content", word_count: 1}
