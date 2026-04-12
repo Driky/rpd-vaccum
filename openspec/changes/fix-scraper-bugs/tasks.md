@@ -1,8 +1,8 @@
 ## 1. Scrapper — Escape angle-bracket text in _convert_inline
 
-- [ ] 1.1 Write a test for `_convert_inline` (or `get_chapter_content`) that verifies `&lt;CharacterName&gt;` in source HTML is extracted as `&lt;CharacterName&gt;` in the markdown content (not as a raw angle-bracket sequence)
-- [ ] 1.2 Update `_convert_inline` in `scrapper/src/scrapper/adapters/madara.py`: escape `<` → `&lt;` and `>` → `&gt;` in `NavigableString` content
-- [ ] 1.3 Run `uv run ruff check src/` and fix any issues; run full test suite; commit
+- [x] 1.1 Write a test for `_convert_inline` (or `get_chapter_content`) that verifies `&lt;CharacterName&gt;` in source HTML is extracted as `&lt;CharacterName&gt;` in the markdown content (not as a raw angle-bracket sequence)
+- [x] 1.2 Update `_convert_inline` in `scrapper/src/scrapper/adapters/madara.py`: escape `<` → `&lt;` and `>` → `&gt;` in `NavigableString` content
+- [x] 1.3 Run `uv run ruff check src/` and fix any issues; run full test suite; commit
 
 ## 2. Scrapper — Fix `list` CLI command adapter routing
 

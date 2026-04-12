@@ -160,7 +160,7 @@ def _convert_inline(tag: object) -> str:
     parts = []
     for child in tag.children:  # type: ignore[union-attr]
         if isinstance(child, NavigableString):
-            parts.append(str(child))
+            parts.append(str(child).replace("<", "&lt;").replace(">", "&gt;"))
         elif isinstance(child, Tag):
             inner = _convert_inline(child)
             if child.name == "em":
