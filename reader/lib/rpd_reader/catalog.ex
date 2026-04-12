@@ -12,6 +12,8 @@ defmodule RpdReader.Catalog do
 
   import Ecto.Query, warn: false
 
+  require Logger
+
   alias RpdReader.Catalog.{Chapter, Series, SeriesSource, Volume}
   alias RpdReader.Repo
 
@@ -358,7 +360,15 @@ defmodule RpdReader.Catalog do
     word_count = attrs[:word_count] || attrs["word_count"] || 0
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    {:ok, content_html, _} = Earmark.as_html(content)
+    content_html =
+      case Earmark.as_html(content) do
+        {:ok, html, _} ->
+          html
+
+        {:error, html, errors} ->
+          Logger.warning("Earmark errors in scraped chapter: #{inspect(errors)}")
+          html
+      end
 
     insert_attrs = %{
       "series_id" => series.id,

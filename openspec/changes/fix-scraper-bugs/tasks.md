@@ -12,9 +12,9 @@
 
 ## 3. Reader — Make upsert_scraped_chapter defensive against Earmark errors
 
-- [ ] 3.1 Write a test for `Catalog.upsert_scraped_chapter/2` where the content includes a paragraph-starting `<CharacterName>` sequence; assert the function returns `{:ok, chapter}` (no crash) and the stored `content_html` is non-empty
-- [ ] 3.2 Replace the bare match `{:ok, content_html, _} = Earmark.as_html(content)` at `catalog.ex:361` with a `case` expression that handles both `:ok` and `:error`, logging via `Logger.warning` on error
-- [ ] 3.3 Run `mix precommit`; commit
+- [x] 3.1 Write a test for `Catalog.upsert_scraped_chapter/2` where the content includes a paragraph-starting `<CharacterName>` sequence; assert the function returns `{:ok, chapter}` (no crash) and the stored `content_html` is non-empty
+- [x] 3.2 Replace the bare match `{:ok, content_html, _} = Earmark.as_html(content)` at `catalog.ex:361` with a `case` expression that handles both `:ok` and `:error`, logging via `Logger.warning` on error
+- [x] 3.3 Run `mix precommit`; commit
 
 ## 4. Reader — Remove duplicate chapter log entry in ScrapperLive
 

@@ -682,7 +682,12 @@ defmodule RpdReader.CatalogTest do
 
       # Content with a raw angle-bracket character name that confuses Earmark
       # (the scrapper fix will prevent this in practice, but the reader must be defensive)
-      attrs = %{number: 678, title: "The Meeting", content: "<Gluttony> looked at the adventurer.", word_count: 6}
+      attrs = %{
+        number: 678,
+        title: "The Meeting",
+        content: "<Gluttony> looked at the adventurer.",
+        word_count: 6
+      }
 
       assert {:ok, chapter} = Catalog.upsert_scraped_chapter(series, attrs)
       assert is_binary(chapter.content_html)
