@@ -6,9 +6,9 @@
 
 ## 2. Scrapper — Fix `list` CLI command adapter routing
 
-- [ ] 2.1 Write a test asserting that `scrapper list <madara-url>` uses `MadaraClient` (parallel to the existing routing test for `scrape`)
-- [ ] 2.2 Replace `RapidClient()` with `_make_client(url)` in the `list` command at `scrapper/src/scrapper/cli.py:216`
-- [ ] 2.3 Run `uv run ruff check src/` and full test suite; commit
+- [x] 2.1 Write a test asserting that `scrapper list <madara-url>` uses `MadaraClient` (parallel to the existing routing test for `scrape`)
+- [x] 2.2 Replace `RapidClient()` with `_make_client(url)` in the `list` command at `scrapper/src/scrapper/cli.py:216`
+- [x] 2.3 Run `uv run ruff check src/` and full test suite; commit
 
 ## 3. Reader — Make upsert_scraped_chapter defensive against Earmark errors
 

@@ -213,7 +213,7 @@ def scrape(url: str, delay: float, last: int, slug_override: str | None) -> None
 @click.argument("url")
 def list_chapters(url: str) -> None:
     """List all chapters of a series without downloading."""
-    with RapidClient() as client:
+    with _make_client(url) as client:
         series_id, slug = _resolve_series(client, url)
         chapters = client.list_chapters(series_id)
 
