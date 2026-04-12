@@ -157,6 +157,18 @@ CHAPTER_HTML_WITH_EMPTY_P = """
 </body></html>
 """
 
+# &lt;Gluttony&gt; in source HTML → decoded by BeautifulSoup to <Gluttony> in NavigableString
+CHAPTER_HTML_WITH_ANGLE_BRACKET_NAME = """
+<html><body>
+  <div class="reading-content">
+    <div class="text-left">
+      <p>&lt;Gluttony&gt; stared at the adventurer.</p>
+      <p>Normal paragraph.</p>
+    </div>
+  </div>
+</body></html>
+"""
+
 
 class TestGetChapterContent:
     def test_paragraphs_joined_with_double_newline(self):
@@ -190,6 +202,33 @@ class TestGetChapterContent:
         content = client.get_chapter_content("https://webnoveltranslations.com/novel/traigs/chapter-1/")
 
         assert content == "Real content.\n\nMore content."
+
+
+class TestConvertInlineEscaping:
+    def test_angle_bracket_character_name_preserved_as_html_entity(self):
+        """&lt;CharacterName&gt; in source HTML must appear as &lt;CharacterName&gt; in markdown."""
+        client, session = _make_client()
+        session.get.return_value = _make_response(CHAPTER_HTML_WITH_ANGLE_BRACKET_NAME)
+
+        content = client.get_chapter_content(
+            "https://webnoveltranslations.com/novel/traigs/chapter-678/"
+        )
+
+        assert "&lt;Gluttony&gt;" in content
+        assert "<Gluttony>" not in content
+
+    def test_angle_bracket_at_paragraph_start_preserved(self):
+        """Character name at the start of a paragraph is also escaped."""
+        client, session = _make_client()
+        session.get.return_value = _make_response(CHAPTER_HTML_WITH_ANGLE_BRACKET_NAME)
+
+        content = client.get_chapter_content(
+            "https://webnoveltranslations.com/novel/traigs/chapter-678/"
+        )
+
+        # The paragraph starts with &lt;Gluttony&gt;
+        first_para = content.split("\n\n")[0]
+        assert first_para.startswith("&lt;Gluttony&gt;")
 
 
 class TestGetSeriesMeta:
