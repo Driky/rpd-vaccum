@@ -153,11 +153,11 @@
 
 ## 16. Post-deploy bug fixes (found during prod smoke test)
 
-- [ ] 16.1 Write test: `fetch_missing_raw` event on a series whose chapters have no parsed chapter list shows an error flash (not "No chapters missing raw data") and enqueues no jobs
-- [ ] 16.2 Fix `find_missing_raw_chapters/1` to return `{:no_chapter_list, count}` when chapters are missing raws but no `scrape_parsed_results` chapter_list row exists; update event handler to show clear error
-- [ ] 16.3 Add `migrate_read_chapters/1` to `priv/scripts/migrate_sqlite_to_postgres.exs`; migrate `read_chapters` rows idempotently from SQLite (168 rows found in prod)
-- [ ] 16.4 Run updated migration script on prod server to restore read progress; verify count matches
-- [ ] 16.5 Run `mix precommit`; commit
+- [x] 16.1 Write test: `fetch_missing_raw` event on a series whose chapters have no parsed chapter list shows an error flash (not "No chapters missing raw data") and enqueues no jobs
+- [x] 16.2 Fix `find_missing_raw_chapters/1` to return `{:no_chapter_list, count}` when chapters are missing raws but no `scrape_parsed_results` chapter_list row exists; update event handler to show clear error
+- [x] 16.3 Add targeted `priv/scripts/backfill_read_chapters.exs`; idempotent upsert on `(user_id, chapter_id)`; note: `exqlite` is `:dev`-only so run locally via SSH tunnel to prod Postgres
+- [x] 16.4 Ran via SQL pipe: `cat backfill_read_chapters.sql | ssh ... docker exec -i postgres psql ...`; verified 168/168 rows in prod Postgres (Ecto tunnel approach hit pool exhaustion from running app)
+- [x] 16.5 Run `mix precommit`; commit tasks.md
 
 ## 15. Deploy infrastructure
 
