@@ -108,18 +108,18 @@
 
 ## 11. ScrapperLive — Port removal and job dispatch
 
-- [ ] 11.1 Write tests: scrape form submit inserts a `ScrapeSeriesPage` Oban job; no `Port.open` is called
-- [ ] 11.2 Remove all Port-based code from `ScrapperLive`: `Port.open`, JSONL parsing, `handle_info({port, {:data, ...}})`, `handle_info({port, {:exit_status, ...}})`, `scrapper_executable/0`
-- [ ] 11.3 Implement job dispatch in `ScrapperLive`: on submit, insert `ScrapeSeriesPage` job; store coordinator job id; subscribe to `"scrape:job:#{id}"` PubSub topic; commit tests then code
-- [ ] 11.4 Write tests for PubSub handling: `{:scrape_log, _, %{message: m}}` appends to scrape_log; `{:job_state, _, :completed}` updates scrape_status
-- [ ] 11.5 Implement `handle_info` clauses for PubSub log and state events; commit tests then code
-- [ ] 11.6 Write tests for mount rehydration: when URL params include an active job id, existing `scrape_job_logs` rows are loaded; PubSub subscription is established
-- [ ] 11.7 Implement log rehydration on mount; commit tests then code
-- [ ] 11.8 Write tests for raw data health: series card shows count of chapters without raw data; "Fetch missing raw" button enqueues `FetchChapterContent` only for missing chapters
-- [ ] 11.9 Implement raw data health count and "Fetch missing raw" button in series card template; commit tests then code
-- [ ] 11.10 Add active Oban job count to series cards (executing + available jobs for the series)
-- [ ] 11.11 Implement re-parse disabled state in series card controls: re-parse control disabled with tooltip when no raw data row exists
-- [ ] 11.12 Run `mix precommit`; commit
+- [x] 11.1 Write tests: scrape form submit inserts a `ScrapeSeriesPage` Oban job; no `Port.open` is called
+- [x] 11.2 Remove all Port-based code from `ScrapperLive`: `Port.open`, JSONL parsing, `handle_info({port, {:data, ...}})`, `handle_info({port, {:exit_status, ...}})`, `scrapper_executable/0`
+- [x] 11.3 Implement job dispatch in `ScrapperLive`: on submit, insert `ScrapeSeriesPage` job; store coordinator job id; subscribe to `"scrape:job:#{id}"` PubSub topic; commit tests then code
+- [x] 11.4 Write tests for PubSub handling: `{:scrape_log, _, %{message: m}}` appends to scrape_log; `{:job_state, _, :completed}` updates scrape_status
+- [x] 11.5 Implement `handle_info` clauses for PubSub log and state events; commit tests then code
+- [x] 11.6 Write tests for mount rehydration: when URL params include an active job id, existing `scrape_job_logs` rows are loaded; PubSub subscription is established
+- [x] 11.7 Implement log rehydration on mount; commit tests then code
+- [x] 11.8 Write tests for raw data health: series card shows count of chapters without raw data; "Fetch missing raw" button enqueues `FetchChapterContent` only for missing chapters
+- [x] 11.9 Implement raw data health count and "Fetch missing raw" button in series card template; commit tests then code
+- [x] 11.10 Add active Oban job count to series cards (executing + available jobs for the series)
+- [x] 11.11 Implement re-parse disabled state in series card controls: re-parse control disabled with tooltip when no raw data row exists
+- [x] 11.12 Run `mix precommit`; commit
 
 ## 12. JobsLive — jobs management page
 
