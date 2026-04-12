@@ -136,11 +136,11 @@
 
 ## 13. Genre tags on series cards
 
-- [ ] 13.1 Write tests for `Catalog.list_series/0` including `genres` field: genres preloaded via `series_genres` join; empty list for series with no genres
-- [ ] 13.2 Update `Catalog.list_series/0` and `series_info` typespec to include `genres: [%{id, name, slug}]`; run `mix precommit`; commit tests then code
-- [ ] 13.3 Add genre tags to `ScrapperLive` series card template (shown when genres non-empty)
-- [ ] 13.4 Add genre tags to `SeriesLive` series list template
-- [ ] 13.5 Run `mix precommit`; commit
+- [x] 13.1 Write tests for `Catalog.list_series/0` including `genres` field: genres preloaded via `series_genres` join; empty list for series with no genres
+- [x] 13.2 Update `Catalog.list_series/0` and `series_info` typespec to include `genres: [%{id, name, slug}]`; run `mix precommit`; commit tests then code
+- [x] 13.3 Add genre tags to `ScrapperLive` series card template (shown when genres non-empty)
+- [x] 13.4 Add genre tags to `SeriesLive` series list template
+- [x] 13.5 Run `mix precommit`; commit
 
 ## 14. SQLite → Postgres migration script
 
