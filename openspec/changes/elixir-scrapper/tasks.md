@@ -6,10 +6,10 @@
 
 ## 1. Remove Python scrapper
 
-- [ ] 1.1 Delete the `scrapper/` directory entirely
-- [ ] 1.2 Remove the Python runtime layer from `Dockerfile` (python3, pip, beautifulsoup4, curl_cffi, click, rich, pymupdf, scrapper COPY, and the `/usr/local/bin/scrapper` wrapper); remove the `data/` volume reference (SQLite)
-- [ ] 1.3 Remove the `python` job (ruff check) from `.github/workflows/ci.yml`
-- [ ] 1.4 Verify no Elixir code references the `scrapper` binary or Port-based scraping; run `mix compile` to confirm
+- [x] 1.1 Delete the `scrapper/` directory entirely
+- [x] 1.2 Remove the Python runtime layer from `Dockerfile` (python3, pip, beautifulsoup4, curl_cffi, click, rich, pymupdf, scrapper COPY, and the `/usr/local/bin/scrapper` wrapper); remove the `data/` volume reference (SQLite)
+- [x] 1.3 Remove the `python` job (ruff check) from `.github/workflows/ci.yml`
+- [x] 1.4 Verify no Elixir code references the `scrapper` binary or Port-based scraping; run `mix compile` to confirm
 
 ## 2. Postgres + Oban setup
 

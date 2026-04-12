@@ -86,25 +86,3 @@ jobs:
       - name: Run tests
         run: mix test
 
-  # ── Python (scrapper/) ───────────────────────────────────────────────────────
-  python:
-    name: Python – ruff
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: scrapper
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        run: pip install uv
-
-      - name: Run Ruff
-        run: uv run ruff check src/
