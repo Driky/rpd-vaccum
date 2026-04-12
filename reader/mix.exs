@@ -72,7 +72,8 @@ defmodule RpdReader.MixProject do
       {:req, "~> 0.5"},
       {:floki, "~> 0.38"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:exqlite, "~> 0.23", only: :dev}
     ]
   end
 
