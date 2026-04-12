@@ -373,6 +373,53 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── Raw data health — no chapter list (task 16.1) ─────────────────────────
+
+  describe "raw data health — no chapter list" do
+    setup do
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{slug: "no-list-series", title: "No List", format: "flat"})
+        )
+
+      Catalog.add_source_url("no-list-series", "https://site.com/novel/no-list-series/")
+
+      Repo.insert!(%Chapter{
+        series_id: series.id,
+        global_number: 1,
+        title: "Ch 1",
+        content: "c1",
+        content_html: "<p>c1</p>",
+        source: "scraped"
+      })
+
+      {:ok, series: series}
+    end
+
+    test "'Fetch missing raw' shows error flash when no chapter list exists",
+         %{conn: conn, series: series} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element("[phx-click='fetch_missing_raw'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      assert render(view) =~ "scrape this series first"
+      refute_enqueued(worker: FetchChapterContent)
+    end
+
+    test "'Fetch missing raw' does not say 'No chapters missing raw data' when chapters lack raws",
+         %{conn: conn, series: series} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element("[phx-click='fetch_missing_raw'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      refute render(view) =~ "No chapters missing raw data"
+    end
+  end
+
   # ── Series card UI ────────────────────────────────────────────────────────
 
   describe "series card expand/collapse" do

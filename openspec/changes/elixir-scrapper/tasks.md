@@ -151,6 +151,14 @@
 - [x] 14.5 Test locally against a copy of production SQLite data; verify all counts match; fix any issues
 - [x] 14.6 Run `mix precommit`; commit
 
+## 16. Post-deploy bug fixes (found during prod smoke test)
+
+- [ ] 16.1 Write test: `fetch_missing_raw` event on a series whose chapters have no parsed chapter list shows an error flash (not "No chapters missing raw data") and enqueues no jobs
+- [ ] 16.2 Fix `find_missing_raw_chapters/1` to return `{:no_chapter_list, count}` when chapters are missing raws but no `scrape_parsed_results` chapter_list row exists; update event handler to show clear error
+- [ ] 16.3 Add `migrate_read_chapters/1` to `priv/scripts/migrate_sqlite_to_postgres.exs`; migrate `read_chapters` rows idempotently from SQLite (168 rows found in prod)
+- [ ] 16.4 Run updated migration script on prod server to restore read progress; verify count matches
+- [ ] 16.5 Run `mix precommit`; commit
+
 ## 15. Deploy infrastructure
 
 - [x] 15.1 Write `deploy/docker-compose.yml`: `postgres` service (image `postgres:16-alpine`, `pgdata` named volume, no host port mapping, healthcheck via `pg_isready`); `app` service (GHCR image, `depends_on: {postgres: {condition: service_healthy}}`, `DATABASE_URL` from compose env)

@@ -144,20 +144,26 @@ defmodule RpdReaderWeb.ScrapperLive do
   @impl Phoenix.LiveView
   def handle_event("fetch_missing_raw", %{"series-id" => series_id_str}, socket) do
     series_id = String.to_integer(series_id_str)
-    missing = find_missing_raw_chapters(series_id)
 
-    Enum.each(missing, fn args ->
-      FetchChapterContent.new(args) |> Oban.insert()
-    end)
+    socket =
+      case find_missing_raw_chapters(series_id) do
+        {:nothing_missing} ->
+          put_flash(socket, :info, "No chapters missing raw data")
 
-    count = length(missing)
+        {:no_chapter_list, count} ->
+          put_flash(
+            socket,
+            :error,
+            "#{count} chapter#{if count != 1, do: "s", else: ""} need raw data " <>
+              "but no chapter list found — scrape this series first to enable raw fetch"
+          )
 
-    msg =
-      if count == 0,
-        do: "No chapters missing raw data",
-        else: "Enqueued #{count} fetch job(s)"
+        {:ok, job_args} ->
+          Enum.each(job_args, fn args -> FetchChapterContent.new(args) |> Oban.insert() end)
+          put_flash(socket, :info, "Enqueued #{length(job_args)} fetch job(s)")
+      end
 
-    {:noreply, put_flash(socket, :info, msg)}
+    {:noreply, socket}
   end
 
   # PubSub: log event from a scrape worker
@@ -527,7 +533,8 @@ defmodule RpdReaderWeb.ScrapperLive do
     )
   end
 
-  @spec find_missing_raw_chapters(integer()) :: [map()]
+  @spec find_missing_raw_chapters(integer()) ::
+          {:nothing_missing} | {:no_chapter_list, pos_integer()} | {:ok, [map()]}
   defp find_missing_raw_chapters(series_id) do
     all_chapter_numbers =
       Repo.all(
@@ -549,9 +556,14 @@ defmodule RpdReaderWeb.ScrapperLive do
 
     missing_numbers = all_chapter_numbers -- existing_raw_numbers
 
-    if missing_numbers == [],
-      do: [],
-      else: chapters_from_parsed_list(series_id, missing_numbers)
+    if missing_numbers == [] do
+      {:nothing_missing}
+    else
+      case chapters_from_parsed_list(series_id, missing_numbers) do
+        [] -> {:no_chapter_list, length(missing_numbers)}
+        job_args -> {:ok, job_args}
+      end
+    end
   end
 
   @spec chapters_from_parsed_list(integer(), [integer()]) :: [map()]
