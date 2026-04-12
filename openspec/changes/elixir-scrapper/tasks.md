@@ -123,16 +123,16 @@
 
 ## 12. JobsLive — jobs management page
 
-- [ ] 12.1 Add `/jobs` route to `router.ex` (inside `require_authenticated_user` pipeline); add nav link
-- [ ] 12.2 Write tests for `JobsLive` mount: lists Oban jobs with worker type (short name), state badge, attempt count, inserted_at; sorted by inserted_at desc
-- [ ] 12.3 Implement `JobsLive` list view; commit tests then code
-- [ ] 12.4 Write tests for job detail view: existing `scrape_job_logs` rows loaded on mount; child jobs from `scrape_job_lineage` listed with state; Oban errors shown per attempt
-- [ ] 12.5 Implement `JobsLive` detail view; subscribe to `"scrape:job:#{id}"` on mount; commit tests then code
-- [ ] 12.6 Write tests for live log streaming in detail view: `{:scrape_log, ...}` PubSub event appends to log; `{:job_state, ...}` updates state badge
-- [ ] 12.7 Implement live log streaming and state update in detail view; commit tests then code
-- [ ] 12.8 Write tests for manual retry: "Retry" button visible only for `discarded` jobs; clicking it re-inserts the job with `attempt: 0`
-- [ ] 12.9 Implement manual retry; commit tests then code
-- [ ] 12.10 Run `mix precommit`; commit
+- [x] 12.1 Add `/jobs` route to `router.ex` (inside `require_authenticated_user` pipeline); add nav link
+- [x] 12.2 Write tests for `JobsLive` mount: lists Oban jobs with worker type (short name), state badge, attempt count, inserted_at; sorted by inserted_at desc
+- [x] 12.3 Implement `JobsLive` list view; commit tests then code
+- [x] 12.4 Write tests for job detail view: existing `scrape_job_logs` rows loaded on mount; child jobs from `scrape_job_lineage` listed with state; Oban errors shown per attempt
+- [x] 12.5 Implement `JobsLive` detail view; subscribe to `"scrape:job:#{id}"` on mount; commit tests then code
+- [x] 12.6 Write tests for live log streaming in detail view: `{:scrape_log, ...}` PubSub event appends to log; `{:job_state, ...}` updates state badge
+- [x] 12.7 Implement live log streaming and state update in detail view; commit tests then code
+- [x] 12.8 Write tests for manual retry: "Retry" button visible only for `discarded` jobs; clicking it re-inserts the job with `attempt: 0`
+- [x] 12.9 Implement manual retry; commit tests then code
+- [x] 12.10 Run `mix precommit`; commit
 
 ## 13. Genre tags on series cards
 
