@@ -29,7 +29,7 @@ config :rpd_reader,
   pdf_processor: RpdReader.PdfProcessor.Standard
 
 config :rpd_reader, RpdReader.Repo,
-  database: Path.expand("../rpd_reader.db", __DIR__),
+  adapter: Ecto.Adapters.Postgres,
   pool_size: 5
 
 # Mailer — configure adapter per environment
@@ -79,6 +79,24 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+# Oban background job configuration
+config :rpd_reader, Oban,
+  repo: RpdReader.Repo,
+  queues: [
+    rapid_fetch: 2,
+    madara_fetch: 3,
+    discovery: 1,
+    parse: 20,
+    store: 10
+  ],
+  plugins: [
+    Oban.Plugins.Pruner,
+    {Oban.Plugins.Cron,
+     crontab: [
+       {"@daily", RpdReader.Scrapper.Workers.LogRetention}
+     ]}
+  ]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

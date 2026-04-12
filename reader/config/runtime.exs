@@ -20,6 +20,16 @@ if System.get_env("PHX_SERVER") do
   config :rpd_reader, RpdReaderWeb.Endpoint, server: true
 end
 
+# Allow DATABASE_URL to override the Repo config in any environment.
+# This is used by the SQLite→Postgres migration script (priv/scripts/) which
+# needs to target a remote Postgres while running under MIX_ENV=dev.
+# Normal dev usage is unaffected because DATABASE_URL is not set by default.
+if database_url = System.get_env("DATABASE_URL") do
+  config :rpd_reader, RpdReader.Repo,
+    adapter: Ecto.Adapters.Postgres,
+    url: database_url
+end
+
 config :rpd_reader, RpdReaderWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
@@ -41,14 +51,17 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  database_path =
-    System.get_env("DATABASE_PATH") ||
+  database_url =
+    System.get_env("DATABASE_URL") ||
       raise """
-      environment variable DATABASE_PATH is missing.
-      For example: /var/lib/rpd_reader/rpd_reader.db
+      environment variable DATABASE_URL is missing.
+      Example: ecto://user:password@hostname/database
       """
 
-  config :rpd_reader, RpdReader.Repo, database: database_path
+  config :rpd_reader, RpdReader.Repo,
+    adapter: Ecto.Adapters.Postgres,
+    url: database_url,
+    pool_size: String.to_integer(System.get_env("POOL_SIZE", "10"))
 
   host = System.get_env("PHX_HOST") || "example.com"
 

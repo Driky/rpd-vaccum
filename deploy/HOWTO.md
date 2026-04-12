@@ -24,10 +24,10 @@ ssh ubuntu@driky.lol -p 7777 "
   sudo adduser --disabled-password --gecos '' rpd-deploy 2>/dev/null || true
   sudo usermod -aG docker rpd-deploy
   sudo mkdir -p /home/rpd-deploy/.ssh /home/rpd-deploy/rpd-vaccum \
-               /home/rpd-deploy/data /home/rpd-deploy/chapters
+               /home/rpd-deploy/chapters
   sudo chown -R rpd-deploy:rpd-deploy /home/rpd-deploy/.ssh \
                /home/rpd-deploy/rpd-vaccum
-  sudo chown -R 1001:1001 /home/rpd-deploy/data /home/rpd-deploy/chapters
+  sudo chown -R 1001:1001 /home/rpd-deploy/chapters
   sudo chmod 700 /home/rpd-deploy/.ssh
   printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
     'rpd-deploy ALL=(ALL) NOPASSWD: /bin/systemctl start rpd-vaccum' \
@@ -43,9 +43,8 @@ ssh ubuntu@driky.lol -p 7777 "
 "
 ```
 
-> **Note:** `data/` and `chapters/` must be owned by UID 1001 (the container
-> user `rpd-reader`). systemd's `User=rpd-deploy` (UID 1004) is irrelevant
-> for volume mounts.
+> **Note:** `chapters/` must be owned by UID 1001 (the container user
+> `rpd-reader`). The old `data/` directory (SQLite) is no longer needed.
 
 ### 2 — Install deploy public key (as `ubuntu`)
 
@@ -71,17 +70,36 @@ ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "echo ok"
 
 ```bash
 SECRET_KEY_BASE=$(openssl rand -base64 48)
+POSTGRES_PASSWORD=$(openssl rand -base64 32)
 GHCR_TOKEN="ghp_…"   # classic PAT with read:packages
 
-printf 'SECRET_KEY_BASE=%s\nDATABASE_PATH=/app/data/rpd_reader.db\nPHX_HOST=homere.driky.lol\nPORT=4000\nHOST_PORT=4001\nGHCR_USER=driky\nGHCR_TOKEN=%s\n' \
-  "$SECRET_KEY_BASE" "$GHCR_TOKEN" \
+printf 'SECRET_KEY_BASE=%s\nDATABASE_URL=ecto://rpd_reader:%s@postgres/rpd_reader\nPOSTGRES_PASSWORD=%s\nPHX_HOST=homere.driky.lol\nPORT=4000\nHOST_PORT=4001\nGHCR_USER=driky\nGHCR_TOKEN=%s\n' \
+  "$SECRET_KEY_BASE" "$POSTGRES_PASSWORD" "$POSTGRES_PASSWORD" "$GHCR_TOKEN" \
   | ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
       "tee /home/rpd-deploy/rpd-vaccum/.env > /dev/null && chmod 600 /home/rpd-deploy/rpd-vaccum/.env"
 ```
 
-### 4 — Copy and enable the systemd unit (as `rpd-deploy`)
+**Required env vars:**
+
+| Variable | Description |
+|---|---|
+| `SECRET_KEY_BASE` | Phoenix session signing key (64 bytes hex) |
+| `DATABASE_URL` | Postgres connection URL (set to compose service) |
+| `POSTGRES_PASSWORD` | Password for the `rpd_reader` Postgres user |
+| `PHX_HOST` | Public hostname for LiveView websocket URLs |
+| `PORT` | Internal port the Phoenix app listens on (default 4000) |
+| `HOST_PORT` | Host port mapped to the app container (default 4001) |
+| `GHCR_USER` | GitHub username for GHCR auth |
+| `GHCR_TOKEN` | GitHub PAT with `read:packages` scope |
+| `FLARESOLVERR_URL` | Optional: FlareSolverr URL for Cloudflare bypass |
+
+### 4 — Copy compose file and service unit to server
 
 ```bash
+scp -i ~/.ssh/rpd_vaccum_deploy -P 7777 \
+  deploy/docker-compose.yml \
+  rpd-deploy@driky.lol:/home/rpd-deploy/rpd-vaccum/docker-compose.yml
+
 cat deploy/rpd-vaccum.service | \
   ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
     "sudo tee /etc/systemd/system/rpd-vaccum.service > /dev/null && \
@@ -101,7 +119,30 @@ gh secret set DEPLOY_HOST        --repo Driky/rpd-vaccum <<< "driky.lol"
 gh secret set DEPLOY_PORT        --repo Driky/rpd-vaccum <<< "7777"
 ```
 
-### 6 — Trigger first deployment
+### 6 — SQLite → Postgres migration (first deployment only)
+
+Before starting the full stack, run the data migration:
+
+```bash
+# a. Start Postgres alone on the server
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml up -d postgres"
+
+# b. Copy the SQLite database to a local temp location (adjust path)
+scp -i ~/.ssh/rpd_vaccum_deploy -P 7777 \
+  rpd-deploy@driky.lol:/home/rpd-deploy/data/rpd_reader.db /tmp/rpd_reader_migration.db
+
+# c. Run migrations (apply Postgres schema)
+SQLITE_PATH=/tmp/rpd_reader_migration.db \
+DATABASE_URL="ecto://rpd_reader:<POSTGRES_PASSWORD>@driky.lol/rpd_reader" \
+  mix run reader/priv/scripts/migrate_sqlite_to_postgres.exs
+
+# d. Verify row counts match in the output — all lines should show ✓
+
+# e. Trigger first full deployment (see step 7 below)
+```
+
+### 7 — Trigger first deployment
 
 ```bash
 git commit --allow-empty -m "chore: trigger first production deployment"
@@ -109,12 +150,12 @@ git push
 gh run list --repo Driky/rpd-vaccum
 ```
 
-### 7 — Verify
+### 8 — Verify
 
 ```bash
 ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
-  "docker inspect --format='{{.State.Running}}' rpd-vaccum"
-# expect: true
+  "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml ps"
+# expect: both postgres and app containers are running
 
 curl -s -o /dev/null -w "%{http_code}" http://homere.driky.lol/
 # expect: 301 (SSL redirect) or 200
@@ -177,9 +218,9 @@ sudo nginx -t && sudo systemctl reload nginx
 ### Automatic deployment
 
 Every push to `main` triggers CI then CD:
-1. CI: format → credo → compile → dialyzer → ecto setup → tests + ruff
+1. CI: format → credo → compile → dialyzer → ecto setup → tests
 2. CD: builds Docker image → pushes to GHCR → syncs service file →
-   stop → daemon-reload → start
+   `docker compose pull && docker compose up -d`
 
 Monitor: `gh run list --repo Driky/rpd-vaccum`
 
@@ -195,56 +236,70 @@ ssh ubuntu@driky.lol -p 7777 "sudo systemctl restart rpd-vaccum"
 ssh ubuntu@driky.lol -p 7777 "sudo journalctl -u rpd-vaccum -f --no-pager"
 ```
 
-### Manual rollback to a specific image SHA
+### View container logs
 
 ```bash
-# Find SHA from GHCR or git log
-IMAGE="ghcr.io/driky/rpd-vaccum:<sha>"
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml logs --tail=100 app"
+```
+
+### Access Postgres (via docker exec)
+
+Postgres is NOT exposed on a host port. Access it through the container:
+```bash
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
+  "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml \
+   exec postgres psql -U rpd_reader rpd_reader"
+```
+
+### Postgres backup
+
+```bash
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
+  docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml \
+    exec -T postgres pg_dump -U rpd_reader rpd_reader \
+    > /home/rpd-deploy/rpd_reader_$(date +%Y%m%d).sql
+"
+# Copy backup locally:
+scp -i ~/.ssh/rpd_vaccum_deploy -P 7777 \
+  rpd-deploy@driky.lol:/home/rpd-deploy/rpd_reader_*.sql .
+```
+
+### Postgres restore
+
+```bash
+# Stop the app (keep postgres running)
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
+  docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml stop app
+"
+
+# Copy backup to server and restore
+scp -i ~/.ssh/rpd_vaccum_deploy -P 7777 backup.sql \
+  rpd-deploy@driky.lol:/tmp/restore.sql
 
 ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
-  docker pull $IMAGE
-  docker stop rpd-vaccum || true
-  docker rm rpd-vaccum || true
-  docker run --name rpd-vaccum --rm -d \
-    --env-file /home/rpd-deploy/rpd-vaccum/.env \
-    -p 4001:4000 \
-    -v /home/rpd-deploy/chapters:/app/chapters \
-    -v /home/rpd-deploy/data:/app/data \
-    $IMAGE
+  docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml \
+    exec -T postgres psql -U rpd_reader rpd_reader < /tmp/restore.sql
+"
+
+# Restart the app
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
+  docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml up -d app
 "
 ```
 
-### Running the scrapper
-
-Scraping is triggered from the `/scrapper` page in the reader UI (login required).
-The LiveView opens the scrapper as a subprocess, streams JSONL output, and writes
-chapters directly to the SQLite database — no restart needed.
-
-To scrape from the command line (e.g. for testing or automation):
+### Manual rollback to a specific image SHA
 
 ```bash
-# Inside running container — has access to /app/data (DB) via ScrapperLive
-docker exec rpd-vaccum scrapper scrape <url>
-```
-
-**Note:** The one-off `docker run` pattern requires mounting `/app/data` so the
-scrapper executable can be found, but chapter DB writes are handled by the reader
-process (ScrapperLive), not the scrapper itself. Use `docker exec` for manual runs.
-
-### Seeding from legacy Markdown files (historical import / disaster recovery)
-
-`SeedFromFiles` is no longer called automatically on startup. New chapters are
-written to the DB directly by the scrapper JSONL pipeline. Use the seed task
-only for initial historical import or recovery from a DB loss when `.md` files
-are still on disk:
-
-```bash
-docker run --rm \
-  --env-file /home/rpd-deploy/rpd-vaccum/.env \
-  -v /home/rpd-deploy/data:/app/data \
-  -v /home/rpd-deploy/chapters:/app/chapters \
-  ghcr.io/driky/rpd-vaccum:latest \
-  ./bin/rpd_reader eval "RpdReader.Release.migrate_and_seed()"
+# Edit docker-compose.yml on server to pin image tag, then restart
+IMAGE="ghcr.io/driky/rpd-vaccum:<sha>"
+ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol "
+  sed -i 's|ghcr.io/driky/rpd-vaccum:latest|${IMAGE}|' \
+    /home/rpd-deploy/rpd-vaccum/docker-compose.yml
+  docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml pull
+  sudo systemctl restart rpd-vaccum
+"
+# After recovery, reset image tag back to :latest
 ```
 
 ### FlareSolverr (Cloudflare bypass)
@@ -265,27 +320,28 @@ ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
    | sudo tee -a /home/rpd-deploy/rpd-vaccum/.env"
 ```
 
-**Verify reachability from inside the container:**
+**Verify reachability from inside the app container:**
 
 ```bash
-sudo docker exec rpd-vaccum \
-  curl -s -o /dev/null -w "%{http_code}" \
+docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml \
+  exec app curl -s -o /dev/null -w "%{http_code}" \
   http://172.17.0.1:8191/v1 -X POST \
   -H 'Content-Type: application/json' \
   -d '{"cmd":"request.get","url":"https://google.com","maxTimeout":10000}'
 # expect: 200
 ```
 
-**Test scrapper with FlareSolverr:**
+### Seeding from legacy Markdown files (historical import / disaster recovery)
+
+`SeedFromFiles` is no longer called automatically on startup. Use the seed task
+only for initial historical import or recovery from a DB loss when `.md` files
+are still on disk:
 
 ```bash
-sudo docker exec rpd-vaccum sh -c \
-  'FLARESOLVERR_URL=http://172.17.0.1:8191 PYTHONPATH=/app/scrapper/src \
-   python3 /app/scrapper/src/scrapper/cli.py scrape <url> 2>&1 | head -20'
+docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml \
+  run --rm app \
+  ./bin/rpd_reader eval "RpdReader.Release.migrate_and_seed()"
 ```
-
-When `FLARESOLVERR_URL` is set the scrapper prints
-`Solving Cloudflare challenge via FlareSolverr…` before starting.
 
 ### Adding chapters manually
 
@@ -301,9 +357,7 @@ ssh -i ~/.ssh/rpd_vaccum_deploy -p 7777 rpd-deploy@driky.lol \
   "sed -i 's/GHCR_TOKEN=.*/GHCR_TOKEN=ghp_NEW_TOKEN/' /home/rpd-deploy/rpd-vaccum/.env"
 
 # Also update the GitHub Actions secret
-gh secret set DEPLOY_HOST --repo Driky/rpd-vaccum <<< "driky.lol"   # no-op, just to verify gh works
-# Replace with:
-# echo "ghp_NEW_TOKEN" | gh secret set GHCR_TOKEN --repo Driky/rpd-vaccum  # if you have one
+# echo "ghp_NEW_TOKEN" | gh secret set GHCR_TOKEN --repo Driky/rpd-vaccum
 
 # Restart to pick up new token
 ssh ubuntu@driky.lol -p 7777 "sudo systemctl restart rpd-vaccum"

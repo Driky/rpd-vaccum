@@ -65,12 +65,15 @@ defmodule RpdReader.MixProject do
       {:earmark, "~> 1.4"},
       {:phoenix_ecto, "~> 4.6"},
       {:ecto_sql, "~> 3.13"},
-      {:ecto_sqlite3, "~> 0.22"},
+      {:postgrex, ">= 0.0.0"},
+      {:oban, "~> 2.18"},
       {:swoosh, "~> 1.24"},
       {:wax_, "~> 0.7"},
       {:req, "~> 0.5"},
+      {:floki, "~> 0.38"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false}
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:exqlite, "~> 0.23", only: :dev}
     ]
   end
 

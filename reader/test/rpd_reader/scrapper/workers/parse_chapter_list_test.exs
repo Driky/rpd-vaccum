@@ -1,0 +1,63 @@
+defmodule RpdReader.Scrapper.Workers.ParseChapterListTest do
+  use RpdReader.DataCase, async: false
+  use Oban.Testing, repo: RpdReader.Repo
+
+  import Ecto.Query
+  import RpdReader.CatalogFixtures
+
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.ParseChapterList
+
+  @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
+
+  setup do
+    series = series_fixture(%{slug: "test-parse-chapter-list"})
+
+    {:ok, raw} =
+      %ScrapeRawResult{}
+      |> ScrapeRawResult.changeset(%{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "chapter_list",
+        series_id: series.id,
+        adapter_module: @test_adapter,
+        url: "https://rapd.io/series/test-series",
+        raw_data: "[{\"chapter_number\":1}]",
+        fetched_at: DateTime.utc_now()
+      })
+      |> Repo.insert()
+
+    {:ok, series: series, raw: raw}
+  end
+
+  defp job_args(series, raw) do
+    %{"series_id" => series.id, "raw_result_id" => raw.id}
+  end
+
+  describe "perform/1" do
+    test "calls adapter's parse_chapter_list and inserts scrape_parsed_results row", %{
+      series: series,
+      raw: raw
+    } do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      assert :ok = ParseChapterList.perform(job)
+
+      parsed = Repo.one!(from(p in ScrapeParsedResult, where: p.raw_result_id == ^raw.id))
+      assert parsed.oban_job_id == job_id
+      assert is_list(parsed.parsed_data["chapters"])
+    end
+
+    test "enqueues SpawnChapterFetch job on success", %{series: series, raw: raw} do
+      job = %Oban.Job{id: System.unique_integer([:positive]), args: job_args(series, raw)}
+
+      :ok = ParseChapterList.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.SpawnChapterFetch,
+        args: %{"series_id" => series.id}
+      )
+    end
+  end
+end

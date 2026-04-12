@@ -1,0 +1,76 @@
+defmodule RpdReader.Scrapper.Workers.ParseSeriesMetaTest do
+  use RpdReader.DataCase, async: false
+  use Oban.Testing, repo: RpdReader.Repo
+
+  import Ecto.Query
+  import RpdReader.CatalogFixtures
+
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.ParseSeriesMeta
+
+  @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
+
+  setup do
+    series = series_fixture(%{slug: "test-parse-series-meta"})
+
+    {:ok, raw} =
+      %ScrapeRawResult{}
+      |> ScrapeRawResult.changeset(%{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "series_meta",
+        series_id: series.id,
+        adapter_module: @test_adapter,
+        url: "https://rapd.io/series/test-series",
+        raw_data: "<html>...</html>",
+        fetched_at: DateTime.utc_now()
+      })
+      |> Repo.insert()
+
+    {:ok, series: series, raw: raw}
+  end
+
+  defp job_args(series, raw) do
+    %{
+      "series_id" => series.id,
+      "raw_result_id" => raw.id
+    }
+  end
+
+  describe "perform/1" do
+    test "reads the raw result row and calls adapter's parse_series_meta", %{
+      series: series,
+      raw: raw
+    } do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      assert :ok = ParseSeriesMeta.perform(job)
+    end
+
+    test "inserts a scrape_parsed_results row linked to the raw result", %{
+      series: series,
+      raw: raw
+    } do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      :ok = ParseSeriesMeta.perform(job)
+
+      parsed = Repo.one!(from(p in ScrapeParsedResult, where: p.raw_result_id == ^raw.id))
+      assert parsed.oban_job_id == job_id
+      assert is_map(parsed.parsed_data)
+    end
+
+    test "enqueues StoreSeriesMeta job on success", %{series: series, raw: raw} do
+      job = %Oban.Job{id: System.unique_integer([:positive]), args: job_args(series, raw)}
+
+      :ok = ParseSeriesMeta.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.StoreSeriesMeta,
+        args: %{"series_id" => series.id}
+      )
+    end
+  end
+end

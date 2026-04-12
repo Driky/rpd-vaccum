@@ -12,6 +12,7 @@ defmodule RpdReader.Application do
       RpdReader.Repo,
       {DNSCluster, query: Application.get_env(:rpd_reader, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: RpdReader.PubSub},
+      {Oban, oban_config()},
       {RpdReader.Backup, []},
       RpdReaderWeb.Endpoint
     ]
@@ -20,6 +21,10 @@ defmodule RpdReader.Application do
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: RpdReader.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  defp oban_config do
+    Application.fetch_env!(:rpd_reader, Oban)
   end
 
   # Tell Phoenix to update the endpoint configuration

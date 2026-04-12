@@ -1,0 +1,67 @@
+defmodule RpdReader.Scrapper.Workers.StoreChapterContentTest do
+  use RpdReader.DataCase, async: false
+  use Oban.Testing, repo: RpdReader.Repo
+
+  import RpdReader.CatalogFixtures
+
+  alias RpdReader.Catalog
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.StoreChapterContent
+
+  @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
+
+  defp insert_pipeline_rows(series, content) do
+    {:ok, raw} =
+      %ScrapeRawResult{}
+      |> ScrapeRawResult.changeset(%{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "chapter_content",
+        series_id: series.id,
+        chapter_number: 1,
+        adapter_module: @test_adapter,
+        url: "https://example.com/chapter-1",
+        raw_data: "<html/>",
+        fetched_at: DateTime.utc_now()
+      })
+      |> Repo.insert()
+
+    {:ok, parsed} =
+      %ScrapeParsedResult{}
+      |> ScrapeParsedResult.changeset(%{
+        oban_job_id: System.unique_integer([:positive]),
+        raw_result_id: raw.id,
+        parsed_data: %{"content" => content},
+        parsed_at: DateTime.utc_now()
+      })
+      |> Repo.insert()
+
+    parsed
+  end
+
+  describe "perform/1" do
+    test "calls Catalog.upsert_scraped_chapter/2 with chapter data" do
+      series = series_fixture(%{slug: "store-chapter-content-upsert"})
+      parsed = insert_pipeline_rows(series, "# Chapter 1\n\nContent here.")
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "chapter_number" => 1,
+          "parsed_result_id" => parsed.id,
+          "chapter_title" => "Chapter 1"
+        }
+      }
+
+      :ok = StoreChapterContent.perform(job)
+
+      chapters = Catalog.list_chapters(series.slug)
+      assert Enum.any?(chapters, &(&1.number == 1))
+    end
+
+    test "is configured with max_attempts: 1" do
+      assert StoreChapterContent.__opts__()[:max_attempts] == 1
+    end
+  end
+end

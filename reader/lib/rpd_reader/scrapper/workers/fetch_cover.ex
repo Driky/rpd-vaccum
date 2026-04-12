@@ -1,0 +1,56 @@
+defmodule RpdReader.Scrapper.Workers.FetchCover do
+  @moduledoc """
+  Oban worker that fetches a series cover image.
+
+  Reads `cover_url` and `adapter_module` from job args, calls the adapter's
+  `fetch_cover/1`, persists the raw bytes to `scrape_raw_results` with
+  `artifact_type = 'cover'`, and enqueues `StoreCover`.
+  """
+
+  use Oban.Worker, queue: :rapid_fetch, max_attempts: 5
+
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.ScrapeRawResult
+  alias RpdReader.Scrapper.WorkerHelper
+
+  @impl Oban.Worker
+  def perform(%Oban.Job{id: job_id, args: args}) do
+    series_id = args["series_id"]
+    cover_url = args["cover_url"]
+    adapter_module = args["adapter_module"] |> String.to_existing_atom()
+
+    WorkerHelper.log(job_id, "info", "Fetching cover from #{cover_url}")
+
+    case adapter_module.fetch_cover(cover_url) do
+      {:ok, bytes, ext} ->
+        {:ok, raw} =
+          %ScrapeRawResult{}
+          |> ScrapeRawResult.changeset(%{
+            oban_job_id: job_id,
+            artifact_type: "cover",
+            series_id: series_id,
+            adapter_module: to_string(adapter_module),
+            url: cover_url,
+            raw_data: bytes,
+            fetched_at: DateTime.utc_now()
+          })
+          |> Repo.insert()
+
+        WorkerHelper.log(job_id, "info", "Cover bytes stored (id=#{raw.id}, ext=#{ext})")
+
+        {:ok, _} =
+          RpdReader.Scrapper.Workers.StoreCover.new(%{
+            "series_id" => series_id,
+            "raw_result_id" => raw.id,
+            "ext" => ext
+          })
+          |> Oban.insert()
+
+        :ok
+
+      {:error, reason} ->
+        WorkerHelper.log(job_id, "error", "Cover fetch failed: #{inspect(reason)}")
+        {:error, reason}
+    end
+  end
+end

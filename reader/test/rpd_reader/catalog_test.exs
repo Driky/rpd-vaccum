@@ -98,6 +98,83 @@ defmodule RpdReader.CatalogTest do
 
       assert info.source_urls == []
     end
+
+    test "genres is empty list for series with no genres" do
+      series_fixture(%{slug: "no-genres-series"})
+
+      [info] = Catalog.list_series()
+
+      assert info.genres == []
+    end
+
+    test "genres is preloaded via series_genres join" do
+      series = series_fixture(%{slug: "genre-series"})
+
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      {1, [%{id: genre_id}]} =
+        Repo.insert_all(
+          "genres",
+          [%{name: "Action", slug: "action", inserted_at: now, updated_at: now}],
+          returning: [:id]
+        )
+
+      Repo.insert_all("series_genres", [%{series_id: series.id, genre_id: genre_id}])
+
+      [info] = Catalog.list_series()
+
+      assert [%{id: ^genre_id, name: "Action", slug: "action"}] = info.genres
+    end
+
+    test "multiple genres are returned for a series" do
+      series = series_fixture(%{slug: "multi-genre-series"})
+
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      {2, genres} =
+        Repo.insert_all(
+          "genres",
+          [
+            %{name: "Action", slug: "action", inserted_at: now, updated_at: now},
+            %{name: "Fantasy", slug: "fantasy", inserted_at: now, updated_at: now}
+          ],
+          returning: [:id, :name, :slug]
+        )
+
+      Enum.each(genres, fn g ->
+        Repo.insert_all("series_genres", [%{series_id: series.id, genre_id: g.id}])
+      end)
+
+      [info] = Catalog.list_series()
+
+      genre_names = Enum.map(info.genres, & &1.name) |> Enum.sort()
+      assert genre_names == ["Action", "Fantasy"]
+    end
+
+    test "genres for one series do not appear on another series" do
+      series_a = series_fixture(%{slug: "series-a-genres"})
+      series_b = series_fixture(%{slug: "series-b-genres"})
+
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      {1, [%{id: genre_id}]} =
+        Repo.insert_all(
+          "genres",
+          [%{name: "Horror", slug: "horror", inserted_at: now, updated_at: now}],
+          returning: [:id]
+        )
+
+      Repo.insert_all("series_genres", [%{series_id: series_a.id, genre_id: genre_id}])
+
+      infos = Catalog.list_series() |> Enum.sort_by(& &1.slug)
+
+      [info_a, info_b] = infos
+      assert info_a.slug == "series-a-genres"
+      assert length(info_a.genres) == 1
+
+      assert info_b.slug == "series-b-genres"
+      assert info_b.genres == []
+    end
   end
 
   # ── get_series_meta/1 ──────────────────────────────────────────────────────

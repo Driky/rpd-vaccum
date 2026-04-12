@@ -32,7 +32,9 @@ defmodule RpdReader.Catalog do
           cover_hue: non_neg_integer(),
           last_scraped_at: String.t() | nil,
           last_chapter: non_neg_integer() | nil,
-          source_urls: [%{url: String.t(), last_used_at: DateTime.t() | nil}]
+          source_urls: [%{url: String.t(), last_used_at: DateTime.t() | nil}],
+          missing_raw_count: non_neg_integer(),
+          genres: [%{id: pos_integer(), name: String.t(), slug: String.t()}]
         }
 
   @type chapter_summary :: %{
@@ -73,12 +75,17 @@ defmodule RpdReader.Catalog do
       )
       |> Enum.group_by(& &1.series_id, &Map.take(&1, [:url, :last_used_at]))
 
+    missing_raw_by_series = count_missing_raw_by_series()
+    genres_by_series = load_genres_by_series()
+
     Repo.all(from(s in Series, order_by: s.slug))
     |> Enum.map(fn series ->
       build_series_info(
         series,
         Map.get(chapter_counts, series.id, 0),
-        Map.get(source_urls_by_series, series.id, [])
+        Map.get(source_urls_by_series, series.id, []),
+        Map.get(missing_raw_by_series, series.id, 0),
+        Map.get(genres_by_series, series.id, [])
       )
     end)
   end
@@ -529,10 +536,20 @@ defmodule RpdReader.Catalog do
 
   # ── Private helpers ───────────────────────────────────────────────────────
 
-  @spec build_series_info(Series.t(), non_neg_integer(), [
-          %{url: String.t(), last_used_at: DateTime.t() | nil}
-        ]) :: series_info()
-  defp build_series_info(%Series{} = series, chapter_count, source_urls \\ []) do
+  @spec build_series_info(
+          Series.t(),
+          non_neg_integer(),
+          [%{url: String.t(), last_used_at: DateTime.t() | nil}],
+          non_neg_integer(),
+          [%{id: pos_integer(), name: String.t(), slug: String.t()}]
+        ) :: series_info()
+  defp build_series_info(
+         %Series{} = series,
+         chapter_count,
+         source_urls \\ [],
+         missing_raw_count \\ 0,
+         genres \\ []
+       ) do
     meta = read_meta(series.slug)
     cover = find_cover_filename(series.slug)
     last_chapter = meta["last_chapter"] || max_global_number(series.id)
@@ -548,8 +565,46 @@ defmodule RpdReader.Catalog do
       cover_hue: slug_hue(series.slug),
       last_scraped_at: meta["last_scraped_at"],
       last_chapter: last_chapter,
-      source_urls: source_urls
+      source_urls: source_urls,
+      missing_raw_count: missing_raw_count,
+      genres: genres
     }
+  end
+
+  @spec load_genres_by_series() :: %{
+          integer() => [%{id: integer(), name: String.t(), slug: String.t()}]
+        }
+  defp load_genres_by_series do
+    Repo.all(
+      from(sg in "series_genres",
+        join: g in "genres",
+        on: sg.genre_id == g.id,
+        select: %{series_id: sg.series_id, id: g.id, name: g.name, slug: g.slug}
+      )
+    )
+    |> Enum.group_by(& &1.series_id, &Map.take(&1, [:id, :name, :slug]))
+  end
+
+  @spec count_missing_raw_by_series() :: %{integer() => non_neg_integer()}
+  defp count_missing_raw_by_series do
+    total_by_series =
+      Repo.all(from(c in Chapter, group_by: c.series_id, select: {c.series_id, count(c.id)}))
+      |> Map.new()
+
+    with_raw_by_series =
+      Repo.all(
+        from(r in "scrape_raw_results",
+          where: r.artifact_type == "chapter_content" and not is_nil(r.chapter_number),
+          group_by: r.series_id,
+          select: {r.series_id, count(r.id)}
+        )
+      )
+      |> Map.new()
+
+    Map.new(total_by_series, fn {series_id, total} ->
+      with_raw = Map.get(with_raw_by_series, series_id, 0)
+      {series_id, max(0, total - with_raw)}
+    end)
   end
 
   @spec max_global_number(integer()) :: non_neg_integer() | nil

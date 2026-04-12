@@ -30,17 +30,19 @@ defmodule RpdReader.Repo.Migrations.MigrateReadChaptersToChapterId do
     drop_if_exists unique_index(:read_chapters, [:user_id, :series_slug, :chapter_number])
     drop_if_exists index(:read_chapters, [:user_id, :series_slug])
 
-    # Step 6: Drop old columns (defensive — some may not exist in all environments
-    # depending on which earlier migrations ran and what their state was at the time)
-    existing =
-      repo().query!("PRAGMA table_info(read_chapters)").rows
-      |> Enum.map(fn [_, name | _] -> name end)
-      |> MapSet.new()
-
+    # Step 6: Drop old columns using information_schema (Postgres-compatible)
     for col <- ~w(global_number series_id series_slug chapter_number) do
-      if MapSet.member?(existing, col) do
-        execute("ALTER TABLE read_chapters DROP COLUMN #{col}")
-      end
+      execute("""
+      DO $$
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'read_chapters' AND column_name = '#{col}'
+        ) THEN
+          ALTER TABLE read_chapters DROP COLUMN #{col};
+        END IF;
+      END $$;
+      """)
     end
   end
 

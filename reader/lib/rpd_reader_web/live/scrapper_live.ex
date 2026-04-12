@@ -3,31 +3,23 @@ defmodule RpdReaderWeb.ScrapperLive do
   Dedicated page for managing series scraping.
 
   Displays all scraped series with their metadata (cover, title, synopsis,
-  chapter count) and allows triggering a new scrape by submitting a series URL.
+  chapter count, raw data health) and allows triggering a new scrape by
+  submitting a series URL.
 
-  The scrapper process runs via Port.open so output is streamed line-by-line
-  back to the LiveView in real time. Each line is parsed as JSON (JSONL format):
-
-  - `{"type":"log","message":"..."}` — progress message shown in the log
-  - `{"type":"series","slug":"...","title":"...","synopsis":"..."}` — upsert series in DB
-  - `{"type":"chapter","number":N,"title":"...","content":"...","word_count":N}` — write chapter to DB
-  - `{"type":"done","total":N,"new":N,"skipped":N}` — completion summary
-  - `{"type":"error","message":"..."}` — failure message
-
-  Non-JSON lines are appended to the log as-is (safe fallback).
-
-  Before opening the Port, ScrapperLive queries the highest chapter number
-  already in the DB for the series slug and passes `--last N` to the scrapper,
-  so only new chapters are downloaded.
-
-  The command is auto-detected:
-  - In production the `scrapper` wrapper is on PATH.
-  - In dev the `uv run scrapper` invocation is used as a fallback.
+  Scraping is handled entirely by Oban workers via `ScrapeSeriesPage`. After
+  dispatch, the view subscribes to PubSub on `"scrape:job:<id>"` to stream
+  live log and status events. When the user reloads with `?job_id=<id>` in
+  the URL, existing log rows are loaded from `scrape_job_logs` for rehydration.
   """
 
   use RpdReaderWeb, :live_view
 
+  import Ecto.Query, warn: false
+
   alias RpdReader.Catalog
+  alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, ScrapeSeriesPage}
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -38,13 +30,27 @@ defmodule RpdReaderWeb.ScrapperLive do
      |> assign(:form, to_form(%{"url" => ""}, as: :scrape))
      |> assign(:scrape_status, :idle)
      |> assign(:scrape_log, [])
-     |> assign(:scrape_port, nil)
-     |> assign(:scrape_url, nil)
-     |> assign(:current_series, nil)
+     |> assign(:coordinator_job_id, nil)
      |> assign(:expanded_series_slug, nil)}
   end
 
   @impl Phoenix.LiveView
+  def handle_params(%{"job_id" => job_id_str}, _uri, socket) do
+    coordinator_job_id = String.to_integer(job_id_str)
+
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_job_id}")
+    end
+
+    logs = load_job_logs(coordinator_job_id)
+
+    {:noreply,
+     socket
+     |> assign(:coordinator_job_id, coordinator_job_id)
+     |> assign(:scrape_log, logs)
+     |> assign(:scrape_status, :running)}
+  end
+
   def handle_params(_params, _uri, socket) do
     {:noreply, socket}
   end
@@ -56,33 +62,26 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "Please enter a series URL")}
     else
-      slug =
-        url
-        |> URI.parse()
-        |> Map.get(:path, "")
-        |> String.split("/")
-        |> List.last()
-        |> String.trim()
+      slug = extract_slug(url)
 
-      last_n = Catalog.last_chapter_number(slug)
+      {:ok, job} =
+        ScrapeSeriesPage.new(%{
+          "series_url" => url,
+          "slug_override" => slug
+        })
+        |> Oban.insert()
 
-      {exec, base_args} = scrapper_executable()
-      full_args = base_args ++ ["scrape", url, "--last", to_string(last_n)]
-
-      port =
-        Port.open(
-          {:spawn_executable, exec},
-          [:binary, :exit_status, {:line, 524_288}, :stderr_to_stdout, {:args, full_args}]
-        )
+      if connected?(socket) do
+        Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
+      end
 
       {:noreply,
        socket
        |> assign(:scrape_status, :running)
        |> assign(:scrape_log, [])
-       |> assign(:scrape_port, port)
-       |> assign(:scrape_url, url)
-       |> assign(:current_series, nil)
-       |> assign(:form, to_form(%{"url" => url}, as: :scrape))}
+       |> assign(:coordinator_job_id, job.id)
+       |> assign(:form, to_form(%{"url" => url}, as: :scrape))
+       |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")}
     end
   end
 
@@ -95,28 +94,24 @@ defmodule RpdReaderWeb.ScrapperLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_event(
-        "rescrape",
-        %{"url" => url, "slug" => slug, "last" => last_str},
-        socket
-      ) do
-    last_n = String.to_integer(last_str)
-    {exec, base_args} = scrapper_executable()
-    full_args = base_args ++ ["scrape", url, "--last", to_string(last_n), "--slug", slug]
+  def handle_event("rescrape", %{"url" => url, "slug" => slug}, socket) do
+    {:ok, job} =
+      ScrapeSeriesPage.new(%{
+        "series_url" => url,
+        "slug_override" => slug
+      })
+      |> Oban.insert()
 
-    port =
-      Port.open(
-        {:spawn_executable, exec},
-        [:binary, :exit_status, {:line, 524_288}, :stderr_to_stdout, {:args, full_args}]
-      )
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
+    end
 
     {:noreply,
      socket
      |> assign(:scrape_status, :running)
      |> assign(:scrape_log, [])
-     |> assign(:scrape_port, port)
-     |> assign(:scrape_url, url)
-     |> assign(:current_series, nil)}
+     |> assign(:coordinator_job_id, job.id)
+     |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")}
   end
 
   @impl Phoenix.LiveView
@@ -126,51 +121,76 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "URL cannot be empty")}
     else
-      last_n = Catalog.last_chapter_number(slug)
-      {exec, base_args} = scrapper_executable()
-      full_args = base_args ++ ["scrape", url, "--last", to_string(last_n), "--slug", slug]
+      {:ok, job} =
+        ScrapeSeriesPage.new(%{
+          "series_url" => url,
+          "slug_override" => slug
+        })
+        |> Oban.insert()
 
-      port =
-        Port.open(
-          {:spawn_executable, exec},
-          [:binary, :exit_status, {:line, 524_288}, :stderr_to_stdout, {:args, full_args}]
-        )
+      if connected?(socket) do
+        Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
+      end
 
       {:noreply,
        socket
        |> assign(:scrape_status, :running)
        |> assign(:scrape_log, [])
-       |> assign(:scrape_port, port)
-       |> assign(:scrape_url, url)
-       |> assign(:current_series, nil)}
+       |> assign(:coordinator_job_id, job.id)
+       |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")}
     end
   end
 
-  # Incoming line from the scrapper process — parse as JSONL and dispatch by type
   @impl Phoenix.LiveView
-  def handle_info({port, {:data, {:eol, line}}}, %{assigns: %{scrape_port: port}} = socket) do
-    socket = dispatch_line(line, socket)
-    {:noreply, socket}
+  def handle_event("fetch_missing_raw", %{"series-id" => series_id_str}, socket) do
+    series_id = String.to_integer(series_id_str)
+    missing = find_missing_raw_chapters(series_id)
+
+    Enum.each(missing, fn args ->
+      FetchChapterContent.new(args) |> Oban.insert()
+    end)
+
+    count = length(missing)
+
+    msg =
+      if count == 0,
+        do: "No chapters missing raw data",
+        else: "Enqueued #{count} fetch job(s)"
+
+    {:noreply, put_flash(socket, :info, msg)}
   end
 
-  # Partial line (buffer overflow) — discard
-  def handle_info({port, {:data, {:noeol, _}}}, %{assigns: %{scrape_port: port}} = socket) do
-    {:noreply, socket}
+  # PubSub: log event from a scrape worker
+  @impl Phoenix.LiveView
+  def handle_info(
+        {:scrape_log, job_id, %{message: message}},
+        %{assigns: %{coordinator_job_id: job_id}} = socket
+      ) do
+    {:noreply, append_log(socket, message)}
   end
 
-  # Process exited
-  def handle_info({port, {:exit_status, code}}, %{assigns: %{scrape_port: port}} = socket) do
-    status =
-      if code == 0,
-        do: {:done, :ok, "Scraping completed successfully."},
-        else: {:done, :error, "Scraping failed (exit code #{code})."}
+  # PubSub: job state change
+  def handle_info(
+        {:job_state, job_id, state},
+        %{assigns: %{coordinator_job_id: job_id}} = socket
+      ) do
+    new_status =
+      case state do
+        :completed -> {:done, :ok, "Scraping completed."}
+        :discarded -> {:done, :error, "Scraping failed (job discarded)."}
+        _ -> socket.assigns.scrape_status
+      end
 
-    {:noreply,
-     socket
-     |> assign(:scrape_status, status)
-     |> assign(:scrape_port, nil)
-     |> assign(:current_series, nil)
-     |> assign(:series, Catalog.list_series())}
+    updated =
+      if new_status != socket.assigns.scrape_status do
+        socket
+        |> assign(:scrape_status, new_status)
+        |> assign(:series, Catalog.list_series())
+      else
+        socket
+      end
+
+    {:noreply, updated}
   end
 
   # Ignore unrelated messages
@@ -181,7 +201,7 @@ defmodule RpdReaderWeb.ScrapperLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
-        <%!-- Flash errors --%>
+        <%!-- Flash messages --%>
         <%= if Phoenix.Flash.get(@flash, :error) do %>
           <div
             class="mb-4 rounded-lg px-4 py-3 text-sm"
@@ -189,6 +209,15 @@ defmodule RpdReaderWeb.ScrapperLive do
             role="alert"
           >
             {Phoenix.Flash.get(@flash, :error)}
+          </div>
+        <% end %>
+        <%= if Phoenix.Flash.get(@flash, :info) do %>
+          <div
+            class="mb-4 rounded-lg px-4 py-3 text-sm"
+            style="background-color: #dcfce7; color: #166534"
+            role="alert"
+          >
+            {Phoenix.Flash.get(@flash, :info)}
           </div>
         <% end %>
 
@@ -204,14 +233,23 @@ defmodule RpdReaderWeb.ScrapperLive do
             </.link>
             <h1 class="text-3xl font-bold" style="color: var(--reader-fg)">Scrapper</h1>
           </div>
-          <.link
-            href={~p"/users/log-out"}
-            method="delete"
-            class="text-sm hover:underline"
-            style="color: var(--reader-fg-muted)"
-          >
-            Log out
-          </.link>
+          <div class="flex items-center gap-4">
+            <.link
+              navigate={~p"/jobs"}
+              class="text-sm hover:underline"
+              style="color: var(--reader-fg-muted)"
+            >
+              Jobs
+            </.link>
+            <.link
+              href={~p"/users/log-out"}
+              method="delete"
+              class="text-sm hover:underline"
+              style="color: var(--reader-fg-muted)"
+            >
+              Log out
+            </.link>
+          </div>
         </div>
 
         <%!-- Scrape form --%>
@@ -346,12 +384,51 @@ defmodule RpdReaderWeb.ScrapperLive do
                         · last ch. {s.last_chapter}
                       <% end %>
                     </p>
+                    <%!-- Raw data health indicator --%>
+                    <%= if s.missing_raw_count > 0 do %>
+                      <p class="text-xs mt-0.5" style="color: #b45309">
+                        {s.missing_raw_count} chapter{if s.missing_raw_count != 1,
+                          do: "s",
+                          else: ""} without raw data
+                      </p>
+                    <% end %>
+                    <%!-- Genre tags --%>
+                    <%= if s.genres != [] do %>
+                      <div class="flex flex-wrap gap-1 mt-1">
+                        <%= for g <- s.genres do %>
+                          <span
+                            class="text-xs px-1.5 py-0.5 rounded"
+                            style="background-color: var(--reader-border); color: var(--reader-fg-muted)"
+                          >
+                            {g.name}
+                          </span>
+                        <% end %>
+                      </div>
+                    <% end %>
                   </div>
 
                   <span class="text-xs" style="color: var(--reader-fg-muted)">
                     {if @expanded_series_slug == s.slug, do: "▲", else: "▼"}
                   </span>
                 </button>
+
+                <%!-- Fetch missing raw — always visible when chapters lack raw data --%>
+                <%= if s.missing_raw_count > 0 do %>
+                  <div
+                    class="border-t px-4 py-2"
+                    style="border-color: var(--reader-border)"
+                  >
+                    <button
+                      phx-click="fetch_missing_raw"
+                      phx-value-series-id={s.id}
+                      disabled={@scrape_status == :running}
+                      class="text-xs px-3 py-1.5 rounded disabled:opacity-50"
+                      style="background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a"
+                    >
+                      ↓ Fetch missing raw ({s.missing_raw_count})
+                    </button>
+                  </div>
+                <% end %>
 
                 <%!-- Inline controls — visible when expanded --%>
                 <%= if @expanded_series_slug == s.slug do %>
@@ -365,7 +442,6 @@ defmodule RpdReaderWeb.ScrapperLive do
                         phx-click="rescrape"
                         phx-value-url={src.url}
                         phx-value-slug={s.slug}
-                        phx-value-last={to_string(s.last_chapter || 0)}
                         disabled={@scrape_status == :running}
                         class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50"
                         style="background-color: var(--reader-border); color: var(--reader-fg)"
@@ -373,6 +449,22 @@ defmodule RpdReaderWeb.ScrapperLive do
                         ↺ {URI.parse(src.url).host}
                       </button>
                     <% end %>
+
+                    <%!-- Re-parse button — disabled when no raw data --%>
+                    <% re_parse_enabled =
+                      s.chapter_count > 0 and s.missing_raw_count < s.chapter_count %>
+                    <button
+                      disabled={not re_parse_enabled or @scrape_status == :running}
+                      title={
+                        if not re_parse_enabled,
+                          do: "No raw data — re-fetch required",
+                          else: "Re-parse chapters from raw data"
+                      }
+                      class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                      style="background-color: var(--reader-border); color: var(--reader-fg)"
+                    >
+                      ⟳ Re-parse from raw data
+                    </button>
 
                     <%!-- New URL input --%>
                     <div class="flex gap-2">
@@ -408,81 +500,14 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   # ── Private ───────────────────────────────────────────────────────────────
 
-  @spec dispatch_line(String.t(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  defp dispatch_line(line, socket) do
-    case Jason.decode(line) do
-      {:ok, %{"type" => "log", "message" => msg}} -> append_log(socket, msg)
-      {:ok, %{"type" => "series"} = data} -> handle_series(data, socket)
-      {:ok, %{"type" => "chapter"} = data} -> handle_chapter_line(data, socket)
-      {:ok, %{"type" => "done"} = data} -> handle_done(data, socket)
-      {:ok, %{"type" => "error", "message" => msg}} -> append_log(socket, "Error: #{msg}")
-      {:error, _} -> handle_non_json(line, socket)
-    end
-  end
-
-  @spec handle_series(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  defp handle_series(data, socket) do
-    case Catalog.upsert_series(%{
-           slug: data["slug"],
-           title: data["title"],
-           synopsis: data["synopsis"]
-         }) do
-      {:ok, series} ->
-        if url = socket.assigns.scrape_url do
-          Catalog.add_source_url(data["slug"], url)
-        end
-
-        assign(socket, :current_series, series)
-
-      {:error, _} ->
-        append_log(socket, "Warning: could not upsert series #{data["slug"]}")
-    end
-  end
-
-  @spec handle_chapter_line(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  defp handle_chapter_line(data, socket) do
-    handle_chapter(socket, data)
-  end
-
-  @spec handle_done(map(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  defp handle_done(data, socket) do
-    msg =
-      "Done. #{data["new"]} new chapter(s), #{data["skipped"]} skipped (#{data["total"]} total free)."
-
-    append_log(socket, msg)
-  end
-
-  @spec handle_non_json(String.t(), Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  defp handle_non_json(line, socket) do
-    clean =
-      line
-      |> String.replace(~r/\e\[[0-9;]*[a-zA-Z]/, "")
-      |> String.replace("\r", "")
-      |> String.trim()
-
-    if clean != "", do: append_log(socket, clean), else: socket
-  end
-
-  @spec handle_chapter(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
-  defp handle_chapter(%{assigns: %{current_series: nil}} = socket, data) do
-    append_log(
-      socket,
-      "Warning: chapter #{data["number"]} received before series metadata, skipping."
-    )
-  end
-
-  defp handle_chapter(%{assigns: %{current_series: series}} = socket, data) do
-    attrs = %{
-      number: data["number"],
-      title: data["title"],
-      content: data["content"],
-      word_count: data["word_count"] || 0
-    }
-
-    case Catalog.upsert_scraped_chapter(series, attrs) do
-      {:ok, _} -> socket
-      {:error, _} -> append_log(socket, "Warning: could not write chapter #{data["number"]}")
-    end
+  @spec extract_slug(String.t()) :: String.t()
+  defp extract_slug(url) do
+    url
+    |> URI.parse()
+    |> Map.get(:path, "")
+    |> String.split("/")
+    |> List.last()
+    |> String.trim()
   end
 
   @spec append_log(Phoenix.LiveView.Socket.t(), String.t()) :: Phoenix.LiveView.Socket.t()
@@ -491,15 +516,74 @@ defmodule RpdReaderWeb.ScrapperLive do
     assign(socket, :scrape_log, lines)
   end
 
-  @spec scrapper_executable() :: {String.t(), [String.t()]}
-  defp scrapper_executable do
-    case System.find_executable("scrapper") do
-      nil ->
-        uv = System.find_executable("uv") || raise "Neither 'scrapper' nor 'uv' found in PATH"
-        {uv, ["run", "scrapper"]}
+  @spec load_job_logs(integer()) :: [String.t()]
+  defp load_job_logs(job_id) do
+    Repo.all(
+      from(l in "scrape_job_logs",
+        where: l.oban_job_id == ^job_id,
+        order_by: [asc: l.logged_at],
+        select: l.message
+      )
+    )
+  end
 
-      path ->
-        {path, []}
+  @spec find_missing_raw_chapters(integer()) :: [map()]
+  defp find_missing_raw_chapters(series_id) do
+    all_chapter_numbers =
+      Repo.all(
+        from(c in "chapters",
+          where: c.series_id == ^series_id,
+          select: c.global_number
+        )
+      )
+
+    existing_raw_numbers =
+      Repo.all(
+        from(r in "scrape_raw_results",
+          where:
+            r.series_id == ^series_id and r.artifact_type == "chapter_content" and
+              not is_nil(r.chapter_number),
+          select: r.chapter_number
+        )
+      )
+
+    missing_numbers = all_chapter_numbers -- existing_raw_numbers
+
+    if missing_numbers == [],
+      do: [],
+      else: chapters_from_parsed_list(series_id, missing_numbers)
+  end
+
+  @spec chapters_from_parsed_list(integer(), [integer()]) :: [map()]
+  defp chapters_from_parsed_list(series_id, missing_numbers) do
+    latest =
+      Repo.one(
+        from(p in ScrapeParsedResult,
+          join: r in ScrapeRawResult,
+          on: p.raw_result_id == r.id,
+          where: r.series_id == ^series_id and r.artifact_type == "chapter_list",
+          order_by: [desc: p.parsed_at],
+          limit: 1,
+          select: %{parsed_data: p.parsed_data, adapter_module: r.adapter_module}
+        )
+      )
+
+    case latest do
+      nil ->
+        []
+
+      %{parsed_data: parsed_data, adapter_module: adapter_module} ->
+        (parsed_data["chapters"] || [])
+        |> Enum.filter(fn c -> c["chapter_number"] in missing_numbers end)
+        |> Enum.map(fn c ->
+          %{
+            "series_id" => series_id,
+            "chapter_number" => c["chapter_number"],
+            "chapter_url" => c["url"],
+            "chapter_title" => c["title"],
+            "adapter_module" => adapter_module
+          }
+        end)
     end
   end
 end

@@ -1,0 +1,97 @@
+defmodule RpdReader.Scrapper.HttpClientTest do
+  use ExUnit.Case, async: true
+
+  alias RpdReader.Scrapper.HttpClient
+
+  describe "get(:direct, url)" do
+    test "uses Chrome User-Agent header in the request" do
+      # We use Req's test adapter to inspect what headers were sent
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:request_headers, conn.req_headers})
+        Plug.Conn.send_resp(conn, 200, "ok")
+      end
+
+      {:ok, _} = HttpClient.get(:direct, "http://localhost/page", req_options: [plug: plug])
+
+      assert_received {:request_headers, headers}
+
+      {_key, ua} =
+        Enum.find(headers, fn {k, _v} -> String.downcase(k) == "user-agent" end)
+
+      assert ua =~ "Chrome"
+    end
+
+    test "returns {:ok, body} on 200 response" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 200, "page content") end
+
+      assert {:ok, "page content"} =
+               HttpClient.get(:direct, "http://localhost/page", req_options: [plug: plug])
+    end
+
+    test "returns {:error, _} when request fails" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 500, "server error") end
+
+      assert {:error, _} =
+               HttpClient.get(:direct, "http://localhost/page", req_options: [plug: plug])
+    end
+  end
+
+  describe "get(:flaresolverr, url)" do
+    test "POSTs to FLARESOLVERR_URL/v1 with correct body" do
+      test_pid = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:request, conn.method, conn.request_path, body})
+        response = Jason.encode!(%{"solution" => %{"response" => "<html>solved</html>"}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      {:ok, _} =
+        HttpClient.get(:flaresolverr, "https://cloudflare-site.com/page",
+          req_options: [plug: plug]
+        )
+
+      assert_received {:request, "POST", "/v1", body}
+      decoded = Jason.decode!(body)
+      assert decoded["cmd"] == "request.get"
+      assert decoded["url"] == "https://cloudflare-site.com/page"
+      assert decoded["maxTimeout"] == 60_000
+    end
+
+    test "returns {:ok, response_body} from solution.response" do
+      plug = fn conn ->
+        response = Jason.encode!(%{"solution" => %{"response" => "<html>page</html>"}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      assert {:ok, "<html>page</html>"} =
+               HttpClient.get(:flaresolverr, "https://example.com", req_options: [plug: plug])
+    end
+
+    test "returns {:error, _} when solution key is missing" do
+      plug = fn conn ->
+        response = Jason.encode!(%{"status" => "error", "message" => "timeout"})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      assert {:error, _} =
+               HttpClient.get(:flaresolverr, "https://example.com", req_options: [plug: plug])
+    end
+
+    test "returns {:error, :flaresolverr_url_not_configured} when env var unset" do
+      System.delete_env("FLARESOLVERR_URL")
+
+      assert {:error, :flaresolverr_url_not_configured} =
+               HttpClient.get(:flaresolverr, "https://example.com")
+    end
+  end
+end

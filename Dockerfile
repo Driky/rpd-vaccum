@@ -41,9 +41,7 @@ RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
       libssl3 \
       libncurses6 \
-      locales \
-      python3 \
-      python3-pip && \
+      locales && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
     sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && \
     locale-gen
@@ -51,10 +49,6 @@ RUN apt-get update -y && \
 ENV LANG=en_US.UTF-8
 ENV LANGUAGE=en_US:en
 ENV LC_ALL=en_US.UTF-8
-
-# Install scrapper runtime dependencies system-wide.
-# --break-system-packages is required on Debian Bookworm (PEP 668).
-RUN pip3 install --no-cache-dir --break-system-packages beautifulsoup4 curl-cffi click rich pymupdf
 
 WORKDIR /app
 
@@ -65,22 +59,10 @@ RUN groupadd --gid 1001 rpd-reader && \
 # Copy Elixir release from builder
 COPY --from=elixir-builder --chown=rpd-reader:rpd-reader /app/reader/_build/prod/rel/rpd_reader ./
 
-# Copy scrapper source so cli.py is at the correct depth for its path resolver.
-# cli.py computes CHAPTERS_DIR as Path(__file__).parent×4. From
-# /app/scrapper/src/scrapper/cli.py that resolves to /app/ → CHAPTERS_DIR=/app/chapters/.
-COPY --chown=rpd-reader:rpd-reader scrapper/ /app/scrapper/
-
-# Wrapper that calls cli.py directly (preserves the __file__ path so path
-# resolution works correctly; a pip-installed entry point would break it).
-# PYTHONPATH adds the src/ directory so "from scrapper.client import ..." works.
-RUN printf '#!/bin/sh\nPYTHONPATH=/app/scrapper/src exec python3 /app/scrapper/src/scrapper/cli.py "$@"\n' \
-      > /usr/local/bin/scrapper && \
-    chmod +x /usr/local/bin/scrapper
-
 USER rpd-reader
 
 # PHX_SERVER=true tells runtime.exs to start the HTTP server.
-# SECRET_KEY_BASE, PHX_HOST, DATABASE_PATH must be supplied via --env-file.
+# SECRET_KEY_BASE, PHX_HOST, DATABASE_URL must be supplied via --env-file.
 ENV PHX_SERVER=true
 
 EXPOSE 4000

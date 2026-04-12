@@ -71,20 +71,24 @@ jobs:
           echo "${{ secrets.DEPLOY_HOST_KEY }}" >> ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Update service file on server
+      - name: Update service file and compose config on server
         run: |
           cat deploy/rpd-vaccum.service | \
             ssh -p ${{ secrets.DEPLOY_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
               "sudo tee /etc/systemd/system/rpd-vaccum.service > /dev/null && \
                sudo systemctl daemon-reload"
+          scp -P ${{ secrets.DEPLOY_PORT }} \
+            deploy/docker-compose.yml \
+            ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/home/rpd-deploy/rpd-vaccum/docker-compose.yml
 
       - name: Deploy to server
         run: |
           ssh -p ${{ secrets.DEPLOY_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "sudo systemctl stop rpd-vaccum && sudo systemctl start rpd-vaccum"
+            "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml pull && \
+             docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml up -d"
 
-      - name: Verify container is running
+      - name: Verify containers are running
         run: |
           sleep 10
           ssh -p ${{ secrets.DEPLOY_PORT }} ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }} \
-            "docker inspect --format='{{.State.Running}}' rpd-vaccum | grep -q true"
+            "docker compose -f /home/rpd-deploy/rpd-vaccum/docker-compose.yml ps | grep -q 'running'"

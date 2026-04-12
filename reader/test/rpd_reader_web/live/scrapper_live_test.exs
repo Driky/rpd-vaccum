@@ -1,81 +1,21 @@
 defmodule RpdReaderWeb.ScrapperLiveTest do
-  # async: false because we temporarily mutate the PATH environment variable,
-  # which is global to the BEAM process.
   use RpdReaderWeb.ConnCase, async: false
+  use Oban.Testing, repo: RpdReader.Repo
 
   import Phoenix.LiveViewTest
   import RpdReader.AccountsFixtures
 
   alias RpdReader.Catalog
-  alias RpdReader.Catalog.Series
+  alias RpdReader.Catalog.{Chapter, Series}
   alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, ScrapeSeriesPage}
 
-  # Fake scrapper that immediately outputs canned JSONL and exits.
-  @scrapper_script ~S"""
-  #!/bin/sh
-  echo '{"type":"log","message":"Fetching metadata..."}'
-  echo '{"type":"series","slug":"fake-series","title":"Fake Series","synopsis":"A synopsis"}'
-  echo '{"type":"chapter","number":1,"title":"Ch 1","content":"Hello world.","word_count":2}'
-  echo '{"type":"chapter","number":2,"title":"Ch 2","content":"Second chapter.","word_count":2}'
-  echo '{"type":"done","total":2,"new":2,"skipped":0}'
-  """
-
-  # Fake scrapper that records args to a file before emitting minimal JSONL.
-  @recording_scrapper_script ~S"""
-  #!/bin/sh
-  echo "$@" > /tmp/scrapper_args_recorded
-  echo '{"type":"series","slug":"rescrape-series","title":"Rescrape Series","synopsis":""}'
-  echo '{"type":"done","total":0,"new":0,"skipped":0}'
-  """
+  @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
 
   # ── Setup ────────────────────────────────────────────────────────────────
 
-  setup :install_fake_scrapper
-
-  defp install_fake_scrapper(context) do
-    script = Map.get(context, :scrapper_script, @scrapper_script)
-    dir = Path.join(System.tmp_dir!(), "scrapper-test-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    script_path = Path.join(dir, "scrapper")
-    File.write!(script_path, script)
-    File.chmod!(script_path, 0o755)
-
-    old_path = System.get_env("PATH", "")
-    System.put_env("PATH", dir <> ":" <> old_path)
-
-    on_exit(fn ->
-      System.put_env("PATH", old_path)
-      File.rm_rf!(dir)
-    end)
-
-    {:ok, scrapper_dir: dir}
-  end
-
-  defp authenticated(conn) do
-    log_in_user(conn, user_fixture())
-  end
-
-  # Poll until the done/error banner appears (scrape completed), up to `timeout` ms.
-  defp wait_for_done(view, timeout \\ 3000) do
-    deadline = System.monotonic_time(:millisecond) + timeout
-    do_wait(view, deadline)
-  end
-
-  defp do_wait(view, deadline) do
-    html = render(view)
-
-    cond do
-      html =~ "Scraping completed" or html =~ "Scraping failed" ->
-        html
-
-      System.monotonic_time(:millisecond) > deadline ->
-        flunk("Scrape did not complete within timeout. Last render:\n#{html}")
-
-      true ->
-        Process.sleep(50)
-        do_wait(view, deadline)
-    end
-  end
+  defp authenticated(conn), do: log_in_user(conn, user_fixture())
 
   # ── Mount ────────────────────────────────────────────────────────────────
 
@@ -95,117 +35,341 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
   # ── Validation ───────────────────────────────────────────────────────────
 
   describe "scrape event — validation" do
-    test "empty URL does not start a scrape (log remains hidden)", %{conn: conn} do
+    test "empty URL does not enqueue a job (log remains hidden)", %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
       view |> form("#scrape-form", scrape: %{url: ""}) |> render_submit()
+      refute_enqueued(worker: ScrapeSeriesPage)
       refute render(view) =~ "id=\"scrape-log\""
     end
   end
 
-  # ── JSONL processing ─────────────────────────────────────────────────────
+  # ── Oban job dispatch (task 11.1) ─────────────────────────────────────────
 
-  describe "scrape event — JSONL processing" do
-    test "log lines appear in the scrape log", %{conn: conn} do
+  describe "scrape event — Oban job dispatch" do
+    test "submitting form inserts a ScrapeSeriesPage job", %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/my-series"})
       |> render_submit()
 
-      html = wait_for_done(view)
-      assert html =~ "id=\"scrape-log\""
-      assert html =~ "Fetching metadata"
+      assert_enqueued(
+        worker: ScrapeSeriesPage,
+        args: %{"series_url" => "https://example.com/series/my-series"}
+      )
     end
 
-    test "series JSONL line creates series in DB", %{conn: conn} do
+    test "scrape status becomes :running after submit", %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/my-series"})
       |> render_submit()
 
-      wait_for_done(view)
-
-      series = Repo.get_by(Series, slug: "fake-series")
-      assert series != nil
-      assert series.title == "Fake Series"
-      assert series.synopsis == "A synopsis"
+      assert render(view) =~ "Scraping"
     end
 
-    test "chapter JSONL lines write chapters to DB", %{conn: conn} do
+    test "rescrape button inserts a ScrapeSeriesPage job", %{conn: conn} do
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{slug: "rescrape-oban", title: "Rescrape", format: "flat"})
+        )
+
+      Catalog.add_source_url("rescrape-oban", "https://site.com/novel/rescrape-oban/")
+
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
-      |> render_submit()
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="rescrape-oban"]))
+      |> render_click()
 
-      wait_for_done(view)
+      view
+      |> element("[phx-click='rescrape']")
+      |> render_click(%{
+        "url" => "https://site.com/novel/rescrape-oban/",
+        "slug" => series.slug
+      })
 
-      assert Catalog.get_chapter("fake-series", 1) != nil
-      assert Catalog.get_chapter("fake-series", 2) != nil
+      assert_enqueued(
+        worker: ScrapeSeriesPage,
+        args: %{"series_url" => "https://site.com/novel/rescrape-oban/"}
+      )
     end
 
-    test "chapter content_html is rendered by Earmark", %{conn: conn} do
+    test "scrape_with_new_url inserts a ScrapeSeriesPage job", %{conn: conn} do
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "new-url-oban", title: "New URL", format: "flat"})
+      )
+
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
-      |> render_submit()
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="new-url-oban"]))
+      |> render_click()
 
-      wait_for_done(view)
+      view
+      |> element("[phx-click='scrape_with_new_url']")
+      |> render_click(%{
+        "url" => "https://newsite.com/novel/new-url-oban/",
+        "slug" => "new-url-oban"
+      })
 
-      ch1 = Catalog.get_chapter("fake-series", 1)
-      assert ch1 != nil
-      assert String.contains?(ch1.html, "Hello world")
+      assert_enqueued(
+        worker: ScrapeSeriesPage,
+        args: %{"series_url" => "https://newsite.com/novel/new-url-oban/"}
+      )
     end
 
-    test "completion shows success status banner", %{conn: conn} do
+    test "scrape_with_new_url rejects empty URL with flash error", %{conn: conn} do
+      Repo.insert!(
+        Series.changeset(%Series{}, %{slug: "reject-oban", title: "Reject", format: "flat"})
+      )
+
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
-      |> render_submit()
-
-      html = wait_for_done(view)
-      assert html =~ "Scraping completed successfully"
-    end
-
-    test "series list is refreshed after scrape", %{conn: conn} do
-      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="reject-oban"]))
+      |> render_click()
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fake-series"})
-      |> render_submit()
+      |> element("[phx-click='scrape_with_new_url']")
+      |> render_click(%{"url" => "", "slug" => "reject-oban"})
 
-      wait_for_done(view)
-
-      assert render(view) =~ "Fake Series"
+      assert render(view) =~ "URL cannot be empty"
+      refute_enqueued(worker: ScrapeSeriesPage)
     end
   end
 
-  # ── Duplicate log suppression ─────────────────────────────────────────────
+  # ── PubSub handling (task 11.4) ────────────────────────────────────────────
 
-  describe "chapter JSONL event — log entry count" do
-    # This scrapper emits the chapter event followed by the scrapper's own log event,
-    # exactly as the real scrapper does. The reader must NOT add an additional log entry.
-    @tag scrapper_script: ~S"""
-         #!/bin/sh
-         echo '{"type":"series","slug":"log-count-series","title":"Log Count","synopsis":""}'
-         echo '{"type":"chapter","number":1,"title":"Log Ch","content":"content.","word_count":2}'
-         echo '{"type":"log","message":"Chapter 1 — Log Ch (2 words)"}'
-         echo '{"type":"done","total":1,"new":1,"skipped":0}'
-         """
-    test "chapter event produces exactly one log entry for that chapter", %{conn: conn} do
+  describe "PubSub handling" do
+    test "{:scrape_log, job_id, ...} appends message to scrape_log", %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/log-count-series"})
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/pubsub-series"})
       |> render_submit()
 
-      html = wait_for_done(view)
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
 
-      count = html |> String.split("Chapter 1 — Log Ch") |> length() |> Kernel.-(1)
-      assert count == 1, "Expected exactly 1 log entry for the chapter, got #{count}"
+      send(
+        view.pid,
+        {:scrape_log, job.id,
+         %{message: "fetching chapter 1", level: "info", logged_at: DateTime.utc_now()}}
+      )
+
+      assert render(view) =~ "fetching chapter 1"
+    end
+
+    test "{:job_state, job_id, :completed} shows success status", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/state-series"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+
+      send(view.pid, {:job_state, job.id, :completed})
+
+      assert render(view) =~ "completed"
+    end
+
+    test "{:job_state, job_id, :discarded} shows error status", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/fail-series"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+
+      send(view.pid, {:job_state, job.id, :discarded})
+
+      assert render(view) =~ "failed"
+    end
+  end
+
+  # ── Mount rehydration (task 11.6) ────────────────────────────────────────────
+
+  describe "mount rehydration" do
+    test "loads existing job logs when job_id param is present", %{conn: conn} do
+      job_id = System.unique_integer([:positive, :monotonic])
+
+      Repo.insert!(%ScrapeJobLog{
+        oban_job_id: job_id,
+        level: "info",
+        message: "historical log line",
+        logged_at: DateTime.utc_now()
+      })
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{job_id}")
+
+      assert render(view) =~ "historical log line"
+    end
+
+    test "subscribes to PubSub topic and receives new events when job_id param present",
+         %{conn: conn} do
+      job_id = System.unique_integer([:positive, :monotonic])
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{job_id}")
+
+      send(
+        view.pid,
+        {:scrape_log, job_id,
+         %{message: "live rehydrated event", level: "info", logged_at: DateTime.utc_now()}}
+      )
+
+      assert render(view) =~ "live rehydrated event"
+    end
+
+    test "scrape log panel is visible when job_id param is present", %{conn: conn} do
+      job_id = System.unique_integer([:positive, :monotonic])
+
+      Repo.insert!(%ScrapeJobLog{
+        oban_job_id: job_id,
+        level: "info",
+        message: "any log",
+        logged_at: DateTime.utc_now()
+      })
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{job_id}")
+
+      assert render(view) =~ "id=\"scrape-log\""
+    end
+  end
+
+  # ── Raw data health (task 11.8) ────────────────────────────────────────────
+
+  describe "raw data health" do
+    setup do
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{slug: "health-series", title: "Health", format: "flat"})
+        )
+
+      Catalog.add_source_url("health-series", "https://site.com/novel/health-series/")
+
+      ch1 =
+        Repo.insert!(%Chapter{
+          series_id: series.id,
+          global_number: 1,
+          title: "Ch 1",
+          content: "c1",
+          content_html: "<p>c1</p>",
+          source: "scraped"
+        })
+
+      ch2 =
+        Repo.insert!(%Chapter{
+          series_id: series.id,
+          global_number: 2,
+          title: "Ch 2",
+          content: "c2",
+          content_html: "<p>c2</p>",
+          source: "scraped"
+        })
+
+      # Raw result only for chapter 1
+      {:ok, raw_list} =
+        %ScrapeRawResult{}
+        |> ScrapeRawResult.changeset(%{
+          oban_job_id: System.unique_integer([:positive]),
+          artifact_type: "chapter_list",
+          series_id: series.id,
+          adapter_module: @test_adapter,
+          url: "https://site.com/novel/health-series/",
+          raw_data: "[]",
+          fetched_at: DateTime.utc_now()
+        })
+        |> Repo.insert()
+
+      # Parsed chapter list with URLs for both chapters
+      {:ok, _parsed} =
+        %ScrapeParsedResult{}
+        |> ScrapeParsedResult.changeset(%{
+          oban_job_id: System.unique_integer([:positive]),
+          raw_result_id: raw_list.id,
+          parsed_data: %{
+            "chapters" => [
+              %{
+                "chapter_number" => 1,
+                "title" => "Ch 1",
+                "url" => "https://site.com/novel/health-series/chapter-1/",
+                "access_type" => "FREE"
+              },
+              %{
+                "chapter_number" => 2,
+                "title" => "Ch 2",
+                "url" => "https://site.com/novel/health-series/chapter-2/",
+                "access_type" => "FREE"
+              }
+            ]
+          },
+          parsed_at: DateTime.utc_now()
+        })
+        |> Repo.insert()
+
+      # Raw content only for chapter 1
+      Repo.insert!(%ScrapeRawResult{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "chapter_content",
+        series_id: series.id,
+        chapter_number: 1,
+        adapter_module: @test_adapter,
+        url: "https://site.com/novel/health-series/chapter-1/",
+        raw_data: "html content",
+        fetched_at: DateTime.utc_now()
+      })
+
+      {:ok, series: series, ch1: ch1, ch2: ch2}
+    end
+
+    test "series card shows count of chapters without raw data", %{conn: conn} do
+      {:ok, _view, html} = live(authenticated(conn), "/scrapper")
+      assert html =~ "1 chapter without raw data"
+    end
+
+    test "Fetch missing raw button is shown when chapters lack raw data", %{conn: conn} do
+      {:ok, _view, html} = live(authenticated(conn), "/scrapper")
+      assert html =~ "Fetch missing raw"
+    end
+
+    test "'Fetch missing raw' enqueues FetchChapterContent only for missing chapters",
+         %{conn: conn, series: series} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element("[phx-click='fetch_missing_raw'][phx-value-series-id='#{series.id}']")
+      |> render_click()
+
+      assert_enqueued(
+        worker: FetchChapterContent,
+        args: %{"series_id" => series.id, "chapter_number" => 2}
+      )
+
+      refute_enqueued(
+        worker: FetchChapterContent,
+        args: %{"series_id" => series.id, "chapter_number" => 1}
+      )
+    end
+
+    test "no Fetch missing raw button when all chapters have raw data",
+         %{conn: conn, series: series} do
+      # Add raw data for chapter 2 too
+      Repo.insert!(%ScrapeRawResult{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "chapter_content",
+        series_id: series.id,
+        chapter_number: 2,
+        adapter_module: @test_adapter,
+        url: "https://site.com/novel/health-series/chapter-2/",
+        raw_data: "html content",
+        fetched_at: DateTime.utc_now()
+      })
+
+      {:ok, _view, html} = live(authenticated(conn), "/scrapper")
+      refute html =~ "Fetch missing raw"
     end
   end
 
@@ -291,145 +455,6 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       html = render(view)
       refute html =~ ~s(phx-click="rescrape")
-    end
-  end
-
-  # ── rescrape event ────────────────────────────────────────────────────────
-
-  describe "rescrape event" do
-    @tag scrapper_script: @recording_scrapper_script
-    test "opens Port with correct URL, --last N, and --slug args", %{conn: conn} do
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "rescrape-series",
-            title: "Rescrape Series",
-            format: "flat"
-          })
-        )
-
-      Catalog.add_source_url("rescrape-series", "https://site.com/novel/rescrape-series/")
-
-      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-
-      # Expand the card first
-      view
-      |> element(~s([phx-click="toggle_series"][phx-value-slug="rescrape-series"]))
-      |> render_click()
-
-      view
-      |> element("[phx-click=\"rescrape\"]")
-      |> render_click(%{
-        "url" => "https://site.com/novel/rescrape-series/",
-        "slug" => series.slug,
-        "last" => "0"
-      })
-
-      wait_for_done(view)
-
-      recorded = File.read!("/tmp/scrapper_args_recorded") |> String.trim()
-      assert recorded =~ "scrape"
-      assert recorded =~ "https://site.com/novel/rescrape-series/"
-      assert recorded =~ "--slug rescrape-series"
-      assert recorded =~ "--last"
-    end
-  end
-
-  # ── scrape_with_new_url event ─────────────────────────────────────────────
-
-  describe "scrape_with_new_url event" do
-    @tag scrapper_script: @recording_scrapper_script
-    test "opens Port with new URL and --slug override", %{conn: conn} do
-      Repo.insert!(
-        Series.changeset(%Series{}, %{
-          slug: "new-url-series",
-          title: "New URL Series",
-          format: "flat"
-        })
-      )
-
-      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-
-      # Expand the card first
-      view
-      |> element(~s([phx-click="toggle_series"][phx-value-slug="new-url-series"]))
-      |> render_click()
-
-      view
-      |> element("[phx-click=\"scrape_with_new_url\"]")
-      |> render_click(%{
-        "url" => "https://newsite.com/novel/new-url-series/",
-        "slug" => "new-url-series"
-      })
-
-      wait_for_done(view)
-
-      recorded = File.read!("/tmp/scrapper_args_recorded") |> String.trim()
-      assert recorded =~ "scrape"
-      assert recorded =~ "https://newsite.com/novel/new-url-series/"
-      assert recorded =~ "--slug new-url-series"
-    end
-
-    test "rejects empty URL with flash error", %{conn: conn} do
-      Repo.insert!(
-        Series.changeset(%Series{}, %{
-          slug: "reject-series",
-          title: "Reject Series",
-          format: "flat"
-        })
-      )
-
-      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-
-      # Expand the card first
-      view
-      |> element(~s([phx-click="toggle_series"][phx-value-slug="reject-series"]))
-      |> render_click()
-
-      view
-      |> element("[phx-click=\"scrape_with_new_url\"]")
-      |> render_click(%{"url" => "", "slug" => "reject-series"})
-
-      assert render(view) =~ "URL cannot be empty"
-    end
-  end
-
-  # ── Source URL persistence ────────────────────────────────────────────────
-
-  describe "source URL persistence" do
-    test "URL is saved to series_sources after series JSONL event", %{conn: conn} do
-      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-      scrape_url = "https://example.com/series/fake-series"
-
-      view
-      |> form("#scrape-form", scrape: %{url: scrape_url})
-      |> render_submit()
-
-      wait_for_done(view)
-
-      urls = Catalog.list_source_urls("fake-series")
-      assert [%{url: ^scrape_url}] = urls
-    end
-  end
-
-  # ── Non-JSON fallback ────────────────────────────────────────────────────
-
-  describe "scrape event — non-JSON fallback" do
-    @tag scrapper_script: ~S"""
-         #!/bin/sh
-         echo 'Plain text progress line'
-         echo '{"type":"series","slug":"mixed-series","title":"Mixed","synopsis":""}'
-         echo '{"type":"done","total":0,"new":0,"skipped":0}'
-         """
-    test "non-JSON stdout lines appear in scrape log without crashing", %{conn: conn} do
-      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
-
-      view
-      |> form("#scrape-form", scrape: %{url: "https://example.com/series/mixed-series"})
-      |> render_submit()
-
-      html = wait_for_done(view)
-      assert html =~ "Plain text progress line"
     end
   end
 end
