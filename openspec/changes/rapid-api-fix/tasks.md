@@ -68,9 +68,9 @@
 - [x] 9.2 Write test: `handle_info({:scrape_log, _id, %{message: msg}}, socket)` appends `msg` to `pdf_log`; commit
 - [x] 9.3 Write test: `handle_info({:job_state, _id, :completed}, socket)` sets `pdf_status: {:done, :ok}` and calls `Catalog.list_series()` to refresh `series`; commit
 - [x] 9.4 Write test: `handle_info({:job_state, _id, :discarded}, socket)` sets `pdf_status: {:done, :error}`; commit
-- [ ] 9.5 Remove the sync `process_upload`/`confirm_chapter` path from `SeriesManagementLive`; implement the job-based path + `handle_info` callbacks; add `pdf_job_id`, `pdf_log`, `pdf_status` assigns; commit tests then code
-- [ ] 9.6 Update the upload modal render: when `pdf_status == nil` show the upload form; when `pdf_status != nil` show the log viewer (running cursor while `:running`; done banner + enabled Close button when `{:done, _}`); auto-close and refresh on `{:done, :ok}` after a short delay or on Close click; commit
-- [ ] 9.7 Run `mix precommit`; commit
+- [x] 9.5 Remove the sync `process_upload`/`confirm_chapter` path from `SeriesManagementLive`; implement the job-based path + `handle_info` callbacks; add `pdf_job_id`, `pdf_log`, `pdf_status` assigns; commit tests then code
+- [x] 9.6 Update the upload modal render: when `pdf_status == nil` show the upload form; when `pdf_status != nil` show the log viewer (running cursor while `:running`; done banner + enabled Close button when `{:done, _}`); auto-close and refresh on `{:done, :ok}` after a short delay or on Close click; commit
+- [x] 9.7 Run `mix precommit`; commit
 
 ## 10. Integration smoke test
 
