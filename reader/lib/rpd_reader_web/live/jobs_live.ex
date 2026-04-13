@@ -15,7 +15,7 @@ defmodule RpdReaderWeb.JobsLive do
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.ScrapeJobLog
 
-  @scrape_worker_prefix "Elixir.RpdReader.Scrapper.Workers."
+  @scrape_worker_prefix "RpdReader.Scrapper.Workers."
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -57,7 +57,14 @@ defmodule RpdReaderWeb.JobsLive do
 
   @impl Phoenix.LiveView
   def handle_event("retry", _params, %{assigns: %{job: job}} = socket) when not is_nil(job) do
-    worker_module = String.to_existing_atom(job.worker)
+    # Oban stores worker names via inspect/1 (no "Elixir." prefix), but BEAM atoms use "Elixir." prefix
+    worker_atom_str =
+      case job.worker do
+        "Elixir." <> _ -> job.worker
+        name -> "Elixir." <> name
+      end
+
+    worker_module = String.to_existing_atom(worker_atom_str)
 
     {:ok, _new_job} = worker_module.new(job.args) |> Oban.insert()
 

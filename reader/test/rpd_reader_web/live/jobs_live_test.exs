@@ -13,12 +13,14 @@ defmodule RpdReaderWeb.JobsLiveTest do
 
   defp insert_oban_job(worker, args, state \\ "available") do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
+    # Use inspect/1 to match how Oban stores module names (without "Elixir." prefix)
+    worker_str = if is_atom(worker), do: inspect(worker), else: worker
 
     Repo.insert_all(
       "oban_jobs",
       [
         %{
-          worker: to_string(worker),
+          worker: worker_str,
           queue: "store",
           args: args,
           state: state,
@@ -31,6 +33,33 @@ defmodule RpdReaderWeb.JobsLiveTest do
       returning: [:id]
     )
     |> then(fn {1, [%{id: id}]} -> id end)
+  end
+
+  # ── Worker prefix fix (task 1.1) ──────────────────────────────────────────
+
+  describe "worker prefix" do
+    test "lists jobs stored with RpdReader.Scrapper.Workers.* prefix (no Elixir. prefix)",
+         %{conn: conn} do
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      # Oban stores worker names via inspect/1: "RpdReader.Scrapper.Workers.ScrapeSeriesPage"
+      # NOT "Elixir.RpdReader.Scrapper.Workers.ScrapeSeriesPage"
+      Repo.insert_all("oban_jobs", [
+        %{
+          worker: "RpdReader.Scrapper.Workers.ScrapeSeriesPage",
+          queue: "store",
+          args: %{"series_url" => "https://example.com"},
+          state: "available",
+          attempt: 0,
+          max_attempts: 3,
+          inserted_at: now,
+          scheduled_at: now
+        }
+      ])
+
+      {:ok, _view, html} = live(authenticated(conn), "/jobs")
+      assert html =~ "ScrapeSeriesPage"
+    end
   end
 
   # ── Mount / list view (task 12.2) ─────────────────────────────────────────
