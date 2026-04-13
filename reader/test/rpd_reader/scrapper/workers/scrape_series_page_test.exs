@@ -16,7 +16,7 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
   @test_url "https://rapd.io/series/test-coordinator"
 
   describe "perform/1" do
-    test "enqueues FetchSeriesMeta, FetchCover, and FetchChapterList jobs" do
+    test "enqueues exactly FetchSeriesMeta and FetchChapterList — no FetchCover" do
       job = %Oban.Job{
         id: System.unique_integer([:positive]),
         args: %{
@@ -28,11 +28,11 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
       :ok = ScrapeSeriesPage.perform(job)
 
       assert_enqueued(worker: FetchSeriesMeta, args: %{"series_url" => @test_url})
-      assert_enqueued(worker: FetchCover)
       assert_enqueued(worker: FetchChapterList, args: %{"series_url" => @test_url})
+      refute_enqueued(worker: FetchCover)
     end
 
-    test "inserts three lineage rows (one per child job)" do
+    test "inserts two lineage rows (one per child job)" do
       parent_job_id = System.unique_integer([:positive])
 
       job = %Oban.Job{
@@ -53,7 +53,7 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
           )
         )
 
-      assert lineage_count == 3
+      assert lineage_count == 2
     end
 
     test "transitions to completed immediately (returns :ok without waiting for children)" do
@@ -82,7 +82,6 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
       :ok = ScrapeSeriesPage.perform(job)
 
       assert_enqueued(worker: FetchSeriesMeta, args: %{"coordinator_job_id" => parent_job_id})
-      assert_enqueued(worker: FetchCover, args: %{"coordinator_job_id" => parent_job_id})
       assert_enqueued(worker: FetchChapterList, args: %{"coordinator_job_id" => parent_job_id})
     end
   end

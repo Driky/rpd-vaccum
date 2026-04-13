@@ -2,10 +2,14 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
   @moduledoc """
   Coordinator Oban worker that kicks off a full series scrape.
 
-  Resolves or creates the series record, then fans out to three parallel child jobs:
-  `FetchSeriesMeta`, `FetchCover`, and `FetchChapterList`. Records parent–child
-  relationships in `scrape_job_lineage` and returns `:ok` immediately — it does NOT
-  wait for child jobs to complete.
+  Resolves or creates the series record, then fans out to two parallel child jobs:
+  `FetchSeriesMeta` and `FetchChapterList`. Records parent–child relationships in
+  `scrape_job_lineage` and returns `:ok` immediately — it does NOT wait for child
+  jobs to complete.
+
+  Cover fetching is NOT triggered here. `StoreSeriesMeta` enqueues `FetchCover`
+  after the cover URL is known from parsed series metadata (to avoid the 403 that
+  occurs when the cover URL is not yet known at scrape start time).
   """
 
   use Oban.Worker, queue: :discovery, max_attempts: 5
@@ -13,7 +17,7 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
   alias RpdReader.Catalog
   alias RpdReader.Repo
   alias RpdReader.Scrapper.AdapterRegistry
-  alias RpdReader.Scrapper.Workers.{FetchChapterList, FetchCover, FetchSeriesMeta}
+  alias RpdReader.Scrapper.Workers.{FetchChapterList, FetchSeriesMeta}
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
@@ -26,19 +30,12 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
 
     {:ok, series} = Catalog.upsert_series(%{slug: effective_slug, title: effective_slug})
 
-    cover_url = args["cover_url"]
     adapter_str = to_string(adapter_module)
 
     child_jobs = [
       FetchSeriesMeta.new(%{
         "series_id" => series.id,
         "series_url" => series_url,
-        "adapter_module" => adapter_str,
-        "coordinator_job_id" => job_id
-      }),
-      FetchCover.new(%{
-        "series_id" => series.id,
-        "cover_url" => cover_url || series_url,
         "adapter_module" => adapter_str,
         "coordinator_job_id" => job_id
       }),
