@@ -25,12 +25,18 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMeta do
     parsed = Repo.get!(ScrapeParsedResult, parsed_result_id)
     data = parsed.parsed_data
 
-    title = data["title"]
-    synopsis = data["synopsis"]
     genre_names = Map.get(data, "genres", [])
 
-    # Load series to get slug
+    # Load series to get slug and fallback values
     series = Repo.get!(Series, series_id)
+
+    title =
+      case data["title"] do
+        t when is_binary(t) and t != "" -> t
+        _ -> series.title
+      end
+
+    synopsis = data["synopsis"]
 
     {:ok, _} = Catalog.upsert_series(%{slug: series.slug, title: title, synopsis: synopsis})
 

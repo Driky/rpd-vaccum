@@ -134,6 +134,40 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMetaTest do
       assert Enum.sort(genre_names) == ["Action", "Fantasy"]
     end
 
+    test "does not crash when parsed title is nil and retains pre-existing title", %{} do
+      series = series_fixture(%{slug: "store-series-meta-nil-title", title: "Original Title"})
+
+      parsed_data = %{"title" => nil, "synopsis" => nil, "genres" => []}
+      parsed = insert_pipeline_rows(series, parsed_data)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{"series_id" => series.id, "parsed_result_id" => parsed.id}
+      }
+
+      assert :ok = StoreSeriesMeta.perform(job)
+
+      updated = Repo.get!(Series, series.id)
+      assert updated.title == "Original Title"
+    end
+
+    test "does not crash when parsed title is blank and retains pre-existing title", %{} do
+      series = series_fixture(%{slug: "store-series-meta-blank-title", title: "Existing Title"})
+
+      parsed_data = %{"title" => "", "synopsis" => "", "genres" => []}
+      parsed = insert_pipeline_rows(series, parsed_data)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{"series_id" => series.id, "parsed_result_id" => parsed.id}
+      }
+
+      assert :ok = StoreSeriesMeta.perform(job)
+
+      updated = Repo.get!(Series, series.id)
+      assert updated.title == "Existing Title"
+    end
+
     test "does not delete genre rows used by other series", %{} do
       series1 = series_fixture(%{slug: "store-series-meta-shared-genre-1"})
       series2 = series_fixture(%{slug: "store-series-meta-shared-genre-2"})
