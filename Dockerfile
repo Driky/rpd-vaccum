@@ -41,7 +41,8 @@ RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
       libssl3 \
       libncurses6 \
-      locales && \
+      locales \
+      poppler-utils && \
     apt-get clean && rm -rf /var/lib/apt/lists/* && \
     sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && \
     locale-gen
