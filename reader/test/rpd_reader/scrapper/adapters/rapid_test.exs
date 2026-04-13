@@ -45,6 +45,20 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
       assert query =~ "slug=eq.multi-word-slug-here"
     end
 
+    test "sends apikey header on every request" do
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:headers, conn.req_headers})
+        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "u", "name" => "T"}]))
+      end
+
+      Rapid.fetch_series_meta("https://example.com/series/s", req_options: [plug: plug])
+
+      assert_received {:headers, headers}
+      assert Enum.any?(headers, fn {k, v} -> k == "apikey" and v == "anon_placeholder" end)
+    end
+
     test "returns {:ok, json_body} on 200" do
       plug = fn conn ->
         Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "uuid", "name" => "T"}]))

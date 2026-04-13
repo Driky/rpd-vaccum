@@ -24,6 +24,10 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
 
   alias RpdReader.Scrapper.HttpClient
 
+  # Public anon key required by the RAPID PostgREST proxy.
+  @anon_key "anon_placeholder"
+  @rapid_headers [{"apikey", @anon_key}]
+
   @impl true
   @doc "Returns `:rapid_fetch` — the Oban queue for RAPID fetch jobs."
   @spec fetch_queue() :: atom()
@@ -50,7 +54,7 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
     slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
     api_url = "#{base_url}/api/db/rest/v1/series?slug=eq.#{slug}&select=*"
 
-    case HttpClient.get(:direct, api_url, opts) do
+    case HttpClient.get(:direct, api_url, api_opts(opts)) do
       {:ok, body} ->
         case Jason.decode(body) do
           {:ok, data} ->
@@ -87,11 +91,11 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
     slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
     series_api_url = "#{base_url}/api/db/rest/v1/series?slug=eq.#{slug}&select=id"
 
-    with {:ok, series_body} <- HttpClient.get(:direct, series_api_url, opts),
+    with {:ok, series_body} <- HttpClient.get(:direct, series_api_url, api_opts(opts)),
          {:ok, [%{"id" => uuid} | _]} <- Jason.decode(series_body),
          chapters_url =
            "#{base_url}/api/db/rest/v1/chapters?series_id=eq.#{uuid}&order=chapter_number.asc&select=*",
-         {:ok, chapters_body} <- HttpClient.get(:direct, chapters_url, opts),
+         {:ok, chapters_body} <- HttpClient.get(:direct, chapters_url, api_opts(opts)),
          {:ok, chapters} <- Jason.decode(chapters_body) do
       wrapped =
         Jason.encode!(%{
@@ -119,7 +123,7 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   """
   @spec fetch_cover(String.t(), keyword()) :: {:ok, binary(), String.t()} | {:error, term()}
   def fetch_cover(cover_url, opts \\ []) do
-    case HttpClient.get(:direct, cover_url, opts) do
+    case HttpClient.get(:direct, cover_url, api_opts(opts)) do
       {:ok, body} ->
         ext = cover_url |> URI.parse() |> Map.get(:path, "cover.jpg") |> Path.extname()
         ext = if ext == "", do: ".jpg", else: ext
@@ -255,6 +259,15 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   end
 
   # ── Private helpers ────────────────────────────────────────────────────────
+
+  # Merges the RAPID API key header into the caller's req_options.
+  @spec api_opts(keyword()) :: keyword()
+  defp api_opts(opts) do
+    req_opts = Keyword.get(opts, :req_options, [])
+    existing_headers = Keyword.get(req_opts, :headers, [])
+    new_req_opts = Keyword.put(req_opts, :headers, @rapid_headers ++ existing_headers)
+    Keyword.put(opts, :req_options, new_req_opts)
+  end
 
   # Returns true when free_at <= now (or is nil → not available).
   @spec chapter_available?(map(), DateTime.t()) :: boolean()

@@ -30,14 +30,16 @@ defmodule RpdReader.Scrapper.HttpClient do
 
   def get(:direct, url, opts) do
     req_options = Keyword.get(opts, :req_options, [])
+    extra_headers = Keyword.get(req_options, :headers, [])
+    req_options_rest = Keyword.delete(req_options, :headers)
 
     base_options = [
-      headers: [{"user-agent", @chrome_user_agent}],
+      headers: [{"user-agent", @chrome_user_agent} | extra_headers],
       receive_timeout: 30_000,
       retry: false
     ]
 
-    merged = Keyword.merge(base_options, req_options)
+    merged = Keyword.merge(base_options, req_options_rest)
 
     case Req.get(url, merged) do
       {:ok, %{status: status, body: body}} when status in 200..299 -> {:ok, body}
