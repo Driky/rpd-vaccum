@@ -232,7 +232,7 @@ Fix: update `parse_chapter_list/1` to detect HTML input (check if binary starts 
 - [x] 19.2 Write test: navigating to `/scrapper?job_id=N` where N has a child job (insert a row into `scrape_job_lineage` linking N→child, and a `scrape_job_logs` row for the child) renders the child's log message; fix `load_job_logs/1` in `lib/rpd_reader_web/live/scrapper_live.ex` to use the recursive CTE described above via `Repo.query/2`. Test file: `test/rpd_reader_web/live/scrapper_live_test.exs`.
 - [x] 19.3 Write test: `StoreSeriesMeta.perform` with `parsed_data: %{"title" => nil, "synopsis" => nil}` does NOT crash and the series retains its pre-existing title; fix `lib/rpd_reader/scrapper/workers/store_series_meta.ex` to fall back to `series.title` when parsed title is nil or blank. Test file: `test/rpd_reader/scrapper/workers/store_series_meta_test.exs`.
 - [x] 19.4 Write test: `Adapters.Rapid.parse_chapter_list/1` called with a raw HTML string (containing `<script type="application/json" id="chapters-list-data">{"allChaptersJson":"[]",...}</script>`) returns `{:ok, []}` instead of crashing; fix `lib/rpd_reader/scrapper/adapters/rapid.ex` `parse_chapter_list/1` to detect HTML, extract the JSON island via Floki, decode `allChaptersJson`, and map through the existing filter/sort pipeline. Test file: `test/rpd_reader/scrapper/adapters/rapid_test.exs`.
-- [ ] 19.5 Run `mix precommit`; commit
+- [x] 19.5 Run `mix precommit`; commit
 
 ## 15. Deploy infrastructure
 
