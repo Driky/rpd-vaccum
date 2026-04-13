@@ -98,6 +98,32 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
     end
   end
 
+  describe "parse_chapter_list/1 — HTML input" do
+    test "returns {:ok, []} when input is HTML with allChaptersJson: '[]'" do
+      html = ~S(<html><head></head><body>
+        <script type="application/json" id="chapters-list-data">{"allChaptersJson":"[]","series":"test"}</script>
+        </body></html>)
+
+      assert {:ok, []} = Rapid.parse_chapter_list(html)
+    end
+
+    test "returns {:ok, chapters} when HTML island has non-empty allChaptersJson" do
+      chapters_json =
+        Jason.encode!([
+          %{"chapterNumber" => 1, "title" => "Ch 1", "url" => "/ch-1", "accessType" => "FREE"},
+          %{"chapterNumber" => 2, "title" => "Ch 2", "url" => "/ch-2", "accessType" => "PREMIUM"}
+        ])
+
+      html =
+        ~s(<html><body><script type="application/json" id="chapters-list-data">{"allChaptersJson":#{Jason.encode!(chapters_json)}}</script></body></html>)
+
+      assert {:ok, chapters} = Rapid.parse_chapter_list(html)
+      assert length(chapters) == 1
+      assert hd(chapters).chapter_number == 1
+      assert hd(chapters).access_type == "FREE"
+    end
+  end
+
   describe "fetch_queue/0" do
     test "returns :rapid_fetch" do
       assert Rapid.fetch_queue() == :rapid_fetch

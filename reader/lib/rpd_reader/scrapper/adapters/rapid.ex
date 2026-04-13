@@ -81,7 +81,13 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
 
   @impl true
   @doc """
-  Parse chapter list from RAPID JSON API response.
+  Parse chapter list from RAPID JSON API response or embedded HTML island.
+
+  Accepts either:
+  - A raw JSON array (the typical API response)
+  - An HTML page containing `<script type="application/json" id="chapters-list-data">`
+    with an `allChaptersJson` field (a JSON-encoded string of the chapter array). This
+    happens when FlareSolverr returns the series page instead of the API endpoint.
 
   Returns chapters sorted ascending by chapter_number, with PREMIUM chapters filtered out.
   """
@@ -96,8 +102,18 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
              }
            ]}
           | {:error, term()}
-  def parse_chapter_list(json) do
-    with {:ok, chapters} <- Jason.decode(json) do
+  def parse_chapter_list(input) do
+    chapters_result =
+      case Jason.decode(input) do
+        {:ok, chapters} when is_list(chapters) ->
+          {:ok, chapters}
+
+        _ ->
+          # Input may be HTML — try extracting the JSON island
+          extract_chapters_from_html(input)
+      end
+
+    with {:ok, chapters} <- chapters_result do
       result =
         chapters
         |> Enum.filter(fn ch -> ch["accessType"] == "FREE" end)
@@ -139,6 +155,27 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   end
 
   # ── Private helpers ────────────────────────────────────────────────────────
+
+  # Extracts the chapter array from the `<script id="chapters-list-data">` JSON
+  # island embedded in RAPID series pages. The island has the shape:
+  #   {"allChaptersJson": "<JSON-encoded chapter array>", ...}
+  #
+  # Note: Floki.text/1 skips <script> content; we destructure the parse tree
+  # directly to get the raw text node.
+  @spec extract_chapters_from_html(binary()) :: {:ok, list()} | {:error, term()}
+  defp extract_chapters_from_html(html) do
+    with {:ok, document} <- Floki.parse_document(html),
+         [{"script", _attrs, [raw_text | _]} | _] <-
+           Floki.find(document, ~s(script[type="application/json"]#chapters-list-data)),
+         {:ok, island} <- Jason.decode(raw_text),
+         chapters_json when is_binary(chapters_json) <- Map.get(island, "allChaptersJson", "[]"),
+         {:ok, chapters} when is_list(chapters) <- Jason.decode(chapters_json) do
+      {:ok, chapters}
+    else
+      [] -> {:error, :no_chapter_list_script}
+      other -> {:error, {:unexpected_html_island, other}}
+    end
+  end
 
   @spec paragraph_to_markdown(Floki.html_tree()) :: String.t()
   defp paragraph_to_markdown({"p", _attrs, children}) do
