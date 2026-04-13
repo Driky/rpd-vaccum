@@ -38,11 +38,11 @@
 
 ## 6. HttpClient: FlareSolverr header forwarding + RAPID adapter fix
 
-- [ ] 6.1 Write test: `HttpClient.get(:flaresolverr, url, req_options: [headers: [{"apikey", "tok"}]])` includes `"headers": {"apikey": "tok"}` in the FlareSolverr JSON payload; commit
-- [ ] 6.2 Implement: in `HttpClient.get(:flaresolverr, ...)`, extract `opts[:req_options][:headers]` and merge into `payload` as `"headers"` map when the list is non-empty; commit tests then code
-- [ ] 6.3 Write tests: `Adapters.Rapid.fetch_series_meta/1` posts to FlareSolverr (not `:direct`) and the request payload includes `"headers": {"apikey": "anon_placeholder"}`; same for `fetch_chapter_list/1`; commit
-- [ ] 6.4 Change `fetch_series_meta/1` and `fetch_chapter_list/1` in `Adapters.Rapid` to use `:flaresolverr` backend; update tests that assert `:direct` calls; commit tests then code
-- [ ] 6.5 Run `mix precommit`; commit
+- [x] 6.1 Write test: `HttpClient.get(:flaresolverr, url, req_options: [headers: [{"apikey", "tok"}]])` includes `"headers": {"apikey": "tok"}` in the FlareSolverr JSON payload; commit
+- [x] 6.2 Implement: in `HttpClient.get(:flaresolverr, ...)`, extract `opts[:req_options][:headers]` and merge into `payload` as `"headers"` map when the list is non-empty; commit tests then code
+- [x] 6.3 Write tests: `Adapters.Rapid.fetch_series_meta/1` posts to FlareSolverr (not `:direct`) and the request payload includes `"headers": {"apikey": "anon_placeholder"}`; same for `fetch_chapter_list/1`; commit
+- [x] 6.4 Change `fetch_series_meta/1` and `fetch_chapter_list/1` in `Adapters.Rapid` to use `:flaresolverr` backend; update tests that assert `:direct` calls; commit tests then code
+- [x] 6.5 Run `mix precommit`; commit
 
 ## 7. PDF extractor: Pdftotext + Dockerfile
 
