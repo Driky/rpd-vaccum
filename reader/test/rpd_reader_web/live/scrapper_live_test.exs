@@ -249,6 +249,74 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── Log streaming — child job_id (task 19.1) ─────────────────────────────
+
+  describe "log streaming — child job messages" do
+    test "{:scrape_log, child_id, ...} (child_id != coordinator_id) appends to log",
+         %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/child-log-test"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+      child_id = job.id + 9999
+
+      send(
+        view.pid,
+        {:scrape_log, child_id,
+         %{message: "child worker log line", level: "info", logged_at: DateTime.utc_now()}}
+      )
+
+      assert render(view) =~ "child worker log line"
+    end
+
+    test "{:job_state, child_id, :completed} (child_id != coordinator_id) still updates status",
+         %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/child-state-test"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+      child_id = job.id + 9999
+
+      send(view.pid, {:job_state, child_id, :completed})
+
+      assert render(view) =~ "completed"
+    end
+  end
+
+  # ── Mount rehydration — child job logs (task 19.2) ────────────────────────
+
+  describe "mount rehydration — child job logs" do
+    test "loads child job logs when job_id param has lineage children", %{conn: conn} do
+      coordinator_id = System.unique_integer([:positive, :monotonic])
+      child_id = System.unique_integer([:positive, :monotonic])
+
+      Repo.insert_all("scrape_job_lineage", [
+        %{
+          parent_job_id: coordinator_id,
+          child_job_id: child_id,
+          inserted_at: DateTime.utc_now()
+        }
+      ])
+
+      Repo.insert!(%ScrapeJobLog{
+        oban_job_id: child_id,
+        level: "info",
+        message: "child job log message",
+        logged_at: DateTime.utc_now()
+      })
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{coordinator_id}")
+
+      assert render(view) =~ "child job log message"
+    end
+  end
+
   # ── Raw data health (task 11.8) ────────────────────────────────────────────
 
   describe "raw data health" do

@@ -167,20 +167,14 @@ defmodule RpdReaderWeb.ScrapperLive do
     {:noreply, socket}
   end
 
-  # PubSub: log event from a scrape worker
+  # PubSub: log event from a scrape worker (coordinator or any child)
   @impl Phoenix.LiveView
-  def handle_info(
-        {:scrape_log, job_id, %{message: message}},
-        %{assigns: %{coordinator_job_id: job_id}} = socket
-      ) do
+  def handle_info({:scrape_log, _job_id, %{message: message}}, socket) do
     {:noreply, append_log(socket, message)}
   end
 
-  # PubSub: job state change
-  def handle_info(
-        {:job_state, job_id, state},
-        %{assigns: %{coordinator_job_id: job_id}} = socket
-      ) do
+  # PubSub: job state change (coordinator or any child)
+  def handle_info({:job_state, _job_id, state}, socket) do
     new_status =
       case state do
         :completed -> {:done, :ok, "Scraping completed."}
@@ -525,13 +519,22 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   @spec load_job_logs(integer()) :: [String.t()]
   defp load_job_logs(job_id) do
-    Repo.all(
-      from(l in "scrape_job_logs",
-        where: l.oban_job_id == ^job_id,
-        order_by: [asc: l.logged_at],
-        select: l.message
-      )
+    sql = """
+    WITH RECURSIVE all_jobs AS (
+      SELECT $1::bigint AS job_id
+      UNION ALL
+      SELECT l.child_job_id
+      FROM scrape_job_lineage l
+      JOIN all_jobs a ON l.parent_job_id = a.job_id
     )
+    SELECT message
+    FROM scrape_job_logs
+    WHERE oban_job_id IN (SELECT job_id FROM all_jobs)
+    ORDER BY logged_at ASC
+    """
+
+    {:ok, %{rows: rows}} = Repo.query(sql, [job_id])
+    Enum.map(rows, fn [message] -> message end)
   end
 
   # Returns true if the coordinator job or any of its direct children are still
