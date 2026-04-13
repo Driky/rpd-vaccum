@@ -54,13 +54,13 @@
 
 ## 8. Workers.ImportPdfChapter
 
-- [ ] 8.1 Write test: job with args `%{"series_id" => id, "global_number" => n, "pdf_path" => path}` (flat series, chapter does not yet exist) calls `PdfImporter.import/2`, calls `Catalog.create_chapter/3` with `source: "pdf"`, emits three log messages via `WorkerHelper`, broadcasts `:completed`, and deletes the temp file; commit
-- [ ] 8.2 Write test: job with `"volume_id"` + `"volume_number"` (volumed series) passes the correct volume to `Catalog.create_chapter/3`; commit
-- [ ] 8.3 Write test: when a chapter with the same `global_number` (or `volume_id`+`volume_number`) already exists, job calls `Catalog.update_chapter/2` instead of `create_chapter/3`; commit
-- [ ] 8.4 Write test: when `PdfImporter.import/2` returns `{:error, reason}`, job logs the error, broadcasts `:discarded`, deletes the temp file, and returns `{:error, reason}`; commit
-- [ ] 8.5 Implement `lib/rpd_reader/scrapper/workers/import_pdf_chapter.ex`; commit tests then code
-- [ ] 8.6 Register `:pdf_import` queue in Oban config (`reader/config/config.exs`); commit
-- [ ] 8.7 Run `mix precommit`; commit
+- [x] 8.1 Write test: job with args `%{"series_id" => id, "global_number" => n, "pdf_path" => path}` (flat series, chapter does not yet exist) calls `PdfImporter.import/2`, calls `Catalog.create_chapter/3` with `source: "pdf"`, emits three log messages via `WorkerHelper`, broadcasts `:completed`, and deletes the temp file; commit
+- [x] 8.2 Write test: job with `"volume_id"` + `"volume_number"` (volumed series) passes the correct volume to `Catalog.create_chapter/3`; commit
+- [x] 8.3 Write test: when a chapter with the same `global_number` (or `volume_id`+`volume_number`) already exists, job calls `Catalog.update_chapter/2` instead of `create_chapter/3`; commit
+- [x] 8.4 Write test: when `PdfImporter.import/2` returns `{:error, reason}`, job logs the error, broadcasts `:discarded`, deletes the temp file, and returns `{:error, reason}`; commit
+- [x] 8.5 Implement `lib/rpd_reader/scrapper/workers/import_pdf_chapter.ex`; commit tests then code
+- [x] 8.6 Register `:pdf_import` queue in Oban config (`reader/config/config.exs`); commit
+- [x] 8.7 Run `mix precommit`; commit
 
 ## 9. SeriesManagementLive: async PDF import + inline log
 
