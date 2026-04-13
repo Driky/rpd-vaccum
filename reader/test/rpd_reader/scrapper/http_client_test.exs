@@ -93,5 +93,47 @@ defmodule RpdReader.Scrapper.HttpClientTest do
       assert {:error, :flaresolverr_url_not_configured} =
                HttpClient.get(:flaresolverr, "https://example.com")
     end
+
+    test "includes custom headers in FlareSolverr payload when provided" do
+      test_pid = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:body, body})
+        response = Jason.encode!(%{"solution" => %{"response" => "ok"}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      HttpClient.get(:flaresolverr, "https://example.com/page",
+        req_options: [headers: [{"apikey", "tok"}], plug: plug]
+      )
+
+      assert_received {:body, body}
+      decoded = Jason.decode!(body)
+      assert decoded["headers"] == %{"apikey" => "tok"}
+    end
+
+    test "omits headers key from FlareSolverr payload when no custom headers given" do
+      test_pid = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:body, body})
+        response = Jason.encode!(%{"solution" => %{"response" => "ok"}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      HttpClient.get(:flaresolverr, "https://example.com/page",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:body, body}
+      decoded = Jason.decode!(body)
+      refute Map.has_key?(decoded, "headers")
+    end
   end
 end

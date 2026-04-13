@@ -55,12 +55,16 @@ defmodule RpdReader.Scrapper.HttpClient do
 
       solver_url ->
         req_options = Keyword.get(opts, :req_options, [])
+        custom_headers = Keyword.get(req_options, :headers, [])
+        req_options_rest = Keyword.delete(req_options, :headers)
 
-        payload = %{
-          "cmd" => "request.get",
-          "url" => url,
-          "maxTimeout" => 60_000
-        }
+        payload =
+          %{
+            "cmd" => "request.get",
+            "url" => url,
+            "maxTimeout" => 60_000
+          }
+          |> maybe_add_headers(custom_headers)
 
         base_options = [
           json: payload,
@@ -68,7 +72,7 @@ defmodule RpdReader.Scrapper.HttpClient do
           retry: false
         ]
 
-        merged = Keyword.merge(base_options, req_options)
+        merged = Keyword.merge(base_options, req_options_rest)
 
         case Req.post(solver_url <> "/v1", merged) do
           {:ok, %{status: 200, body: body}} ->
@@ -81,6 +85,14 @@ defmodule RpdReader.Scrapper.HttpClient do
             {:error, reason}
         end
     end
+  end
+
+  @spec maybe_add_headers(map(), list()) :: map()
+  defp maybe_add_headers(payload, []), do: payload
+
+  defp maybe_add_headers(payload, headers) do
+    headers_map = Map.new(headers, fn {k, v} -> {k, v} end)
+    Map.put(payload, "headers", headers_map)
   end
 
   @spec extract_solution(map() | binary()) :: {:ok, binary()} | {:error, term()}
