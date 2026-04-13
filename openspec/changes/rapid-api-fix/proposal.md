@@ -77,3 +77,34 @@ Additionally, PDF import was never integrated into the Oban job pipeline — ext
 - `lib/rpd_reader_web/live/series_management_live.ex` — async upload flow + PubSub log viewer
 - `reader/config/config.exs` — switch `pdf_extractor` to `Pdftotext`
 - `Dockerfile` — add `poppler-utils` to runtime `apt-get install`
+
+---
+
+## Bug Fixes — Round 3
+
+### Bug C: PDF chapter formatting — paragraph breaks lost, bold/italic styling discarded
+
+Integration testing revealed that the rendered chapter text appears as one unbroken wall of text with no paragraph separation. Root cause: `pdftotext` collapses all PDF paragraph spacing within a page into single newlines, and the `Standard` processor relies on blank lines to detect paragraph boundaries — which never appear within a page. Additionally, the form feed character `\f` that `pdftotext` injects at page boundaries attaches directly to the first word of the following page, appearing as garbage. All font styling (bold section headers, italic voice/thought text) is discarded entirely.
+
+Investigation of the raw extraction output confirmed:
+- Within a page, paragraph breaks in the PDF correspond to a y-coordinate gap of ≈33.75 pt between consecutive lines (vs normal line spacing of ≈16.5 pt; line height = 29.25 pt). The rule `gap > line_height` reliably identifies all paragraph breaks.
+- `poppler-utils` (already in the Docker runtime image) provides `pdftohtml` which emits HTML with `<b>` (bold), `<i>` (italic), and `<hr/>` (page breaks) — no additional dependencies required.
+- Examples from Chapter 34: title bold, "Realm Matriarch" system notification headers bold, psionic voice lines italic.
+
+**Fix**:
+- New `PdfExtractor.Pdftohtml`: runs `pdftohtml -noframes -stdout path` (for HTML with styling) and `pdftotext -tsv path -` (for per-line y-coordinates), returns `{:ok, %{html: html, tsv: tsv}}`.
+- New `PdfProcessor.HtmlAware`: parses pdftohtml HTML for text and inline styling; uses TSV y-coordinates to detect paragraph breaks (gap > line_height → `\n\n`, otherwise space); converts `<b>` → `**...**`, `<i>` → `*...*`; strips `<hr/>`, `<a name=N>` anchors, and `\f` chars; preserves `•` bullets; reconstructs clean Markdown with proper paragraph structure.
+- `PdfExtractor` behaviour `@callback` updated to `{:ok, term()} | {:error, term()}` to allow structured return data alongside the existing plain-text extractors.
+- Config switched from `Pdftotext` to `Pdftohtml` extractor and from `Standard` to `HtmlAware` processor.
+
+### Additional Modified Capabilities (Bug C)
+
+- `pdf-import`: `PdfExtractor.Pdftohtml` replaces `PdfExtractor.Pdftotext` as default extractor; `PdfProcessor.HtmlAware` replaces `PdfProcessor.Standard` as default processor; `PdfExtractor` behaviour updated to accept structured return data; chapter formatting now preserves paragraph breaks, bold system-notification headers, and italic voice/thought lines
+
+### Additional Impact (Bug C)
+
+- `lib/rpd_reader/pdf_extractor.ex` — update `@callback` return type to `{:ok, term()} | {:error, term()}`
+- `lib/rpd_reader/pdf_extractor/pdftohtml.ex` (new) — runs `pdftohtml -noframes -stdout` + `pdftotext -tsv`, returns `{:ok, %{html: html, tsv: tsv}}`
+- `lib/rpd_reader/pdf_processor/html_aware.ex` (new) — HTML + TSV parser producing Markdown with paragraphs and inline styling
+- `lib/rpd_reader/pdf_importer.ex` — typespec updated to accept `term()` from extractor
+- `reader/config/config.exs` — switch `pdf_extractor` to `Pdftohtml`, `pdf_processor` to `HtmlAware`

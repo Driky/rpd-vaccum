@@ -72,6 +72,15 @@
 - [x] 9.6 Update the upload modal render: when `pdf_status == nil` show the upload form; when `pdf_status != nil` show the log viewer (running cursor while `:running`; done banner + enabled Close button when `{:done, _}`); auto-close and refresh on `{:done, :ok}` after a short delay or on Close click; commit
 - [x] 9.7 Run `mix precommit`; commit
 
+## 11. PDF formatting — pdftohtml + TSV extraction
+
+- [ ] 11.1 Write test: `PdfExtractor.Pdftohtml.extract/1` calls `pdftohtml -noframes -stdout path` (via `Application.get_env(:rpd_reader, :__pdf_html_cmd_runner__)` hook) and `pdftotext -tsv path -` (via `Application.get_env(:rpd_reader, :__pdf_tsv_cmd_runner__)` hook); returns `{:ok, %{html: html, tsv: tsv}}` when both succeed; returns `{:error, reason}` if either command exits non-zero; commit
+- [ ] 11.2 Implement `lib/rpd_reader/pdf_extractor/pdftohtml.ex`; update `PdfExtractor` behaviour `@callback` to `{:ok, term()} | {:error, term()}`; update `PdfImporter` typespec to accept `term()` from the extractor; commit tests then code
+- [ ] 11.3 Write tests for `PdfProcessor.HtmlAware.process/1` with `%{html: html_string, tsv: tsv_string}` input: title extracted from first `<b>...</b>` text; `<b>` spans in body converted to `**...**`; `<i>` spans converted to `*...*`; consecutive TSV lines where `y_next_min − y_prev_min > line_height` (col 9 of TSV) insert `\n\n` (paragraph break); consecutive lines with gap ≤ line_height join with a space; `<hr/>` stripped; `<a name=N>` anchors stripped; `\f` chars stripped; `•` bullet characters preserved; word count computed on final content; `{:error, :blank_input}` for empty or missing HTML; commit
+- [ ] 11.4 Implement `lib/rpd_reader/pdf_processor/html_aware.ex`; commit tests then code
+- [ ] 11.5 Update `reader/config/config.exs`: switch `pdf_extractor` to `RpdReader.PdfExtractor.Pdftohtml` and `pdf_processor` to `RpdReader.PdfProcessor.HtmlAware`; commit
+- [ ] 11.6 Run `mix precommit`; commit
+
 ## 10. Integration smoke test
 
 - [ ] 10.1 Deploy to prod; trigger a scrape of `https://t87p34ahr7i09lm.live/series/2000-years-of-magic-history-in-my-head`; verify: FlareSolverr resolves the 403; jobs page shows the pipeline jobs; log lines appear exactly once; cover is fetched successfully; chapter store jobs are created for all `free_at <= now` chapters
