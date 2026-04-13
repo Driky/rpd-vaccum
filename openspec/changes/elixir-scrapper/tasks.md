@@ -173,6 +173,26 @@
 - [x] 18.2 Fix `ScrapperLive.handle_params` stuck "Scraping…" UI: query `oban_jobs` + `scrape_job_lineage` to check if coordinator/children are still active; set `:idle` (not `:running`) when job is gone or completed; add test
 - [x] 18.3 Run `mix precommit`; commit
 
+## 19. Scrapper log display and pipeline correctness (round 3)
+
+Root causes found by prod smoke test (job_id=13, series 2000-years-of-magic-history-in-my-head):
+
+**Display bugs (logs never appear):**
+- `handle_info({:scrape_log, job_id, ...}, socket)` pins `job_id` to `coordinator_job_id` via pattern match — child workers broadcast with their own `job_id` (e.g. 14) not the coordinator's (13), so all messages are silently dropped by the catch-all
+- `load_job_logs/1` queries `WHERE oban_job_id = coordinator_id` but coordinator (`ScrapeSeriesPage`) never logs — historical load is always empty; needs recursive CTE through `scrape_job_lineage` to include all descendant logs
+
+**Pipeline correctness bugs:**
+- `StoreSeriesMeta` crashes when `parse_series_meta` returns nil title (og:title not found in HTML) — `Series.changeset` requires title; fix: fall back to series' existing title if parsed title is nil or blank
+- `Adapters.Rapid.parse_chapter_list/1` calls `Jason.decode(raw)` directly — but FlareSolverr returns full HTML for the series page; the chapter list JSON (`allChaptersJson`) is embedded in a `<script type="application/json" id="chapters-list-data">` tag but is `"[]"` (empty) because the RAPID site loads chapters via client-side Supabase calls. Fix: parse the `#chapters-list-data` JSON island and return `{:ok, []}` gracefully when empty rather than crashing; add a follow-up task to fetch chapters from the correct API endpoint
+
+### Tasks
+
+- [ ] 19.1 Write test: sending `{:scrape_log, child_id, ...}` (child_id ≠ coordinator_id) to ScrapperLive after a scrape is started appends the message; fix `handle_info` to drop the `job_id == coordinator_job_id` pin — accept any message on the subscribed channel
+- [ ] 19.2 Write test: navigating to `/scrapper?job_id=N` where N has a child job (in lineage) with a log entry shows that log line; fix `load_job_logs/1` to use a recursive CTE through `scrape_job_lineage` to load logs for coordinator + all descendants
+- [ ] 19.3 Write test: `StoreSeriesMeta.perform` with `parsed_data: %{"title" => nil}` does NOT crash and preserves the series' existing title; fix `StoreSeriesMeta` to fall back to `series.title` when parsed title is nil or blank
+- [ ] 19.4 Write test: `Adapters.Rapid.parse_chapter_list/1` with raw HTML input returns `{:ok, []}` instead of `{:error, %Jason.DecodeError{}}` (handles HTML gracefully); fix `parse_chapter_list/1` to detect HTML input, extract the `#chapters-list-data` JSON island, decode `allChaptersJson`, and return the list (or `{:ok, []}` when empty/missing)
+- [ ] 19.5 Run `mix precommit`; commit
+
 ## 15. Deploy infrastructure
 
 - [x] 15.1 Write `deploy/docker-compose.yml`: `postgres` service (image `postgres:16-alpine`, `pgdata` named volume, no host port mapping, healthcheck via `pg_isready`); `app` service (GHCR image, `depends_on: {postgres: {condition: service_healthy}}`, `DATABASE_URL` from compose env)
