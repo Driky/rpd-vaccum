@@ -46,11 +46,11 @@
 
 ## 7. PDF extractor: Pdftotext + Dockerfile
 
-- [ ] 7.1 Add `poppler-utils` to the Dockerfile runtime `apt-get install -y --no-install-recommends` line; commit
-- [ ] 7.2 Write test: `PdfExtractor.Pdftotext.extract/1` calls `System.cmd("pdftotext", [path, "-"])` and returns `{:ok, text}` on success; returns `{:error, reason}` on non-zero exit code; uses `Application.get_env(:rpd_reader, :__pdftotext_cmd_runner__)` hook for test mocking (same pattern as `Pymupdf`); commit
-- [ ] 7.3 Implement `lib/rpd_reader/pdf_extractor/pdftotext.ex`; commit tests then code
-- [ ] 7.4 Update `reader/config/config.exs`: `pdf_extractor: RpdReader.PdfExtractor.Pdftotext`; commit
-- [ ] 7.5 Run `mix precommit`; commit
+- [x] 7.1 Add `poppler-utils` to the Dockerfile runtime `apt-get install -y --no-install-recommends` line; commit
+- [x] 7.2 Write test: `PdfExtractor.Pdftotext.extract/1` calls `System.cmd("pdftotext", [path, "-"])` and returns `{:ok, text}` on success; returns `{:error, reason}` on non-zero exit code; uses `Application.get_env(:rpd_reader, :__pdftotext_cmd_runner__)` hook for test mocking (same pattern as `Pymupdf`); commit
+- [x] 7.3 Implement `lib/rpd_reader/pdf_extractor/pdftotext.ex`; commit tests then code
+- [x] 7.4 Update `reader/config/config.exs`: `pdf_extractor: RpdReader.PdfExtractor.Pdftotext`; commit
+- [x] 7.5 Run `mix precommit`; commit
 
 ## 8. Workers.ImportPdfChapter
 
