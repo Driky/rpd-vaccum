@@ -1,0 +1,125 @@
+# Spec: Job-Based Scrapping
+
+## Purpose
+
+Defines the Oban job pipeline that drives scraping. Covers the raw and parsed result persistence tables, the per-job log table with retention policy, the `ScrapeSeriesPage` coordinator worker, the chapter fetch/parse/store worker chain, retry configuration, and the `scrape_job_lineage` table for tracking parent–child job relationships.
+
+## Requirements
+
+### Requirement: scrape_raw_results persists raw HTTP responses
+The system SHALL maintain a `scrape_raw_results` table with columns: `id`, `oban_job_id`
+(bigint, nullable FK to oban_jobs), `artifact_type` (text: `series_meta | chapter_list |
+chapter_content | cover`), `series_id` (FK → series, cascade delete), `chapter_number`
+(integer, nullable — set only for `chapter_content`), `adapter_module` (text), `url` (text),
+`raw_data` (text/bytea), `fetched_at` (timestamptz). A unique index SHALL be enforced on
+`(series_id, chapter_number)` for rows where `artifact_type = 'chapter_content'`.
+
+#### Scenario: Fetch worker writes raw result row
+- **WHEN** a `FetchChapterContent` Oban worker completes successfully
+- **THEN** a `scrape_raw_results` row exists with `artifact_type = 'chapter_content'`,
+  the series_id, chapter_number, and the raw HTML bytes
+
+#### Scenario: Duplicate chapter fetch is skipped
+- **WHEN** a `FetchChapterContent` job is about to be enqueued for a (series_id, chapter_number)
+  that already has a `scrape_raw_results` row
+- **THEN** the job is NOT enqueued; the existing raw data is used instead
+
+### Requirement: scrape_parsed_results persists structured parse output
+The system SHALL maintain a `scrape_parsed_results` table with columns: `id`, `oban_job_id`
+(bigint, nullable), `raw_result_id` (FK → scrape_raw_results, cascade delete), `parsed_data`
+(jsonb), `parsed_at` (timestamptz). Each parsed result is linked to the raw result it was
+derived from.
+
+#### Scenario: Parse worker writes parsed result row
+- **WHEN** a `ParseChapterContent` Oban worker completes
+- **THEN** a `scrape_parsed_results` row exists linked to the `raw_result_id` with
+  `parsed_data` containing the formatted markdown string
+
+### Requirement: scrape_job_logs persists per-job log lines with retention
+The system SHALL maintain a `scrape_job_logs` table with columns: `id`, `oban_job_id`
+(bigint, not null), `level` (text: `info | warn | error`), `message` (text), `logged_at`
+(timestamptz). A nightly Oban periodic job SHALL delete rows older than 7 days where the
+associated `oban_jobs` row has `state = 'completed'`. Rows for `discarded` jobs SHALL be
+retained indefinitely until the job is retried or manually dismissed.
+
+#### Scenario: Worker appends log line to table
+- **WHEN** an Oban worker calls the internal log helper with a message
+- **THEN** a `scrape_job_logs` row is inserted with the worker's `oban_job_id` and message
+
+#### Scenario: Retention job deletes old successful logs
+- **WHEN** the nightly retention Oban job runs
+- **THEN** `scrape_job_logs` rows older than 7 days for `completed` jobs are deleted; rows
+  for `discarded` jobs are untouched
+
+### Requirement: ScrapeSeriesPage coordinator fans out to parallel child jobs
+The system SHALL provide a `ScrapeSeriesPage` Oban worker that accepts a series URL and
+an optional slug override. On execution it SHALL: resolve the adapter from the URL, resolve
+or create the series record, enqueue `FetchSeriesMeta`, `FetchCover`, and `FetchChapterList`
+jobs in parallel, record parent–child relationships in `scrape_job_lineage`, and immediately
+mark itself completed. It SHALL NOT wait for child jobs to finish.
+
+#### Scenario: Coordinator enqueues three child jobs
+- **WHEN** `ScrapeSeriesPage` executes for a valid series URL
+- **THEN** three Oban jobs are inserted: one `FetchSeriesMeta`, one `FetchCover`, one
+  `FetchChapterList` — all with the coordinator's job id recorded as parent
+
+#### Scenario: Coordinator completes without waiting for children
+- **WHEN** `ScrapeSeriesPage` completes
+- **THEN** its Oban state transitions to `completed` regardless of child job states
+
+#### Scenario: Slug override passed to all child jobs
+- **WHEN** `ScrapeSeriesPage` is called with `slug_override: "my-series"`
+- **THEN** all enqueued child jobs include the slug override in their args
+
+### Requirement: FetchChapterList spawns FetchChapterContent jobs after parsing
+After `FetchChapterList` stores its raw result and `ParseChapterList` produces the chapter
+list, a `SpawnChapterFetch` worker (or equivalent inline logic) SHALL enqueue one
+`FetchChapterContent` job per chapter — skipping any chapters whose `(series_id,
+chapter_number)` already has a `scrape_raw_results` row. Jobs SHALL be enqueued in the
+adapter's `fetch_queue`.
+
+#### Scenario: Chapter list of 50 produces up to 50 fetch jobs
+- **WHEN** `ParseChapterList` completes and no chapters have raw data
+- **THEN** 50 `FetchChapterContent` jobs are enqueued
+
+#### Scenario: Already-fetched chapters are skipped
+- **WHEN** 30 of 50 chapters already have `scrape_raw_results` rows
+- **THEN** only 20 `FetchChapterContent` jobs are enqueued
+
+### Requirement: Fetch workers retry with exponential backoff up to a maximum
+All fetch workers (any worker whose Oban queue is a `*_fetch` or `discovery` queue) SHALL be
+configured with `max_attempts: 5`. Oban's default exponential backoff SHALL apply between
+attempts. After all attempts are exhausted the job SHALL transition to `discarded`. The
+`oban_jobs.errors` column SHALL record each attempt's error and timestamp.
+
+#### Scenario: Transient network failure retried automatically
+- **WHEN** a `FetchChapterContent` job fails with a network error on attempt 1
+- **THEN** Oban re-schedules it for a later attempt (attempt 2) without user intervention
+
+#### Scenario: Job discarded after max attempts
+- **WHEN** a `FetchChapterContent` job fails 5 consecutive times
+- **THEN** its Oban state transitions to `discarded` and no further retries occur
+
+#### Scenario: Error detail stored per attempt
+- **WHEN** a fetch job fails on attempt 3
+- **THEN** `oban_jobs.errors` contains an entry for attempt 3 with the error message and
+  timestamp
+
+### Requirement: Parse and store workers do not retry on parser errors
+Workers in the `:parse` or `:store` queues SHALL be configured with `max_attempts: 1`.
+A parse or store failure indicates a code bug or bad data — retrying will not help. The
+job SHALL transition directly to `discarded` on failure so the issue is visible to the user.
+
+#### Scenario: Parse failure goes straight to discarded
+- **WHEN** a `ParseChapterContent` worker raises an exception
+- **THEN** its Oban state transitions to `discarded` on the first attempt; no retry occurs
+
+### Requirement: scrape_job_lineage tracks parent–child job relationships
+The system SHALL maintain a `scrape_job_lineage` table with columns: `parent_job_id`
+(bigint), `child_job_id` (bigint), `inserted_at` (timestamptz). Primary key is
+`(parent_job_id, child_job_id)`. This table enables the `JobsLive` UI to display a job
+tree.
+
+#### Scenario: Child jobs linked to coordinator
+- **WHEN** `ScrapeSeriesPage` enqueues `FetchSeriesMeta`, `FetchCover`, `FetchChapterList`
+- **THEN** three rows exist in `scrape_job_lineage` with `parent_job_id` = coordinator job id
