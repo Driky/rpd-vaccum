@@ -1,0 +1,207 @@
+defmodule RpdReader.PdfProcessor.HtmlAware do
+  @moduledoc """
+  PDF text processor that uses pdftohtml HTML output for formatting markers
+  and pdftotext TSV output for paragraph detection.
+
+  Input is a `%{html: String.t(), tsv: String.t()}` map produced by
+  `RpdReader.PdfExtractor.Pdftohtml`.
+
+  Title is extracted from the first `<b>...</b>` element. Body `<b>` tags
+  become `**...**`, `<i>` tags become `*...*`. TSV word bounding-boxes drive
+  paragraph detection: a vertical gap between consecutive lines greater than
+  the line height inserts a blank line; a smaller gap joins lines with a space.
+  """
+
+  @behaviour RpdReader.PdfProcessor
+
+  @doc """
+  Process a `%{html: String.t(), tsv: String.t()}` map into structured chapter data.
+
+  Returns `{:ok, %{title, content, word_count}}` or `{:error, :blank_input}`.
+  """
+  @impl RpdReader.PdfProcessor
+  @spec process(term()) ::
+          {:ok, %{title: String.t(), content: String.t(), word_count: non_neg_integer()}}
+          | {:error, term()}
+  def process(%{html: html, tsv: tsv}) when is_binary(html) do
+    if blank?(html), do: {:error, :blank_input}, else: do_process(html, tsv)
+  end
+
+  def process(_), do: {:error, :blank_input}
+
+  # ── Private ───────────────────────────────────────────────────────────────
+
+  @spec blank?(String.t()) :: boolean()
+  defp blank?(str), do: String.trim(str) == ""
+
+  @spec do_process(String.t(), String.t()) :: {:ok, map()} | {:error, atom()}
+  defp do_process(html, tsv) do
+    html = preprocess_html(html)
+
+    case split_title_and_body(html) do
+      nil ->
+        {:error, :blank_input}
+
+      {title, body_html} ->
+        chunks = html_to_chunks(body_html)
+        line_groups = parse_tsv(tsv)
+        content = build_content(line_groups, chunks) |> String.trim()
+        {:ok, %{title: title, content: content, word_count: count_words(content)}}
+    end
+  end
+
+  # Strip \f, <a name=...> anchors, and <hr/> tags.
+  @spec preprocess_html(String.t()) :: String.t()
+  defp preprocess_html(html) do
+    html
+    |> String.replace("\f", "")
+    |> String.replace(~r/<a\s[^>]*name=[^>]*>(\s*<\/a>)?/i, "")
+    |> String.replace(~r/<hr\s*\/?>/, "")
+  end
+
+  # Find first <b>...</b>, return {title_text, body_html_without_title}.
+  @spec split_title_and_body(String.t()) :: {String.t(), String.t()} | nil
+  defp split_title_and_body(html) do
+    case Regex.run(~r/<b>(.*?)<\/b>/si, html) do
+      [full_match, inner] ->
+        title = inner |> strip_tags() |> String.trim()
+
+        body =
+          html
+          |> String.replace(full_match, "", global: false)
+          |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
+          |> String.replace(~r/<head>.*?<\/head>/si, "")
+
+        {title, body}
+
+      nil ->
+        nil
+    end
+  end
+
+  @spec strip_tags(String.t()) :: String.t()
+  defp strip_tags(str), do: Regex.replace(~r/<[^>]+>/, str, "")
+
+  # Parse body HTML into [{word_list, formatted_text}] chunks.
+  # Bold/italic spans are kept as a single multi-word chunk; plain words are individual.
+  @spec html_to_chunks(String.t()) :: [{[String.t()], String.t()}]
+  defp html_to_chunks(html) do
+    # Erlang/Elixir regex drops trailing non-participating capture groups in
+    # alternation, so each alternative returns a different number of elements:
+    #   <b> match → [full, bold_text]          (2 elements)
+    #   <i> match → [full, "", italic_text]    (3 elements)
+    #   plain     → [full, "", "", plain_text] (4 elements)
+    Regex.scan(~r/<b>(.*?)<\/b>|<i>(.*?)<\/i>|([^<]+)/si, html)
+    |> Enum.flat_map(fn
+      [_, bold] ->
+        words = tokenize(bold)
+        if words == [], do: [], else: [{words, "**#{String.trim(bold)}**"}]
+
+      [_, _g1, italic] ->
+        words = tokenize(italic)
+        if words == [], do: [], else: [{words, "*#{String.trim(italic)}*"}]
+
+      [_, _g1, _g2, plain] ->
+        plain |> tokenize() |> Enum.map(&{[&1], &1})
+
+      _ ->
+        []
+    end)
+  end
+
+  @spec tokenize(String.t()) :: [String.t()]
+  defp tokenize(text), do: String.split(text, ~r/\s+/, trim: true)
+
+  # Parse TSV into [{top, height, [word]}] line groups, ordered by appearance.
+  # Columns (0-indexed): 0=level 1=page 2=par 3=line 4=word 5=left 6=top 7=width 8=height 9=conf 10=text
+  @spec parse_tsv(String.t()) ::
+          [{non_neg_integer(), non_neg_integer(), [String.t()]}]
+  defp parse_tsv(tsv) do
+    tsv
+    |> String.split("\n", trim: true)
+    |> Enum.drop(1)
+    |> Enum.with_index()
+    |> Enum.reduce([], fn {row, idx}, acc ->
+      case String.split(row, "\t") do
+        [_lvl, _pg, _par, _ln, _wn, _left, top, _width, height, _conf, text] ->
+          [{idx, String.to_integer(top), String.to_integer(height), text} | acc]
+
+        _ ->
+          acc
+      end
+    end)
+    |> Enum.reverse()
+    |> Enum.chunk_by(fn {_i, top, _h, _t} -> top end)
+    |> Enum.map(fn group ->
+      {_, top, height, _} = hd(group)
+      words = Enum.map(group, fn {_, _, _, text} -> text end)
+      {top, height, words}
+    end)
+  end
+
+  # Build the content string from TSV line groups + HTML chunks.
+  @spec build_content(
+          [{non_neg_integer(), non_neg_integer(), [String.t()]}],
+          [{[String.t()], String.t()}]
+        ) :: String.t()
+  defp build_content([], chunks) do
+    chunks |> Enum.map(fn {_words, fmt} -> fmt end) |> Enum.join(" ")
+  end
+
+  defp build_content(line_groups, chunks) do
+    {parts, _} =
+      line_groups
+      |> Enum.with_index()
+      |> Enum.reduce({[], chunks}, fn {{top, _height, tsv_words}, line_idx},
+                                      {parts, queue} ->
+        separator =
+          if line_idx == 0 do
+            ""
+          else
+            {prev_top, prev_height, _} = Enum.at(line_groups, line_idx - 1)
+            if top - prev_top > prev_height, do: "\n\n", else: " "
+          end
+
+        {line_text, new_queue} = consume_line(tsv_words, queue)
+        {parts ++ [separator <> line_text], new_queue}
+      end)
+
+    Enum.join(parts)
+  end
+
+  # Consume TSV words from the chunk queue, return formatted line text + remaining queue.
+  @spec consume_line([String.t()], [{[String.t()], String.t()}]) ::
+          {String.t(), [{[String.t()], String.t()}]}
+  defp consume_line(tsv_words, chunks) do
+    {formatted_rev, remaining} = do_consume(tsv_words, chunks, [])
+    {formatted_rev |> Enum.reverse() |> Enum.join(" "), remaining}
+  end
+
+  defp do_consume([], queue, acc), do: {acc, queue}
+
+  defp do_consume(tsv_words, [], acc) do
+    {[Enum.join(tsv_words, " ") | acc], []}
+  end
+
+  defp do_consume(tsv_words, [{chunk_words, chunk_fmt} | rest_chunks] = queue, acc) do
+    if list_starts_with?(tsv_words, chunk_words) do
+      remaining = Enum.drop(tsv_words, length(chunk_words))
+      do_consume(remaining, rest_chunks, [chunk_fmt | acc])
+    else
+      [tsv_word | rest_tsv] = tsv_words
+      do_consume(rest_tsv, queue, [tsv_word | acc])
+    end
+  end
+
+  @spec list_starts_with?([String.t()], [String.t()]) :: boolean()
+  defp list_starts_with?(list, prefix),
+    do: Enum.take(list, length(prefix)) == prefix
+
+  @spec count_words(String.t()) :: non_neg_integer()
+  defp count_words(content) do
+    content
+    |> String.replace(~r/\*+/, "")
+    |> String.split(~r/\s+/, trim: true)
+    |> length()
+  end
+end
