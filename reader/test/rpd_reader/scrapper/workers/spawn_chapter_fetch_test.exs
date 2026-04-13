@@ -7,7 +7,7 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
-  alias RpdReader.Scrapper.Workers.{FetchChapterContent, SpawnChapterFetch}
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, SpawnChapterFetch, StoreChapterContent}
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
 
@@ -17,6 +17,16 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
       "title" => "Chapter #{num}",
       "url" => url || "https://example.com/chapter-#{num}",
       "access_type" => "FREE"
+    }
+  end
+
+  defp chapter_list_entry_with_content(num, content) do
+    %{
+      "chapter_number" => num,
+      "title" => "Chapter #{num}",
+      "url" => "https://example.com/chapter-#{num}",
+      "access_type" => "FREE",
+      "content" => content
     }
   end
 
@@ -131,6 +141,79 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
         )
 
       assert lineage_count == 1
+    end
+
+    # task 5.1 — content-present path
+    test "enqueues StoreChapterContent (not FetchChapterContent) when chapter has content key" do
+      series = series_fixture(%{slug: "spawn-content-present"})
+      chapters = [chapter_list_entry_with_content(1, "Once upon a time...")]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      assert [] == all_enqueued(worker: FetchChapterContent)
+      assert [_] = all_enqueued(worker: StoreChapterContent)
+    end
+
+    test "inserts scrape_raw_results row with chapter_content and content when chapter has content key" do
+      series = series_fixture(%{slug: "spawn-content-raw"})
+      content = "Chapter text right here."
+      chapters = [chapter_list_entry_with_content(1, content)]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      raw =
+        Repo.one(
+          from(r in ScrapeRawResult,
+            where:
+              r.series_id == ^series.id and
+                r.artifact_type == "chapter_content" and
+                r.chapter_number == 1
+          )
+        )
+
+      assert raw != nil
+      assert raw.raw_data == content
+    end
+
+    # task 5.2 — no-content path unchanged
+    test "enqueues FetchChapterContent when chapter has no content key" do
+      series = series_fixture(%{slug: "spawn-no-content"})
+      chapters = [chapter_list_entry(1)]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      assert [_] = all_enqueued(worker: FetchChapterContent)
+      assert [] == all_enqueued(worker: StoreChapterContent)
     end
 
     test "FetchChapterContent child jobs carry coordinator_job_id" do
