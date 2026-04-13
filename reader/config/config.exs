@@ -25,7 +25,7 @@ config :rpd_reader,
   chapters_dir: Path.expand("../../chapters", __DIR__),
   scrapper_dir: Path.expand("../../scrapper", __DIR__),
   ecto_repos: [RpdReader.Repo],
-  pdf_extractor: RpdReader.PdfExtractor.Pymupdf,
+  pdf_extractor: RpdReader.PdfExtractor.Pdftotext,
   pdf_processor: RpdReader.PdfProcessor.Standard
 
 config :rpd_reader, RpdReader.Repo,

@@ -8,7 +8,7 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
   alias RpdReader.Catalog.Series
   alias RpdReader.Repo
 
-  @extractor_key :__pymupdf_cmd_runner__
+  @extractor_key :__pdftotext_cmd_runner__
 
   defp mock_extractor(text, exit_code \\ 0) do
     Application.put_env(:rpd_reader, @extractor_key, fn _cmd, _args ->
