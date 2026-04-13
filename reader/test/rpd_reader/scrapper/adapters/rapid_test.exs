@@ -10,12 +10,26 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
   # ── fetch_series_meta/1 (task 3.1) ─────────────────────────────────────────
 
   describe "fetch_series_meta/1" do
-    test "makes a direct GET to /api/db/rest/v1/series?slug=eq.{slug}&select=*" do
+    setup do
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+      on_exit(fn -> System.delete_env("FLARESOLVERR_URL") end)
+      :ok
+    end
+
+    # Helper: build FlareSolverr-wrapped response for series API responses
+    defp series_meta_solver_response(json_data) do
+      Jason.encode!(%{"solution" => %{"response" => Jason.encode!(json_data)}})
+    end
+
+    test "requests the series API URL through FlareSolverr" do
       test_pid = self()
 
       plug = fn conn ->
-        send(test_pid, {:request, conn.method, conn.request_path, conn.query_string})
-        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "uuid", "name" => "T"}]))
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:payload, Jason.decode!(body)})
+
+        response = series_meta_solver_response([%{"id" => "uuid", "name" => "T"}])
+        Plug.Conn.send_resp(conn, 200, response)
       end
 
       assert {:ok, _body} =
@@ -23,17 +37,21 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
                  req_options: [plug: plug]
                )
 
-      assert_received {:request, "GET", "/api/db/rest/v1/series", query}
-      assert query =~ "slug=eq.my-series"
-      assert query =~ "select=*"
+      assert_received {:payload, payload}
+      assert payload["url"] =~ "/api/db/rest/v1/series"
+      assert payload["url"] =~ "slug=eq.my-series"
+      assert payload["url"] =~ "select=*"
     end
 
     test "extracts slug from last URL path segment" do
       test_pid = self()
 
       plug = fn conn ->
-        send(test_pid, {:query, conn.query_string})
-        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "u", "name" => "T"}]))
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:payload, Jason.decode!(body)})
+
+        response = series_meta_solver_response([%{"id" => "u", "name" => "T"}])
+        Plug.Conn.send_resp(conn, 200, response)
       end
 
       Rapid.fetch_series_meta(
@@ -41,27 +59,31 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
         req_options: [plug: plug]
       )
 
-      assert_received {:query, query}
-      assert query =~ "slug=eq.multi-word-slug-here"
+      assert_received {:payload, payload}
+      assert payload["url"] =~ "slug=eq.multi-word-slug-here"
     end
 
-    test "sends apikey header on every request" do
+    test "sends apikey in FlareSolverr payload headers on every request" do
       test_pid = self()
 
       plug = fn conn ->
-        send(test_pid, {:headers, conn.req_headers})
-        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "u", "name" => "T"}]))
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:payload, Jason.decode!(body)})
+
+        response = series_meta_solver_response([%{"id" => "u", "name" => "T"}])
+        Plug.Conn.send_resp(conn, 200, response)
       end
 
       Rapid.fetch_series_meta("https://example.com/series/s", req_options: [plug: plug])
 
-      assert_received {:headers, headers}
-      assert Enum.any?(headers, fn {k, v} -> k == "apikey" and v == "anon_placeholder" end)
+      assert_received {:payload, payload}
+      assert payload["headers"]["apikey"] == "anon_placeholder"
     end
 
     test "returns {:ok, json_body} on 200" do
       plug = fn conn ->
-        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "uuid", "name" => "T"}]))
+        response = series_meta_solver_response([%{"id" => "uuid", "name" => "T"}])
+        Plug.Conn.send_resp(conn, 200, response)
       end
 
       assert {:ok, body} =
@@ -257,67 +279,79 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
   # ── fetch_chapter_list/1 (task 4.1) ────────────────────────────────────────
 
   describe "fetch_chapter_list/1" do
+    setup do
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+      on_exit(fn -> System.delete_env("FLARESOLVERR_URL") end)
+      :ok
+    end
+
+    # Helper: build a FlareSolverr response wrapping the given JSON data
+    defp chapter_list_solver_response(json_data) do
+      Jason.encode!(%{"solution" => %{"response" => Jason.encode!(json_data)}})
+    end
+
+    # Plug that reads the FlareSolverr POST body and routes by call index
+    defp chapter_list_test_plug(test_pid, call_count, responses) do
+      fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:call, n, Jason.decode!(body)})
+
+        response = Enum.at(responses, n - 1, chapter_list_solver_response([]))
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+    end
+
     test "resolves UUID via /api/db/rest/v1/series?slug=eq.{slug}&select=id first" do
       test_pid = self()
       call_count = :counters.new(1, [:atomics])
 
-      plug = fn conn ->
-        :counters.add(call_count, 1, 1)
-        n = :counters.get(call_count, 1)
+      responses = [
+        chapter_list_solver_response([%{"id" => "test-uuid-1234"}]),
+        chapter_list_solver_response([])
+      ]
 
-        send(test_pid, {:call, n, conn.request_path, conn.query_string})
-
-        body =
-          if n == 1,
-            do: Jason.encode!([%{"id" => "test-uuid-1234"}]),
-            else: Jason.encode!([])
-
-        Plug.Conn.send_resp(conn, 200, body)
-      end
-
+      plug = chapter_list_test_plug(test_pid, call_count, responses)
       Rapid.fetch_chapter_list("https://example.com/series/my-series", req_options: [plug: plug])
 
-      assert_received {:call, 1, "/api/db/rest/v1/series", query1}
-      assert query1 =~ "slug=eq.my-series"
-      assert query1 =~ "select=id"
+      assert_received {:call, 1, payload1}
+      assert payload1["url"] =~ "/api/db/rest/v1/series"
+      assert payload1["url"] =~ "slug=eq.my-series"
+      assert payload1["url"] =~ "select=id"
     end
 
     test "fetches chapters with series UUID from second call" do
       test_pid = self()
       call_count = :counters.new(1, [:atomics])
 
-      plug = fn conn ->
-        :counters.add(call_count, 1, 1)
-        n = :counters.get(call_count, 1)
+      responses = [
+        chapter_list_solver_response([%{"id" => "abc-uuid-456"}]),
+        chapter_list_solver_response([])
+      ]
 
-        send(test_pid, {:call, n, conn.request_path, conn.query_string})
-
-        body =
-          if n == 1,
-            do: Jason.encode!([%{"id" => "abc-uuid-456"}]),
-            else: Jason.encode!([])
-
-        Plug.Conn.send_resp(conn, 200, body)
-      end
-
+      plug = chapter_list_test_plug(test_pid, call_count, responses)
       Rapid.fetch_chapter_list("https://example.com/series/my-series", req_options: [plug: plug])
 
-      assert_received {:call, 2, "/api/db/rest/v1/chapters", query2}
-      assert query2 =~ "series_id=eq.abc-uuid-456"
-      assert query2 =~ "order=chapter_number.asc"
+      assert_received {:call, 2, payload2}
+      assert payload2["url"] =~ "/api/db/rest/v1/chapters"
+      assert payload2["url"] =~ "series_id=eq.abc-uuid-456"
+      assert payload2["url"] =~ "order=chapter_number.asc"
     end
 
     test "returns {:ok, wrapped_json} on success" do
-      plug = fn conn ->
-        body =
-          if conn.request_path =~ "series" and not (conn.query_string =~ "chapter") do
-            Jason.encode!([%{"id" => "uuid-xyz"}])
-          else
-            Jason.encode!([%{"chapter_number" => 1, "title" => "Ch 1", "slug" => "ch-1"}])
-          end
+      call_count = :counters.new(1, [:atomics])
 
-        Plug.Conn.send_resp(conn, 200, body)
-      end
+      responses = [
+        chapter_list_solver_response([%{"id" => "uuid-xyz"}]),
+        chapter_list_solver_response([
+          %{"chapter_number" => 1, "title" => "Ch 1", "slug" => "ch-1"}
+        ])
+      ]
+
+      plug =
+        chapter_list_test_plug(self(), call_count, responses)
 
       assert {:ok, body} =
                Rapid.fetch_chapter_list("https://example.com/series/s",

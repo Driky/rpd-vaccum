@@ -127,9 +127,7 @@ defmodule RpdReader.Scrapper.HttpClientTest do
 
       System.put_env("FLARESOLVERR_URL", "http://localhost")
 
-      HttpClient.get(:flaresolverr, "https://example.com/page",
-        req_options: [plug: plug]
-      )
+      HttpClient.get(:flaresolverr, "https://example.com/page", req_options: [plug: plug])
 
       assert_received {:body, body}
       decoded = Jason.decode!(body)

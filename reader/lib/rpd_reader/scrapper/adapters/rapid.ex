@@ -2,9 +2,11 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   @moduledoc """
   Site adapter for the RAPID webnovel platform.
 
-  RAPID runs on Supabase with an unauthenticated PostgREST API that returns
-  full series metadata and chapter content directly — no Cloudflare bypass
-  required. All fetch callbacks use `:direct` HTTP.
+  RAPID runs on Supabase with a PostgREST API. `fetch_series_meta/1` and
+  `fetch_chapter_list/1` route through FlareSolverr to bypass Cloudflare
+  protection and include the `apikey` header in the FlareSolverr payload.
+  `fetch_cover/1` uses `:direct` HTTP since cover assets are not
+  Cloudflare-protected.
 
   ## Fetch format
 
@@ -54,7 +56,7 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
     slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
     api_url = "#{base_url}/api/db/rest/v1/series?slug=eq.#{slug}&select=*"
 
-    case HttpClient.get(:direct, api_url, api_opts(opts)) do
+    case HttpClient.get(:flaresolverr, api_url, api_opts(opts)) do
       {:ok, body} ->
         case Jason.decode(body) do
           {:ok, data} ->
@@ -91,11 +93,11 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
     slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
     series_api_url = "#{base_url}/api/db/rest/v1/series?slug=eq.#{slug}&select=id"
 
-    with {:ok, series_body} <- HttpClient.get(:direct, series_api_url, api_opts(opts)),
+    with {:ok, series_body} <- HttpClient.get(:flaresolverr, series_api_url, api_opts(opts)),
          {:ok, [%{"id" => uuid} | _]} <- Jason.decode(series_body),
          chapters_url =
            "#{base_url}/api/db/rest/v1/chapters?series_id=eq.#{uuid}&order=chapter_number.asc&select=*",
-         {:ok, chapters_body} <- HttpClient.get(:direct, chapters_url, api_opts(opts)),
+         {:ok, chapters_body} <- HttpClient.get(:flaresolverr, chapters_url, api_opts(opts)),
          {:ok, chapters} <- Jason.decode(chapters_body) do
       wrapped =
         Jason.encode!(%{
