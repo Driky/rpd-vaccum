@@ -31,10 +31,10 @@
 
 ## 5. Pipeline: SpawnChapterFetch direct-store path
 
-- [ ] 5.1 Write test: `SpawnChapterFetch.perform/1` with chapter maps containing `content` key enqueues `StoreChapterContent` (not `FetchChapterContent`) and inserts a `scrape_raw_results` row with `artifact_type = 'chapter_content'` and `raw_data = content`
-- [ ] 5.2 Write test: `SpawnChapterFetch.perform/1` with chapter maps without `content` key still enqueues `FetchChapterContent` as before
-- [ ] 5.3 Implement the `content`-present branch in `lib/rpd_reader/scrapper/workers/spawn_chapter_fetch.ex`; commit tests then code
-- [ ] 5.4 Run `mix precommit`; commit
+- [x] 5.1 Write test: `SpawnChapterFetch.perform/1` with chapter maps containing `content` key enqueues `StoreChapterContent` (not `FetchChapterContent`) and inserts a `scrape_raw_results` row with `artifact_type = 'chapter_content'` and `raw_data = content`
+- [x] 5.2 Write test: `SpawnChapterFetch.perform/1` with chapter maps without `content` key still enqueues `FetchChapterContent` as before
+- [x] 5.3 Implement the `content`-present branch in `lib/rpd_reader/scrapper/workers/spawn_chapter_fetch.ex`; commit tests then code
+- [x] 5.4 Run `mix precommit`; commit
 
 ## 6. Integration smoke test
 
