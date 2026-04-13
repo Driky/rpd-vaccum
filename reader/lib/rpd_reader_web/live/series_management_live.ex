@@ -14,13 +14,11 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   use RpdReaderWeb, :live_view
 
-  import Ecto.Query, only: [from: 2]
-
   alias RpdReader.Catalog
   alias RpdReader.Catalog.{Series, Volume}
-  alias RpdReader.PdfImporter
   alias RpdReader.Reading
   alias RpdReader.Repo
+  alias RpdReader.Scrapper.Workers.ImportPdfChapter
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -37,9 +35,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_id, nil)
      |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
-     |> assign(:upload_preview, nil)
-     |> assign(:upload_chapter_exists, false)
-     |> assign(:upload_error, nil)
+     |> assign(:pdf_job_id, nil)
+     |> assign(:pdf_log, [])
+     |> assign(:pdf_status, nil)
      |> allow_upload(:chapter_pdf, accept: ~w(.pdf), max_entries: 1)}
   end
 
@@ -124,8 +122,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_id, series_id)
      |> assign(:upload_series_format, series.format)
      |> assign(:upload_form, form)
-     |> assign(:upload_preview, nil)
-     |> assign(:upload_error, nil)}
+     |> assign(:pdf_job_id, nil)
+     |> assign(:pdf_log, [])
+     |> assign(:pdf_status, nil)}
   end
 
   def handle_event("close_upload", _params, socket) do
@@ -134,9 +133,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
      |> assign(:upload_series_id, nil)
      |> assign(:upload_series_format, nil)
      |> assign(:upload_form, nil)
-     |> assign(:upload_preview, nil)
-     |> assign(:upload_chapter_exists, false)
-     |> assign(:upload_error, nil)}
+     |> assign(:pdf_job_id, nil)
+     |> assign(:pdf_log, [])
+     |> assign(:pdf_status, nil)}
   end
 
   def handle_event("validate_upload", %{"upload" => params}, socket) do
@@ -145,60 +144,51 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   end
 
   def handle_event("process_upload", %{"upload" => params}, socket) do
-    series = Repo.get!(Series, socket.assigns.upload_series_id)
+    series_id = socket.assigns.upload_series_id
+    format = socket.assigns.upload_series_format
+    global_number = parse_int(params["global_number"])
+    vol_number = parse_int(params["vol_number"])
+    volume_number = parse_int(params["volume_number"])
 
-    result =
-      consume_uploaded_entries(socket, :chapter_pdf, fn %{path: path}, _entry ->
-        case PdfImporter.import(series, path) do
-          {:ok, attrs} -> {:ok, {:ok, attrs}}
-          {:error, reason} -> {:ok, {:error, reason}}
+    volume_id =
+      if format == "volumed" and vol_number do
+        case Repo.get_by(Volume, series_id: series_id, number: vol_number) do
+          nil -> nil
+          vol -> vol.id
         end
+      end
+
+    stable_paths =
+      consume_uploaded_entries(socket, :chapter_pdf, fn %{path: tmp_path}, _entry ->
+        stable =
+          Path.join(System.tmp_dir!(), "pdf_import_#{System.unique_integer([:positive])}.pdf")
+
+        File.cp!(tmp_path, stable)
+        {:ok, stable}
       end)
 
-    case result do
-      [{:ok, attrs}] ->
-        preview =
-          Map.merge(attrs, %{
-            global_number: parse_int(params["global_number"]),
-            vol_number: parse_int(params["vol_number"]),
-            volume_number: parse_int(params["volume_number"])
+    case stable_paths do
+      [stable_path] ->
+        {:ok, job} =
+          ImportPdfChapter.new(%{
+            "series_id" => series_id,
+            "global_number" => global_number,
+            "volume_id" => volume_id,
+            "volume_number" => volume_number,
+            "pdf_path" => stable_path
           })
+          |> Oban.insert()
 
-        series = Repo.get!(Series, socket.assigns.upload_series_id)
-        chapter_exists = existing_chapter?(series, preview)
+        Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
 
         {:noreply,
          socket
-         |> assign(:upload_preview, preview)
-         |> assign(:upload_chapter_exists, chapter_exists)
-         |> assign(:upload_form, to_form(params, as: :upload))}
-
-      [{:error, reason}] ->
-        {:noreply,
-         socket
-         |> put_flash(:error, "PDF extraction failed: #{inspect(reason)}")
-         |> assign(:upload_form, to_form(params, as: :upload))}
+         |> assign(:pdf_job_id, job.id)
+         |> assign(:pdf_log, [])
+         |> assign(:pdf_status, :running)}
 
       [] ->
         {:noreply, put_flash(socket, :error, "No PDF file selected.")}
-    end
-  end
-
-  def handle_event("confirm_chapter", _params, socket) do
-    preview = socket.assigns.upload_preview
-    series = Repo.get!(Series, socket.assigns.upload_series_id)
-    chapter_exists = socket.assigns.upload_chapter_exists
-
-    case build_chapter_attrs(series, preview) do
-      {:ok, volume, attrs} ->
-        if chapter_exists do
-          do_update_chapter(socket, series, preview, attrs)
-        else
-          do_create_chapter(socket, series, volume, attrs)
-        end
-
-      {:error, msg} ->
-        {:noreply, assign(socket, :upload_error, msg)}
     end
   end
 
@@ -268,6 +258,24 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, "Failed to delete: #{inspect(reason)}")}
     end
+  end
+
+  # ── PubSub: async PDF import job ──────────────────────────────────────────
+
+  @impl Phoenix.LiveView
+  def handle_info({:scrape_log, _job_id, %{message: msg}}, socket) do
+    {:noreply, update(socket, :pdf_log, &(&1 ++ [msg]))}
+  end
+
+  def handle_info({:job_state, _job_id, :completed}, socket) do
+    {:noreply,
+     socket
+     |> assign(:pdf_status, {:done, :ok})
+     |> assign(:series, Catalog.list_series())}
+  end
+
+  def handle_info({:job_state, _job_id, :discarded}, socket) do
+    {:noreply, assign(socket, :pdf_status, {:done, :error})}
   end
 
   # ── Render ────────────────────────────────────────────────────────────────
@@ -500,62 +508,56 @@ defmodule RpdReaderWeb.SeriesManagementLive do
       >
         <div
           class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-          phx-click-away="close_upload"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
           <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">
             Add Chapter via PDF
           </h2>
 
-          <%= if @upload_preview do %>
-            <%!-- Preview step --%>
+          <%= if @pdf_status do %>
+            <%!-- Log viewer step --%>
             <div
-              class="mb-4 p-4 rounded-lg"
-              style="background-color: var(--reader-bg); border: 1px solid var(--reader-border)"
+              id="pdf-log-viewer"
+              class="mb-4 p-4 rounded-lg font-mono text-xs overflow-y-auto"
+              style="background-color: var(--reader-bg); border: 1px solid var(--reader-border); max-height: 16rem"
             >
-              <p class="text-sm font-medium mb-1" style="color: var(--reader-fg-muted)">
-                Extracted title
-              </p>
-              <p class="font-semibold" style="color: var(--reader-fg)">{@upload_preview.title}</p>
-              <p class="text-sm mt-2" style="color: var(--reader-fg-muted)">
-                {@upload_preview.word_count} words ·
-                <%= if @upload_series_format == "volumed" do %>
-                  Vol {@upload_preview.vol_number} Ch {@upload_preview.volume_number}
-                <% else %>
-                  Ch. {@upload_preview.global_number}
-                <% end %>
-              </p>
+              <%= for line <- @pdf_log do %>
+                <p style="color: var(--reader-fg)">{line}</p>
+              <% end %>
+              <%= if @pdf_status == :running do %>
+                <p style="color: var(--reader-fg-muted)">▌</p>
+              <% end %>
             </div>
-            <%= if @upload_chapter_exists do %>
-              <div class="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-300">
-                <p class="text-sm font-medium text-amber-800">
-                  ⚠ This chapter already exists and will be replaced on confirm.
+            <%= if @pdf_status == {:done, :ok} do %>
+              <div class="mb-3 p-3 rounded-lg bg-green-50 border border-green-300">
+                <p class="text-sm font-medium text-green-800">Chapter imported successfully.</p>
+              </div>
+            <% end %>
+            <%= if @pdf_status == {:done, :error} do %>
+              <div class="mb-3 p-3 rounded-lg bg-red-50 border border-red-300">
+                <p class="text-sm font-medium text-red-800">
+                  Import failed — see log above for details.
                 </p>
               </div>
             <% end %>
-            <%= if @upload_error do %>
-              <p class="mb-3 text-sm text-red-500">{@upload_error}</p>
-            <% end %>
-            <div class="flex justify-end gap-3">
+            <div class="flex justify-end">
               <button
                 type="button"
                 phx-click="close_upload"
-                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
-                style="background-color: var(--reader-border); color: var(--reader-fg)"
+                disabled={@pdf_status == :running}
+                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity"
+                style={
+                  if @pdf_status == :running,
+                    do:
+                      "background-color: var(--reader-border); color: var(--reader-fg-muted); opacity: 0.5; cursor: not-allowed",
+                    else: "background-color: var(--reader-border); color: var(--reader-fg)"
+                }
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                phx-click="confirm_chapter"
-                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
-                style="background-color: var(--reader-accent); color: #fff"
-              >
-                Confirm & Save
+                Close
               </button>
             </div>
           <% else %>
-            <%!-- Upload step --%>
+            <%!-- Upload form step --%>
             <.form
               for={@upload_form}
               id="upload-chapter-form"
@@ -717,156 +719,9 @@ defmodule RpdReaderWeb.SeriesManagementLive do
     end
   end
 
-  @spec do_update_chapter(Phoenix.LiveView.Socket.t(), Series.t(), map(), map()) ::
-          {:noreply, Phoenix.LiveView.Socket.t()}
-  defp do_update_chapter(socket, series, preview, attrs) do
-    chapter = find_existing_chapter(series, preview)
-
-    case chapter && Catalog.update_chapter(chapter, attrs) do
-      {:ok, _chapter} ->
-        {:noreply,
-         socket
-         |> assign(:upload_series_id, nil)
-         |> assign(:upload_series_format, nil)
-         |> assign(:upload_form, nil)
-         |> assign(:upload_preview, nil)
-         |> assign(:upload_chapter_exists, false)
-         |> assign(:upload_error, nil)
-         |> assign(:series, Catalog.list_series())
-         |> put_flash(:info, "Chapter replaced.")}
-
-      {:error, changeset} ->
-        errors = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
-        msg = format_changeset_errors(errors)
-        {:noreply, assign(socket, :upload_error, "Failed to save: #{msg}")}
-
-      nil ->
-        {:noreply, assign(socket, :upload_error, "Chapter not found. Try again.")}
-    end
-  end
-
-  @spec do_create_chapter(Phoenix.LiveView.Socket.t(), Series.t(), Volume.t() | nil, map()) ::
-          {:noreply, Phoenix.LiveView.Socket.t()}
-  defp do_create_chapter(socket, series, volume, attrs) do
-    case Catalog.create_chapter(series, volume, attrs) do
-      {:ok, _chapter} ->
-        {:noreply,
-         socket
-         |> assign(:upload_series_id, nil)
-         |> assign(:upload_series_format, nil)
-         |> assign(:upload_form, nil)
-         |> assign(:upload_preview, nil)
-         |> assign(:upload_error, nil)
-         |> assign(:series, Catalog.list_series())
-         |> put_flash(:info, "Chapter imported.")}
-
-      {:error, changeset} ->
-        errors = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
-        msg = format_changeset_errors(errors)
-        {:noreply, assign(socket, :upload_error, "Failed to save: #{msg}")}
-    end
-  end
-
-  @spec format_changeset_errors(map()) :: String.t()
-  defp format_changeset_errors(errors) do
-    Enum.map_join(errors, ", ", fn {k, v} -> "#{k}: #{Enum.join(v, ", ")}" end)
-  end
-
-  @spec build_chapter_attrs(Series.t(), map()) ::
-          {:ok, Volume.t() | nil, map()} | {:error, String.t()}
-  defp build_chapter_attrs(%Series{format: "volumed"} = series, preview) do
-    case preview.vol_number &&
-           Repo.get_by(Volume, series_id: series.id, number: preview.vol_number) do
-      nil ->
-        {:error, "Volume #{preview.vol_number || "?"} not found. Create it first."}
-
-      volume ->
-        attrs = %{
-          volume_number: preview.volume_number,
-          title: preview.title,
-          content: preview.content,
-          content_html: preview.content_html,
-          word_count: preview.word_count,
-          source: "pdf"
-        }
-
-        {:ok, volume, attrs}
-    end
-  end
-
-  defp build_chapter_attrs(_series, preview) do
-    attrs = %{
-      global_number: preview.global_number,
-      volume_number: preview.volume_number,
-      title: preview.title,
-      content: preview.content,
-      content_html: preview.content_html,
-      word_count: preview.word_count,
-      source: "pdf"
-    }
-
-    {:ok, nil, attrs}
-  end
-
   @spec error_to_string(atom()) :: String.t()
   defp error_to_string(:too_large), do: "File too large"
   defp error_to_string(:not_accepted), do: "Only PDF files are accepted"
   defp error_to_string(:too_many_files), do: "Only one file at a time"
   defp error_to_string(err), do: "Upload error: #{inspect(err)}"
-
-  @spec find_existing_chapter(Series.t(), map()) :: RpdReader.Catalog.Chapter.t() | nil
-  defp find_existing_chapter(%Series{format: "volumed"} = series, preview) do
-    case preview.vol_number &&
-           Repo.get_by(Volume, series_id: series.id, number: preview.vol_number) do
-      nil ->
-        nil
-
-      volume ->
-        Repo.one(
-          from(c in RpdReader.Catalog.Chapter,
-            where:
-              c.series_id == ^series.id and
-                c.volume_id == ^volume.id and
-                c.volume_number == ^preview.volume_number
-          )
-        )
-    end
-  end
-
-  defp find_existing_chapter(series, preview) do
-    preview.global_number &&
-      Repo.one(
-        from(c in RpdReader.Catalog.Chapter,
-          where: c.series_id == ^series.id and c.global_number == ^preview.global_number
-        )
-      )
-  end
-
-  @spec existing_chapter?(Series.t(), map()) :: boolean()
-  defp existing_chapter?(%Series{format: "volumed"} = series, preview) do
-    case preview.vol_number &&
-           Repo.get_by(Volume, series_id: series.id, number: preview.vol_number) do
-      nil ->
-        false
-
-      volume ->
-        Repo.exists?(
-          from(c in RpdReader.Catalog.Chapter,
-            where:
-              c.series_id == ^series.id and
-                c.volume_id == ^volume.id and
-                c.volume_number == ^preview.volume_number
-          )
-        )
-    end
-  end
-
-  defp existing_chapter?(series, preview) do
-    not is_nil(preview.global_number) and
-      Repo.exists?(
-        from(c in RpdReader.Catalog.Chapter,
-          where: c.series_id == ^series.id and c.global_number == ^preview.global_number
-        )
-      )
-  end
 end
