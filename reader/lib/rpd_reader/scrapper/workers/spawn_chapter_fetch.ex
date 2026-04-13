@@ -14,7 +14,7 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
-  alias RpdReader.Scrapper.Workers.FetchChapterContent
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, StoreChapterContent}
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
@@ -44,20 +44,81 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
 
     Enum.each(missing, fn chapter ->
       {:ok, oban_job} =
-        FetchChapterContent.new(%{
-          "series_id" => series_id,
-          "chapter_number" => chapter["chapter_number"],
-          "chapter_url" => chapter["url"],
-          "chapter_title" => chapter["title"],
-          "adapter_module" => adapter_module,
-          "coordinator_job_id" => coordinator_job_id
-        })
-        |> Oban.insert()
+        if Map.has_key?(chapter, "content") do
+          store_chapter_inline(
+            job_id,
+            series_id,
+            chapter,
+            adapter_module,
+            coordinator_job_id
+          )
+        else
+          FetchChapterContent.new(%{
+            "series_id" => series_id,
+            "chapter_number" => chapter["chapter_number"],
+            "chapter_url" => chapter["url"],
+            "chapter_title" => chapter["title"],
+            "adapter_module" => adapter_module,
+            "coordinator_job_id" => coordinator_job_id
+          })
+          |> Oban.insert()
+        end
 
       record_lineage(job_id, oban_job.id)
     end)
 
     :ok
+  end
+
+  # Inline-store path: chapter content arrived in the chapter list (RAPID API).
+  # Insert raw + parsed DB rows, then enqueue StoreChapterContent directly,
+  # bypassing FetchChapterContent and ParseChapterContent.
+  @spec store_chapter_inline(
+          integer(),
+          integer(),
+          map(),
+          String.t(),
+          integer() | nil
+        ) :: {:ok, Oban.Job.t()}
+  defp store_chapter_inline(
+         _parent_job_id,
+         series_id,
+         chapter,
+         adapter_module,
+         coordinator_job_id
+       ) do
+    now = DateTime.utc_now()
+
+    {:ok, raw} =
+      %ScrapeRawResult{}
+      |> ScrapeRawResult.changeset(%{
+        artifact_type: "chapter_content",
+        series_id: series_id,
+        chapter_number: chapter["chapter_number"],
+        adapter_module: adapter_module,
+        url: chapter["url"],
+        raw_data: chapter["content"],
+        fetched_at: now
+      })
+      |> Repo.insert()
+
+    {:ok, parsed} =
+      %ScrapeParsedResult{}
+      |> ScrapeParsedResult.changeset(%{
+        raw_result_id: raw.id,
+        parsed_data: %{"content" => chapter["content"]},
+        parsed_at: now
+      })
+      |> Repo.insert()
+
+    StoreChapterContent.new(%{
+      "series_id" => series_id,
+      "chapter_number" => chapter["chapter_number"],
+      "chapter_title" => chapter["title"],
+      "parsed_result_id" => parsed.id,
+      "coordinator_job_id" => coordinator_job_id
+    })
+    |> Oban.insert()
   end
 
   defp record_lineage(parent_job_id, child_job_id) do
