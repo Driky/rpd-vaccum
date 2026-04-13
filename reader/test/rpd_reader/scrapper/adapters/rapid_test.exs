@@ -137,6 +137,123 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
     end
   end
 
+  # ── fetch_series_meta/1 — FlareSolverr backend (task 6.3) ──────────────────
+
+  describe "fetch_series_meta/1 via FlareSolverr" do
+    setup do
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+      on_exit(fn -> System.delete_env("FLARESOLVERR_URL") end)
+      :ok
+    end
+
+    test "posts to FlareSolverr (not a direct GET)" do
+      test_pid = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:method, conn.method, Jason.decode!(body)})
+
+        series_json = Jason.encode!([%{"id" => "uuid", "name" => "T"}])
+        response = Jason.encode!(%{"solution" => %{"response" => series_json}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      assert {:ok, _} =
+               Rapid.fetch_series_meta("https://example.com/series/my-series",
+                 req_options: [plug: plug]
+               )
+
+      assert_received {:method, "POST", _payload}
+    end
+
+    test "includes apikey in FlareSolverr payload headers" do
+      test_pid = self()
+
+      plug = fn conn ->
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:payload, Jason.decode!(body)})
+
+        series_json = Jason.encode!([%{"id" => "uuid", "name" => "T"}])
+        response = Jason.encode!(%{"solution" => %{"response" => series_json}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      Rapid.fetch_series_meta("https://example.com/series/my-series",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:payload, payload}
+      assert payload["headers"] == %{"apikey" => "anon_placeholder"}
+    end
+  end
+
+  # ── fetch_chapter_list/1 — FlareSolverr backend (task 6.3) ─────────────────
+
+  describe "fetch_chapter_list/1 via FlareSolverr" do
+    setup do
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+      on_exit(fn -> System.delete_env("FLARESOLVERR_URL") end)
+      :ok
+    end
+
+    defp flaresolverr_response(json_data) do
+      Jason.encode!(%{"solution" => %{"response" => Jason.encode!(json_data)}})
+    end
+
+    test "posts to FlareSolverr (not a direct GET)" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+        send(test_pid, {:method, n, conn.method})
+
+        response =
+          if n == 1,
+            do: flaresolverr_response([%{"id" => "uuid"}]),
+            else: flaresolverr_response([])
+
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      Rapid.fetch_chapter_list("https://example.com/series/my-series",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:method, 1, "POST"}
+    end
+
+    test "includes apikey in FlareSolverr payload headers for both calls" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        send(test_pid, {:payload, n, Jason.decode!(body)})
+
+        response =
+          if n == 1,
+            do: flaresolverr_response([%{"id" => "uuid"}]),
+            else: flaresolverr_response([])
+
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      Rapid.fetch_chapter_list("https://example.com/series/my-series",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:payload, 1, payload1}
+      assert_received {:payload, 2, payload2}
+      assert payload1["headers"] == %{"apikey" => "anon_placeholder"}
+      assert payload2["headers"] == %{"apikey" => "anon_placeholder"}
+    end
+  end
+
   # ── fetch_chapter_list/1 (task 4.1) ────────────────────────────────────────
 
   describe "fetch_chapter_list/1" do
