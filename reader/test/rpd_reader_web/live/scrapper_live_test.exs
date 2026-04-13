@@ -140,6 +140,74 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── PubSub dedup (task 1.2) ─────────────────────────────────────────────────
+
+  describe "PubSub subscription deduplication" do
+    test "log broadcast appears exactly once after scrape form submit", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/dedup-test"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+
+      unique_msg = "unique-log-line-#{System.unique_integer()}"
+
+      Phoenix.PubSub.broadcast(
+        RpdReader.PubSub,
+        "scrape:job:#{job.id}",
+        {:scrape_log, job.id,
+         %{message: unique_msg, level: "info", logged_at: DateTime.utc_now()}}
+      )
+
+      html = render(view)
+      count = html |> String.split(unique_msg) |> length() |> Kernel.-(1)
+      assert count == 1, "Expected log to appear once, appeared #{count} times"
+    end
+
+    test "log broadcast appears exactly once after rescrape", %{conn: conn} do
+      series =
+        Repo.insert!(
+          Series.changeset(%Series{}, %{
+            slug: "dedup-rescrape",
+            title: "Dedup Rescrape",
+            format: "flat"
+          })
+        )
+
+      RpdReader.Catalog.add_source_url("dedup-rescrape", "https://site.com/novel/dedup-rescrape/")
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> element(~s([phx-click="toggle_series"][phx-value-slug="dedup-rescrape"]))
+      |> render_click()
+
+      view
+      |> element("[phx-click='rescrape']")
+      |> render_click(%{
+        "url" => "https://site.com/novel/dedup-rescrape/",
+        "slug" => series.slug
+      })
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+
+      unique_msg = "unique-rescrape-line-#{System.unique_integer()}"
+
+      Phoenix.PubSub.broadcast(
+        RpdReader.PubSub,
+        "scrape:job:#{job.id}",
+        {:scrape_log, job.id,
+         %{message: unique_msg, level: "info", logged_at: DateTime.utc_now()}}
+      )
+
+      html = render(view)
+      count = html |> String.split(unique_msg) |> length() |> Kernel.-(1)
+      assert count == 1, "Expected log to appear once, appeared #{count} times"
+    end
+  end
+
   # ── PubSub handling (task 11.4) ────────────────────────────────────────────
 
   describe "PubSub handling" do

@@ -72,10 +72,7 @@ defmodule RpdReaderWeb.ScrapperLive do
         })
         |> Oban.insert()
 
-      if connected?(socket) do
-        Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
-      end
-
+      # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
       {:noreply,
        socket
        |> assign(:scrape_status, :running)
@@ -103,10 +100,7 @@ defmodule RpdReaderWeb.ScrapperLive do
       })
       |> Oban.insert()
 
-    if connected?(socket) do
-      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
-    end
-
+    # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
     {:noreply,
      socket
      |> assign(:scrape_status, :running)
@@ -129,10 +123,7 @@ defmodule RpdReaderWeb.ScrapperLive do
         })
         |> Oban.insert()
 
-      if connected?(socket) do
-        Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
-      end
-
+      # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
       {:noreply,
        socket
        |> assign(:scrape_status, :running)
