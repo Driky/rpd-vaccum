@@ -205,6 +205,46 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
 
       refute File.exists?(pdf_path)
     end
+
+    test "still finds and updates existing flat chapter when volume_number is non-nil in args" do
+      # Regression: the upload form sends volume_number even for flat series (optional field).
+      # find_existing must locate the chapter by series_id+global_number regardless.
+      series =
+        series_fixture(%{
+          slug: "import-update-flat-voln-#{System.unique_integer()}",
+          format: "flat"
+        })
+
+      {:ok, existing} =
+        Catalog.create_chapter(series, nil, %{
+          global_number: 12,
+          title: "Old Title",
+          content: "old content",
+          content_html: "<p>old</p>",
+          source: "scraped"
+        })
+
+      pdf_path = make_temp_pdf()
+      mock_extractor({"New Title\n\nNew content.\n", 0})
+
+      # volume_number is non-nil here (as sent by the form for flat series)
+      job =
+        make_job(System.unique_integer([:positive]), %{
+          "series_id" => series.id,
+          "global_number" => 12,
+          "volume_id" => nil,
+          "volume_number" => 5,
+          "pdf_path" => pdf_path
+        })
+
+      assert :ok = ImportPdfChapter.perform(job)
+
+      updated = Catalog.get_chapter(series.slug, 12)
+      assert updated.id == existing.id
+      assert updated.title == "New Title"
+
+      refute File.exists?(pdf_path)
+    end
   end
 
   # ── Task 8.4: extraction failure ─────────────────────────────────────────────

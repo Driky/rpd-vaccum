@@ -101,7 +101,8 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapter do
 
   @spec find_existing(integer(), integer() | nil, integer() | nil, integer() | nil) ::
           Chapter.t() | nil
-  defp find_existing(series_id, global_number, nil, nil) when not is_nil(global_number) do
+  defp find_existing(series_id, global_number, nil, _volume_number)
+       when not is_nil(global_number) do
     Repo.one(
       from(c in Chapter,
         where: c.series_id == ^series_id and c.global_number == ^global_number
