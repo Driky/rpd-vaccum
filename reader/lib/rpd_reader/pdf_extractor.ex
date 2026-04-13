@@ -9,9 +9,11 @@ defmodule RpdReader.PdfExtractor do
   """
 
   @doc """
-  Extract raw text from the PDF file at `path`.
+  Extract content from the PDF file at `path`.
 
-  Returns `{:ok, text}` on success or `{:error, reason}` on failure.
+  Returns `{:ok, data}` on success — `data` is implementation-specific
+  (a plain string for `Pdftotext`, a map `%{html: _, tsv: _}` for `Pdftohtml`).
+  Returns `{:error, reason}` on failure.
   """
-  @callback extract(path :: String.t()) :: {:ok, String.t()} | {:error, term()}
+  @callback extract(path :: String.t()) :: {:ok, term()} | {:error, term()}
 end

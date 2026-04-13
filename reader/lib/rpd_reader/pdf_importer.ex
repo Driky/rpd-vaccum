@@ -39,9 +39,9 @@ defmodule RpdReader.PdfImporter do
     extractor = Application.get_env(:rpd_reader, :pdf_extractor, RpdReader.PdfExtractor.Pdftotext)
     processor = resolve_processor(series)
 
-    with {:ok, raw_text} <- extractor.extract(path),
+    with {:ok, raw_data} <- extractor.extract(path),
          {:ok, %{title: title, content: content, word_count: word_count}} <-
-           processor.process(raw_text) do
+           processor.process(raw_data) do
       content_html = markdown_to_html(content)
 
       {:ok,

@@ -13,12 +13,15 @@ defmodule RpdReader.PdfProcessor do
   """
 
   @doc """
-  Process raw PDF text into structured chapter data.
+  Process raw PDF data into structured chapter data.
+
+  `raw_data` is implementation-specific: a plain string for `Standard`,
+  a map `%{html: _, tsv: _}` for `HtmlAware`.
 
   Returns `{:ok, %{title: String.t(), content: String.t(), word_count: non_neg_integer()}}`
   on success or `{:error, term()}` on failure.
   """
-  @callback process(raw_text :: String.t()) ::
+  @callback process(raw_data :: term()) ::
               {:ok, %{title: String.t(), content: String.t(), word_count: non_neg_integer()}}
               | {:error, term()}
 end
