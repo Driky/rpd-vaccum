@@ -25,8 +25,8 @@ config :rpd_reader,
   chapters_dir: Path.expand("../../chapters", __DIR__),
   scrapper_dir: Path.expand("../../scrapper", __DIR__),
   ecto_repos: [RpdReader.Repo],
-  pdf_extractor: RpdReader.PdfExtractor.Pdftotext,
-  pdf_processor: RpdReader.PdfProcessor.Standard
+  pdf_extractor: RpdReader.PdfExtractor.Pdftohtml,
+  pdf_processor: RpdReader.PdfProcessor.HtmlAware
 
 config :rpd_reader, RpdReader.Repo,
   adapter: Ecto.Adapters.Postgres,
