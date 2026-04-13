@@ -43,12 +43,13 @@ defmodule RpdReaderWeb.ScrapperLive do
     end
 
     logs = load_job_logs(coordinator_job_id)
+    status = if pipeline_active?(coordinator_job_id), do: :running, else: :idle
 
     {:noreply,
      socket
      |> assign(:coordinator_job_id, coordinator_job_id)
      |> assign(:scrape_log, logs)
-     |> assign(:scrape_status, :running)}
+     |> assign(:scrape_status, status)}
   end
 
   def handle_params(_params, _uri, socket) do
@@ -531,6 +532,32 @@ defmodule RpdReaderWeb.ScrapperLive do
         select: l.message
       )
     )
+  end
+
+  # Returns true if the coordinator job or any of its direct children are still
+  # in an active Oban state. Used by handle_params to avoid showing "Scraping…"
+  # for jobs that were pruned or already finished.
+  @spec pipeline_active?(integer()) :: boolean()
+  defp pipeline_active?(coordinator_job_id) do
+    active_states = ~w(available scheduled executing retryable)
+
+    coordinator_active =
+      Repo.exists?(
+        from(j in "oban_jobs",
+          where: j.id == ^coordinator_job_id and j.state in ^active_states
+        )
+      )
+
+    children_active =
+      Repo.exists?(
+        from(j in "oban_jobs",
+          join: l in "scrape_job_lineage",
+          on: l.child_job_id == j.id,
+          where: l.parent_job_id == ^coordinator_job_id and j.state in ^active_states
+        )
+      )
+
+    coordinator_active or children_active
   end
 
   @spec find_missing_raw_chapters(integer()) ::

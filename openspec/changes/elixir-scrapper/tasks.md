@@ -167,6 +167,12 @@
 - [x] 17.4 Update each pipeline worker to read and forward `coordinator_job_id` through every `.new(%{...})` spawn call and every `WorkerHelper.log` call (FetchSeriesMeta, ParseSeriesMeta, FetchCover, FetchChapterList, ParseChapterList, SpawnChapterFetch, FetchChapterContent); add/update tests per worker
 - [x] 17.5 Run `mix precommit`; commit
 
+## 18. Post-deploy bug fixes round 2 (scrapper still not working)
+
+- [x] 18.1 Add `{:castore, ">= 0.0.0"}` dep — `FetchCover` was crashing with "CA trust store not available" on direct HTTPS downloads
+- [x] 18.2 Fix `ScrapperLive.handle_params` stuck "Scraping…" UI: query `oban_jobs` + `scrape_job_lineage` to check if coordinator/children are still active; set `:idle` (not `:running`) when job is gone or completed; add test
+- [x] 18.3 Run `mix precommit`; commit
+
 ## 15. Deploy infrastructure
 
 - [x] 15.1 Write `deploy/docker-compose.yml`: `postgres` service (image `postgres:16-alpine`, `pgdata` named volume, no host port mapping, healthcheck via `pg_isready`); `app` service (GHCR image, `depends_on: {postgres: {condition: service_healthy}}`, `DATABASE_URL` from compose env)

@@ -237,6 +237,16 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
       assert render(view) =~ "id=\"scrape-log\""
     end
+
+    test "shows Scrape button (not Scraping…) when job_id in URL but job no longer exists",
+         %{conn: conn} do
+      non_existent_id = System.unique_integer([:positive, :monotonic])
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{non_existent_id}")
+
+      refute render(view) =~ "Scraping"
+      assert render(view) =~ "Scrape"
+    end
   end
 
   # ── Raw data health (task 11.8) ────────────────────────────────────────────
