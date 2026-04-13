@@ -7,58 +7,326 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
 
   defp fixture(name), do: File.read!(Path.join(@fixtures_dir, name))
 
-  describe "parse_series_meta/1" do
-    test "extracts title, synopsis, and cover_url from OG meta tags" do
-      html = fixture("rapid_series_meta.html")
+  # ── fetch_series_meta/1 (task 3.1) ─────────────────────────────────────────
 
-      assert {:ok, meta} = Rapid.parse_series_meta(html)
-      assert meta.title == "The Beginning After The End"
+  describe "fetch_series_meta/1" do
+    test "makes a direct GET to /api/db/rest/v1/series?slug=eq.{slug}&select=*" do
+      test_pid = self()
 
-      assert meta.synopsis =~
-               "King Grey has unrivaled strength"
+      plug = fn conn ->
+        send(test_pid, {:request, conn.method, conn.request_path, conn.query_string})
+        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "uuid", "name" => "T"}]))
+      end
 
-      assert meta.cover_url == "https://cdn.rapid.io/covers/tbate.jpg"
+      assert {:ok, _body} =
+               Rapid.fetch_series_meta("https://example.com/series/my-series",
+                 req_options: [plug: plug]
+               )
+
+      assert_received {:request, "GET", "/api/db/rest/v1/series", query}
+      assert query =~ "slug=eq.my-series"
+      assert query =~ "select=*"
     end
 
-    test "returns nil cover_url when og:image tag is absent" do
-      html = fixture("rapid_series_meta_no_cover.html")
+    test "extracts slug from last URL path segment" do
+      test_pid = self()
 
-      assert {:ok, meta} = Rapid.parse_series_meta(html)
-      assert meta.title == "No Cover Series"
-      assert is_nil(meta.cover_url)
+      plug = fn conn ->
+        send(test_pid, {:query, conn.query_string})
+        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "u", "name" => "T"}]))
+      end
+
+      Rapid.fetch_series_meta(
+        "https://example.com/series/multi-word-slug-here",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:query, query}
+      assert query =~ "slug=eq.multi-word-slug-here"
+    end
+
+    test "returns {:ok, json_body} on 200" do
+      plug = fn conn ->
+        Plug.Conn.send_resp(conn, 200, Jason.encode!([%{"id" => "uuid", "name" => "T"}]))
+      end
+
+      assert {:ok, body} =
+               Rapid.fetch_series_meta("https://example.com/series/s", req_options: [plug: plug])
+
+      assert is_binary(body)
+      decoded = Jason.decode!(body)
+      assert decoded["base_url"] == "https://example.com"
     end
   end
 
-  describe "parse_chapter_list/1" do
-    test "returns chapters sorted ascending by chapter_number" do
-      json = fixture("rapid_chapter_list.json")
+  # ── parse_series_meta/1 (task 3.3) ─────────────────────────────────────────
 
-      assert {:ok, chapters} = Rapid.parse_chapter_list(json)
+  describe "parse_series_meta/1" do
+    defp series_meta_input(overrides \\ %{}) do
+      base = %{
+        "base_url" => "https://cdn.example.com",
+        "series_url" => "https://cdn.example.com/series/my-series",
+        "data" => [
+          %{
+            "id" => "efd370ed-1234-5678-9abc-def012345678",
+            "name" => "The Beginning After The End",
+            "synopsis" => "King Grey has unrivaled strength",
+            "cover_url" => "/assets/public/covers/tbate/cover.png"
+          }
+        ]
+      }
 
-      numbers = Enum.map(chapters, & &1.chapter_number)
-      assert numbers == Enum.sort(numbers)
+      Jason.encode!(Map.merge(base, overrides))
     end
 
-    test "filters out PREMIUM chapters" do
-      json = fixture("rapid_chapter_list.json")
+    test "extracts title from name field" do
+      assert {:ok, meta} = Rapid.parse_series_meta(series_meta_input())
+      assert meta.title == "The Beginning After The End"
+    end
 
-      assert {:ok, chapters} = Rapid.parse_chapter_list(json)
+    test "extracts synopsis" do
+      assert {:ok, meta} = Rapid.parse_series_meta(series_meta_input())
+      assert meta.synopsis =~ "King Grey has unrivaled strength"
+    end
 
-      assert Enum.all?(chapters, fn ch -> ch.access_type == "FREE" end),
-             "Expected only FREE chapters, got: #{inspect(Enum.map(chapters, & &1.access_type))}"
+    test "constructs absolute cover_url from base URL + relative path" do
+      assert {:ok, meta} = Rapid.parse_series_meta(series_meta_input())
+      assert meta.cover_url == "https://cdn.example.com/assets/public/covers/tbate/cover.png"
+    end
+
+    test "extracts series_uuid from id field" do
+      assert {:ok, meta} = Rapid.parse_series_meta(series_meta_input())
+      assert meta.series_uuid == "efd370ed-1234-5678-9abc-def012345678"
+    end
+
+    test "returns nil cover_url when cover_url field is absent" do
+      input =
+        Jason.encode!(%{
+          "base_url" => "https://cdn.example.com",
+          "series_url" => "https://cdn.example.com/series/my-series",
+          "data" => [%{"id" => "uuid", "name" => "No Cover", "synopsis" => "S"}]
+        })
+
+      assert {:ok, meta} = Rapid.parse_series_meta(input)
+      assert is_nil(meta.cover_url)
+    end
+
+    test "returns {:error, :series_not_found} when data array is empty" do
+      input =
+        Jason.encode!(%{
+          "base_url" => "https://cdn.example.com",
+          "series_url" => "https://cdn.example.com/series/missing",
+          "data" => []
+        })
+
+      assert {:error, :series_not_found} = Rapid.parse_series_meta(input)
+    end
+  end
+
+  # ── fetch_chapter_list/1 (task 4.1) ────────────────────────────────────────
+
+  describe "fetch_chapter_list/1" do
+    test "resolves UUID via /api/db/rest/v1/series?slug=eq.{slug}&select=id first" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+
+        send(test_pid, {:call, n, conn.request_path, conn.query_string})
+
+        body =
+          if n == 1,
+            do: Jason.encode!([%{"id" => "test-uuid-1234"}]),
+            else: Jason.encode!([])
+
+        Plug.Conn.send_resp(conn, 200, body)
+      end
+
+      Rapid.fetch_chapter_list("https://example.com/series/my-series", req_options: [plug: plug])
+
+      assert_received {:call, 1, "/api/db/rest/v1/series", query1}
+      assert query1 =~ "slug=eq.my-series"
+      assert query1 =~ "select=id"
+    end
+
+    test "fetches chapters with series UUID from second call" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+
+        send(test_pid, {:call, n, conn.request_path, conn.query_string})
+
+        body =
+          if n == 1,
+            do: Jason.encode!([%{"id" => "abc-uuid-456"}]),
+            else: Jason.encode!([])
+
+        Plug.Conn.send_resp(conn, 200, body)
+      end
+
+      Rapid.fetch_chapter_list("https://example.com/series/my-series", req_options: [plug: plug])
+
+      assert_received {:call, 2, "/api/db/rest/v1/chapters", query2}
+      assert query2 =~ "series_id=eq.abc-uuid-456"
+      assert query2 =~ "order=chapter_number.asc"
+    end
+
+    test "returns {:ok, wrapped_json} on success" do
+      plug = fn conn ->
+        body =
+          if conn.request_path =~ "series" and not (conn.query_string =~ "chapter") do
+            Jason.encode!([%{"id" => "uuid-xyz"}])
+          else
+            Jason.encode!([%{"chapter_number" => 1, "title" => "Ch 1", "slug" => "ch-1"}])
+          end
+
+        Plug.Conn.send_resp(conn, 200, body)
+      end
+
+      assert {:ok, body} =
+               Rapid.fetch_chapter_list("https://example.com/series/s",
+                 req_options: [plug: plug]
+               )
+
+      decoded = Jason.decode!(body)
+      assert decoded["base_url"] == "https://example.com"
+      assert decoded["series_url"] == "https://example.com/series/s"
+      assert is_list(decoded["chapters"])
+    end
+  end
+
+  # ── parse_chapter_list/1 (task 4.3) ────────────────────────────────────────
+
+  describe "parse_chapter_list/1" do
+    @base_url "https://example.com"
+    @series_url "https://example.com/series/my-series"
+
+    # A past time that is definitely <= now
+    @past "2020-01-01T00:00:00Z"
+    # A far-future time that is definitely > now
+    @future "2099-01-01T00:00:00Z"
+
+    defp chapter_list_input(chapters) do
+      Jason.encode!(%{
+        "base_url" => @base_url,
+        "series_url" => @series_url,
+        "chapters" => chapters
+      })
+    end
+
+    defp make_chapter(overrides \\ %{}) do
+      Map.merge(
+        %{
+          "chapter_number" => 1,
+          "title" => "Chapter 1",
+          "slug" => "ch-1-slug",
+          "content" => "Chapter one content.",
+          "free_at" => @past,
+          "access_type" => "FREE"
+        },
+        overrides
+      )
+    end
+
+    test "includes chapters where free_at <= now" do
+      input = chapter_list_input([make_chapter(%{"free_at" => @past})])
+      assert {:ok, chapters} = Rapid.parse_chapter_list(input)
+      assert length(chapters) == 1
+    end
+
+    test "excludes chapters where free_at > now" do
+      input = chapter_list_input([make_chapter(%{"free_at" => @future})])
+      assert {:ok, chapters} = Rapid.parse_chapter_list(input)
+      assert chapters == []
+    end
+
+    test "includes PREMIUM chapters when free_at <= now" do
+      input =
+        chapter_list_input([
+          make_chapter(%{"access_type" => "PREMIUM", "free_at" => @past})
+        ])
+
+      assert {:ok, chapters} = Rapid.parse_chapter_list(input)
+      assert length(chapters) == 1
+    end
+
+    test "excludes chapters with nil free_at" do
+      input = chapter_list_input([make_chapter(%{"free_at" => nil})])
+      assert {:ok, chapters} = Rapid.parse_chapter_list(input)
+      assert chapters == []
+    end
+
+    test "constructs chapter URL as {base_url}/series/{series_slug}/{chapter_slug}" do
+      input = chapter_list_input([make_chapter(%{"slug" => "givs1y5"})])
+      assert {:ok, [ch]} = Rapid.parse_chapter_list(input)
+      assert ch.url == "https://example.com/series/my-series/givs1y5"
+    end
+
+    test "includes content field in returned map" do
+      input = chapter_list_input([make_chapter(%{"content" => "Once upon a time..."})])
+      assert {:ok, [ch]} = Rapid.parse_chapter_list(input)
+      assert ch.content == "Once upon a time..."
+    end
+
+    test "result sorted ascending by chapter_number" do
+      chapters = [
+        make_chapter(%{"chapter_number" => 3, "slug" => "ch-3"}),
+        make_chapter(%{"chapter_number" => 1, "slug" => "ch-1"}),
+        make_chapter(%{"chapter_number" => 2, "slug" => "ch-2"})
+      ]
+
+      assert {:ok, result} = Rapid.parse_chapter_list(chapter_list_input(chapters))
+      numbers = Enum.map(result, & &1.chapter_number)
+      assert numbers == [1, 2, 3]
     end
 
     test "each chapter has required fields" do
-      json = fixture("rapid_chapter_list.json")
+      input = chapter_list_input([make_chapter()])
+      assert {:ok, [ch]} = Rapid.parse_chapter_list(input)
+      assert is_integer(ch.chapter_number)
+      assert is_binary(ch.title)
+      assert is_binary(ch.url)
+      assert is_binary(ch.content)
+    end
+  end
 
-      assert {:ok, chapters} = Rapid.parse_chapter_list(json)
+  # ── fetch_cover/1 (task 4.5) ───────────────────────────────────────────────
 
-      for chapter <- chapters do
-        assert is_integer(chapter.chapter_number)
-        assert is_binary(chapter.title)
-        assert is_binary(chapter.url)
-        assert chapter.access_type == "FREE"
+  describe "fetch_cover/1" do
+    test "makes a direct GET to the absolute cover URL" do
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:path, conn.request_path})
+        Plug.Conn.send_resp(conn, 200, <<137, 80, 78, 71>>)
       end
+
+      Rapid.fetch_cover("http://localhost/assets/cover.png", req_options: [plug: plug])
+
+      assert_received {:path, "/assets/cover.png"}
+    end
+
+    test "returns {:ok, binary, ext} on success" do
+      plug = fn conn ->
+        Plug.Conn.send_resp(conn, 200, "image-bytes")
+      end
+
+      assert {:ok, "image-bytes", "png"} =
+               Rapid.fetch_cover("http://localhost/covers/img.png", req_options: [plug: plug])
+    end
+
+    test "returns {:error, {:http_error, 403}} on 403" do
+      plug = fn conn ->
+        Plug.Conn.send_resp(conn, 403, "Forbidden")
+      end
+
+      assert {:error, {:http_error, 403}} =
+               Rapid.fetch_cover("http://localhost/covers/secret.png", req_options: [plug: plug])
     end
   end
 
@@ -95,32 +363,6 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
 
       assert Enum.all?(paragraphs, fn p -> String.trim(p) != "" end),
              "Expected no blank paragraphs, got: #{inspect(paragraphs)}"
-    end
-  end
-
-  describe "parse_chapter_list/1 — HTML input" do
-    test "returns {:ok, []} when input is HTML with allChaptersJson: '[]'" do
-      html = ~S(<html><head></head><body>
-        <script type="application/json" id="chapters-list-data">{"allChaptersJson":"[]","series":"test"}</script>
-        </body></html>)
-
-      assert {:ok, []} = Rapid.parse_chapter_list(html)
-    end
-
-    test "returns {:ok, chapters} when HTML island has non-empty allChaptersJson" do
-      chapters_json =
-        Jason.encode!([
-          %{"chapterNumber" => 1, "title" => "Ch 1", "url" => "/ch-1", "accessType" => "FREE"},
-          %{"chapterNumber" => 2, "title" => "Ch 2", "url" => "/ch-2", "accessType" => "PREMIUM"}
-        ])
-
-      html =
-        ~s(<html><body><script type="application/json" id="chapters-list-data">{"allChaptersJson":#{Jason.encode!(chapters_json)}}</script></body></html>)
-
-      assert {:ok, chapters} = Rapid.parse_chapter_list(html)
-      assert length(chapters) == 1
-      assert hd(chapters).chapter_number == 1
-      assert hd(chapters).access_type == "FREE"
     end
   end
 

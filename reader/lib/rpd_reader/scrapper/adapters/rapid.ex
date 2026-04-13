@@ -2,9 +2,22 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   @moduledoc """
   Site adapter for the RAPID webnovel platform.
 
-  RAPID serves series metadata in OG meta tags, chapter lists via a JSON REST API,
-  and chapter content as HTML. All fetches use FlareSolverr because the site is
-  protected by Cloudflare with JS challenges.
+  RAPID runs on Supabase with an unauthenticated PostgREST API that returns
+  full series metadata and chapter content directly — no Cloudflare bypass
+  required. All fetch callbacks use `:direct` HTTP.
+
+  ## Fetch format
+
+  `fetch_series_meta/1` and `fetch_chapter_list/1` return a JSON binary that
+  wraps the PostgREST response alongside `base_url` and `series_url`. This
+  allows the corresponding parse functions to construct absolute URLs without
+  requiring additional pipeline state.
+
+  ## Chapter availability
+
+  Chapters are included when `free_at <= utc_now()`. The static `access_type`
+  field is NOT used for filtering — it only covers permanently-free chapters
+  and does not reflect time-based unlocks.
   """
 
   @behaviour RpdReader.Scrapper.SiteAdapter
@@ -12,28 +25,101 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   alias RpdReader.Scrapper.HttpClient
 
   @impl true
-  @doc "Returns `:rapid_fetch` — the Oban queue for rate-limited FlareSolverr requests."
+  @doc "Returns `:rapid_fetch` — the Oban queue for RAPID fetch jobs."
   @spec fetch_queue() :: atom()
   def fetch_queue, do: :rapid_fetch
 
   # ── Fetch callbacks ────────────────────────────────────────────────────────
 
   @impl true
-  @spec fetch_series_meta(String.t()) :: {:ok, binary()} | {:error, term()}
-  def fetch_series_meta(url), do: HttpClient.get(:flaresolverr, url)
+  @doc """
+  Fetch series metadata from RAPID's Supabase PostgREST API.
+
+  Calls `GET {base_url}/api/db/rest/v1/series?slug=eq.{slug}&select=*` where
+  slug is the last path segment of `series_url`. Returns a wrapped JSON binary
+  that includes `base_url`, `series_url`, and the raw API `data` array so that
+  `parse_series_meta/1` can construct absolute cover URLs.
+
+  Accepts an optional keyword list forwarded to `HttpClient.get/3` (e.g.
+  `req_options: [plug: my_plug]` for tests).
+  """
+  @spec fetch_series_meta(String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
+  def fetch_series_meta(series_url, opts \\ []) do
+    %URI{scheme: scheme, host: host, path: path} = URI.parse(series_url)
+    base_url = "#{scheme}://#{host}"
+    slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
+    api_url = "#{base_url}/api/db/rest/v1/series?slug=eq.#{slug}&select=*"
+
+    case HttpClient.get(:direct, api_url, opts) do
+      {:ok, body} ->
+        case Jason.decode(body) do
+          {:ok, data} ->
+            wrapped =
+              Jason.encode!(%{"base_url" => base_url, "series_url" => series_url, "data" => data})
+
+            {:ok, wrapped}
+
+          {:error, reason} ->
+            {:error, {:json_decode_error, reason}}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
 
   @impl true
-  @spec fetch_chapter_list(String.t()) :: {:ok, binary()} | {:error, term()}
-  def fetch_chapter_list(series_url), do: HttpClient.get(:flaresolverr, series_url)
+  @doc """
+  Fetch chapter list from RAPID's Supabase PostgREST API.
+
+  Makes two calls:
+  1. `GET {base_url}/api/db/rest/v1/series?slug=eq.{slug}&select=id` — resolves UUID
+  2. `GET {base_url}/api/db/rest/v1/chapters?series_id=eq.{uuid}&order=chapter_number.asc&select=*`
+
+  Returns a wrapped JSON binary with `base_url`, `series_url`, and `chapters` array.
+
+  Accepts an optional keyword list forwarded to `HttpClient.get/3`.
+  """
+  @spec fetch_chapter_list(String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
+  def fetch_chapter_list(series_url, opts \\ []) do
+    %URI{scheme: scheme, host: host, path: path} = URI.parse(series_url)
+    base_url = "#{scheme}://#{host}"
+    slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
+    series_api_url = "#{base_url}/api/db/rest/v1/series?slug=eq.#{slug}&select=id"
+
+    with {:ok, series_body} <- HttpClient.get(:direct, series_api_url, opts),
+         {:ok, [%{"id" => uuid} | _]} <- Jason.decode(series_body),
+         chapters_url =
+           "#{base_url}/api/db/rest/v1/chapters?series_id=eq.#{uuid}&order=chapter_number.asc&select=*",
+         {:ok, chapters_body} <- HttpClient.get(:direct, chapters_url, opts),
+         {:ok, chapters} <- Jason.decode(chapters_body) do
+      wrapped =
+        Jason.encode!(%{
+          "base_url" => base_url,
+          "series_url" => series_url,
+          "chapters" => chapters
+        })
+
+      {:ok, wrapped}
+    else
+      {:ok, []} -> {:error, :series_not_found}
+      {:error, reason} -> {:error, reason}
+    end
+  end
 
   @impl true
   @spec fetch_chapter_content(String.t()) :: {:ok, binary()} | {:error, term()}
-  def fetch_chapter_content(chapter_url), do: HttpClient.get(:flaresolverr, chapter_url)
+  def fetch_chapter_content(chapter_url), do: HttpClient.get(:direct, chapter_url)
 
   @impl true
-  @spec fetch_cover(String.t()) :: {:ok, binary(), String.t()} | {:error, term()}
-  def fetch_cover(cover_url) do
-    case HttpClient.get(:direct, cover_url) do
+  @doc """
+  Fetch a cover image using direct HTTP (the cover assets endpoint is not Cloudflare-protected).
+
+  Accepts an optional keyword list forwarded to `HttpClient.get/3`.
+  """
+  @spec fetch_cover(String.t(), keyword()) :: {:ok, binary(), String.t()} | {:error, term()}
+  def fetch_cover(cover_url, opts \\ []) do
+    case HttpClient.get(:direct, cover_url, opts) do
       {:ok, body} ->
         ext = cover_url |> URI.parse() |> Map.get(:path, "cover.jpg") |> Path.extname()
         ext = if ext == "", do: ".jpg", else: ext
@@ -48,48 +134,64 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
 
   @impl true
   @doc """
-  Parse series metadata from RAPID series page HTML.
+  Parse series metadata from the wrapped PostgREST JSON returned by `fetch_series_meta/1`.
 
-  Extracts title, synopsis, and cover URL from Open Graph meta tags.
+  Returns `{:ok, %{title, synopsis, cover_url, series_uuid}}` where:
+  - `title` — from the `name` field
+  - `synopsis` — from the `synopsis` field
+  - `cover_url` — absolute URL constructed from `base_url + cover_url` path
+  - `series_uuid` — the `id` field (Supabase UUID)
+
+  Returns `{:error, :series_not_found}` when the data array is empty.
   """
   @spec parse_series_meta(binary()) ::
-          {:ok, %{title: String.t(), synopsis: String.t(), cover_url: String.t() | nil}}
+          {:ok,
+           %{
+             title: String.t() | nil,
+             synopsis: String.t() | nil,
+             cover_url: String.t() | nil,
+             series_uuid: String.t()
+           }}
           | {:error, term()}
-  def parse_series_meta(html) do
-    with {:ok, document} <- Floki.parse_document(html) do
-      title =
-        document
-        |> Floki.find("meta[property='og:title']")
-        |> Floki.attribute("content")
-        |> List.first()
+  def parse_series_meta(input) do
+    case Jason.decode(input) do
+      {:ok, %{"base_url" => _base_url, "data" => []}} ->
+        {:error, :series_not_found}
 
-      synopsis =
-        document
-        |> Floki.find("meta[property='og:description']")
-        |> Floki.attribute("content")
-        |> List.first()
+      {:ok, %{"base_url" => base_url, "data" => [series | _]}} ->
+        cover_url =
+          case series["cover_url"] do
+            path when is_binary(path) and path != "" -> "#{base_url}#{path}"
+            _ -> nil
+          end
 
-      cover_url =
-        document
-        |> Floki.find("meta[property='og:image']")
-        |> Floki.attribute("content")
-        |> List.first()
+        {:ok,
+         %{
+           title: series["name"],
+           synopsis: series["synopsis"],
+           cover_url: cover_url,
+           series_uuid: series["id"]
+         }}
 
-      {:ok, %{title: title, synopsis: synopsis, cover_url: cover_url}}
+      _ ->
+        {:error, :invalid_input}
     end
   end
 
   @impl true
   @doc """
-  Parse chapter list from RAPID JSON API response or embedded HTML island.
+  Parse chapter list from the wrapped PostgREST JSON returned by `fetch_chapter_list/1`.
 
-  Accepts either:
-  - A raw JSON array (the typical API response)
-  - An HTML page containing `<script type="application/json" id="chapters-list-data">`
-    with an `allChaptersJson` field (a JSON-encoded string of the chapter array). This
-    happens when FlareSolverr returns the series page instead of the API endpoint.
+  Filters chapters where `free_at <= utc_now()`. The `access_type` field is ignored —
+  time-based availability is signalled by `free_at` only.
 
-  Returns chapters sorted ascending by chapter_number, with PREMIUM chapters filtered out.
+  Each returned chapter map includes:
+  - `chapter_number` — integer
+  - `title` — string
+  - `content` — plain-text string (no HTML parsing needed)
+  - `url` — absolute URL constructed as `{base_url}/series/{series_slug}/{chapter_slug}`
+
+  Result is sorted ascending by `chapter_number`.
   """
   @spec parse_chapter_list(binary()) ::
           {:ok,
@@ -97,37 +199,37 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
              %{
                chapter_number: integer(),
                title: String.t(),
-               url: String.t(),
-               access_type: String.t()
+               content: String.t(),
+               url: String.t()
              }
            ]}
           | {:error, term()}
   def parse_chapter_list(input) do
-    chapters_result =
-      case Jason.decode(input) do
-        {:ok, chapters} when is_list(chapters) ->
-          {:ok, chapters}
+    case Jason.decode(input) do
+      {:ok, %{"base_url" => base_url, "series_url" => series_url, "chapters" => chapters}}
+      when is_list(chapters) ->
+        now = DateTime.utc_now()
+        series_path = URI.parse(series_url).path
 
-        _ ->
-          # Input may be HTML — try extracting the JSON island
-          extract_chapters_from_html(input)
-      end
+        result =
+          chapters
+          |> Enum.filter(&chapter_available?(&1, now))
+          |> Enum.map(fn ch ->
+            url = "#{base_url}#{series_path}/#{ch["slug"]}"
 
-    with {:ok, chapters} <- chapters_result do
-      result =
-        chapters
-        |> Enum.filter(fn ch -> ch["accessType"] == "FREE" end)
-        |> Enum.map(fn ch ->
-          %{
-            chapter_number: ch["chapterNumber"],
-            title: ch["title"],
-            url: ch["url"],
-            access_type: ch["accessType"]
-          }
-        end)
-        |> Enum.sort_by(& &1.chapter_number)
+            %{
+              chapter_number: ch["chapter_number"],
+              title: ch["title"],
+              content: ch["content"],
+              url: url
+            }
+          end)
+          |> Enum.sort_by(& &1.chapter_number)
 
-      {:ok, result}
+        {:ok, result}
+
+      _ ->
+        {:error, :invalid_input}
     end
   end
 
@@ -135,11 +237,9 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   @doc """
   Parse chapter content from RAPID chapter HTML.
 
-  Converts HTML paragraphs to markdown:
-  - `<em>text</em>` → `*text*`
-  - `<strong>text</strong>` → `**text**`
-  - Paragraphs are joined with `\\n\\n`
-  - Empty/whitespace-only paragraphs are omitted
+  Converts HTML paragraphs to markdown. This callback is kept for
+  re-use if needed but is not invoked in the normal RAPID pipeline —
+  chapter content arrives inline with the chapter list.
   """
   @spec parse_chapter_content(binary()) :: {:ok, String.t()} | {:error, term()}
   def parse_chapter_content(html) do
@@ -156,24 +256,18 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
 
   # ── Private helpers ────────────────────────────────────────────────────────
 
-  # Extracts the chapter array from the `<script id="chapters-list-data">` JSON
-  # island embedded in RAPID series pages. The island has the shape:
-  #   {"allChaptersJson": "<JSON-encoded chapter array>", ...}
-  #
-  # Note: Floki.text/1 skips <script> content; we destructure the parse tree
-  # directly to get the raw text node.
-  @spec extract_chapters_from_html(binary()) :: {:ok, list()} | {:error, term()}
-  defp extract_chapters_from_html(html) do
-    with {:ok, document} <- Floki.parse_document(html),
-         [{"script", _attrs, [raw_text | _]} | _] <-
-           Floki.find(document, ~s(script[type="application/json"]#chapters-list-data)),
-         {:ok, island} <- Jason.decode(raw_text),
-         chapters_json when is_binary(chapters_json) <- Map.get(island, "allChaptersJson", "[]"),
-         {:ok, chapters} when is_list(chapters) <- Jason.decode(chapters_json) do
-      {:ok, chapters}
-    else
-      [] -> {:error, :no_chapter_list_script}
-      other -> {:error, {:unexpected_html_island, other}}
+  # Returns true when free_at <= now (or is nil → not available).
+  @spec chapter_available?(map(), DateTime.t()) :: boolean()
+  defp chapter_available?(chapter, now) do
+    case chapter["free_at"] do
+      nil ->
+        false
+
+      free_at_str ->
+        case DateTime.from_iso8601(free_at_str) do
+          {:ok, free_at, _offset} -> DateTime.compare(free_at, now) != :gt
+          _ -> false
+        end
     end
   end
 
