@@ -88,7 +88,8 @@ config :rpd_reader, Oban,
     madara_fetch: 3,
     discovery: 1,
     parse: 20,
-    store: 10
+    store: 10,
+    pdf_import: 2
   ],
   plugins: [
     {Oban.Plugins.Pruner, max_age: 60 * 60 * 24},

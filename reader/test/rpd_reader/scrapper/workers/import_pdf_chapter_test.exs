@@ -2,9 +2,12 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
   use RpdReader.DataCase, async: false
   use Oban.Testing, repo: RpdReader.Repo
 
+  import Ecto.Query
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Catalog
+  alias RpdReader.Catalog.Chapter
+  alias RpdReader.Repo
   alias RpdReader.Scrapper.Workers.ImportPdfChapter
 
   @extractor_key :__pdftotext_cmd_runner__
@@ -39,27 +42,34 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
 
   describe "perform/1 — flat series, new chapter" do
     test "calls PdfImporter, create_chapter with source pdf, emits 3 logs, broadcasts :completed, deletes file" do
-      series = series_fixture(%{slug: "import-flat-new-#{System.unique_integer()}", format: "flat"})
+      series =
+        series_fixture(%{slug: "import-flat-new-#{System.unique_integer()}", format: "flat"})
+
       pdf_path = make_temp_pdf()
       mock_extractor({"Chapter Title\n\nContent here.\n", 0})
       job_id = System.unique_integer([:positive])
 
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
 
-      job = make_job(job_id, %{
-        "series_id" => series.id,
-        "global_number" => 5,
-        "volume_id" => nil,
-        "volume_number" => nil,
-        "pdf_path" => pdf_path
-      })
+      job =
+        make_job(job_id, %{
+          "series_id" => series.id,
+          "global_number" => 5,
+          "volume_id" => nil,
+          "volume_number" => nil,
+          "pdf_path" => pdf_path
+        })
 
       assert :ok = ImportPdfChapter.perform(job)
 
       chapter = Catalog.get_chapter(series.slug, 5)
       assert chapter != nil
       assert chapter.title == "Chapter Title"
-      assert chapter.source == "pdf"
+
+      chapter_record =
+        Repo.one!(from(c in Chapter, where: c.series_id == ^series.id and c.global_number == 5))
+
+      assert chapter_record.source == "pdf"
 
       # Three log messages emitted
       assert_receive {:scrape_log, ^job_id, %{message: _}}
@@ -88,13 +98,14 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
 
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
 
-      job = make_job(job_id, %{
-        "series_id" => series.id,
-        "global_number" => nil,
-        "volume_id" => volume.id,
-        "volume_number" => 3,
-        "pdf_path" => pdf_path
-      })
+      job =
+        make_job(job_id, %{
+          "series_id" => series.id,
+          "global_number" => nil,
+          "volume_id" => volume.id,
+          "volume_number" => 3,
+          "pdf_path" => pdf_path
+        })
 
       assert :ok = ImportPdfChapter.perform(job)
 
@@ -102,7 +113,16 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
       assert chapter != nil
       assert chapter.number == 3
       assert chapter.volume_number == 2
-      assert chapter.source == "pdf"
+
+      chapter_record =
+        Repo.one!(
+          from(c in Chapter,
+            where:
+              c.series_id == ^series.id and c.volume_id == ^volume.id and c.volume_number == 3
+          )
+        )
+
+      assert chapter_record.source == "pdf"
 
       refute File.exists?(pdf_path)
       assert_receive {:job_state, ^job_id, :completed}
@@ -128,13 +148,14 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
       pdf_path = make_temp_pdf()
       mock_extractor({"New Title\n\nNew content.\n", 0})
 
-      job = make_job(System.unique_integer([:positive]), %{
-        "series_id" => series.id,
-        "global_number" => 7,
-        "volume_id" => nil,
-        "volume_number" => nil,
-        "pdf_path" => pdf_path
-      })
+      job =
+        make_job(System.unique_integer([:positive]), %{
+          "series_id" => series.id,
+          "global_number" => 7,
+          "volume_id" => nil,
+          "volume_number" => nil,
+          "pdf_path" => pdf_path
+        })
 
       assert :ok = ImportPdfChapter.perform(job)
 
@@ -142,7 +163,9 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
       # Same DB row, updated content
       assert updated.id == existing.id
       assert updated.title == "New Title"
-      assert updated.source == "pdf"
+
+      updated_record = Repo.get!(Chapter, existing.id)
+      assert updated_record.source == "pdf"
 
       refute File.exists?(pdf_path)
     end
@@ -165,13 +188,14 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
       pdf_path = make_temp_pdf()
       mock_extractor({"Updated Vol Title\n\nNew vol content.\n", 0})
 
-      job = make_job(System.unique_integer([:positive]), %{
-        "series_id" => series.id,
-        "global_number" => nil,
-        "volume_id" => volume.id,
-        "volume_number" => 4,
-        "pdf_path" => pdf_path
-      })
+      job =
+        make_job(System.unique_integer([:positive]), %{
+          "series_id" => series.id,
+          "global_number" => nil,
+          "volume_id" => volume.id,
+          "volume_number" => 4,
+          "pdf_path" => pdf_path
+        })
 
       assert :ok = ImportPdfChapter.perform(job)
 
@@ -196,13 +220,14 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
 
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
 
-      job = make_job(job_id, %{
-        "series_id" => series.id,
-        "global_number" => 1,
-        "volume_id" => nil,
-        "volume_number" => nil,
-        "pdf_path" => pdf_path
-      })
+      job =
+        make_job(job_id, %{
+          "series_id" => series.id,
+          "global_number" => 1,
+          "volume_id" => nil,
+          "volume_number" => nil,
+          "pdf_path" => pdf_path
+        })
 
       assert {:error, _reason} = ImportPdfChapter.perform(job)
 
