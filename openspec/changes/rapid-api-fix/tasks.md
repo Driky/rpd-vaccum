@@ -78,8 +78,8 @@
 - [x] 11.2 Implement `lib/rpd_reader/pdf_extractor/pdftohtml.ex`; update `PdfExtractor` behaviour `@callback` to `{:ok, term()} | {:error, term()}`; update `PdfImporter` typespec to accept `term()` from the extractor; commit tests then code
 - [x] 11.3 Write tests for `PdfProcessor.HtmlAware.process/1` with `%{html: html_string, tsv: tsv_string}` input: title extracted from first `<b>...</b>` text; `<b>` spans in body converted to `**...**`; `<i>` spans converted to `*...*`; consecutive TSV lines where `y_next_min − y_prev_min > line_height` (col 9 of TSV) insert `\n\n` (paragraph break); consecutive lines with gap ≤ line_height join with a space; `<hr/>` stripped; `<a name=N>` anchors stripped; `\f` chars stripped; `•` bullet characters preserved; word count computed on final content; `{:error, :blank_input}` for empty or missing HTML; commit
 - [x] 11.4 Implement `lib/rpd_reader/pdf_processor/html_aware.ex`; commit tests then code
-- [ ] 11.5 Update `reader/config/config.exs`: switch `pdf_extractor` to `RpdReader.PdfExtractor.Pdftohtml` and `pdf_processor` to `RpdReader.PdfProcessor.HtmlAware`; commit
-- [ ] 11.6 Run `mix precommit`; commit
+- [x] 11.5 Update `reader/config/config.exs`: switch `pdf_extractor` to `RpdReader.PdfExtractor.Pdftohtml` and `pdf_processor` to `RpdReader.PdfProcessor.HtmlAware`; commit
+- [x] 11.6 Run `mix precommit`; commit
 
 ## 10. Integration smoke test
 
