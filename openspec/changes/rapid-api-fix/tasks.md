@@ -36,8 +36,45 @@
 - [x] 5.3 Implement the `content`-present branch in `lib/rpd_reader/scrapper/workers/spawn_chapter_fetch.ex`; commit tests then code
 - [x] 5.4 Run `mix precommit`; commit
 
-## 6. Integration smoke test
+## 6. HttpClient: FlareSolverr header forwarding + RAPID adapter fix
 
-- [ ] 6.1 Deploy to prod; trigger a scrape of `https://t87p34ahr7i09lm.live/series/2000-years-of-magic-history-in-my-head`; verify: jobs page shows the pipeline jobs; log lines appear exactly once; cover is fetched successfully; chapter store jobs are created for all `free_at <= now` chapters
-- [ ] 6.2 Verify re-scraping the same series skips already-stored chapters (idempotency)
-- [ ] 6.3 Run `mix precommit`; commit `tasks.md`
+- [ ] 6.1 Write test: `HttpClient.get(:flaresolverr, url, req_options: [headers: [{"apikey", "tok"}]])` includes `"headers": {"apikey": "tok"}` in the FlareSolverr JSON payload; commit
+- [ ] 6.2 Implement: in `HttpClient.get(:flaresolverr, ...)`, extract `opts[:req_options][:headers]` and merge into `payload` as `"headers"` map when the list is non-empty; commit tests then code
+- [ ] 6.3 Write tests: `Adapters.Rapid.fetch_series_meta/1` posts to FlareSolverr (not `:direct`) and the request payload includes `"headers": {"apikey": "anon_placeholder"}`; same for `fetch_chapter_list/1`; commit
+- [ ] 6.4 Change `fetch_series_meta/1` and `fetch_chapter_list/1` in `Adapters.Rapid` to use `:flaresolverr` backend; update tests that assert `:direct` calls; commit tests then code
+- [ ] 6.5 Run `mix precommit`; commit
+
+## 7. PDF extractor: Pdftotext + Dockerfile
+
+- [ ] 7.1 Add `poppler-utils` to the Dockerfile runtime `apt-get install -y --no-install-recommends` line; commit
+- [ ] 7.2 Write test: `PdfExtractor.Pdftotext.extract/1` calls `System.cmd("pdftotext", [path, "-"])` and returns `{:ok, text}` on success; returns `{:error, reason}` on non-zero exit code; uses `Application.get_env(:rpd_reader, :__pdftotext_cmd_runner__)` hook for test mocking (same pattern as `Pymupdf`); commit
+- [ ] 7.3 Implement `lib/rpd_reader/pdf_extractor/pdftotext.ex`; commit tests then code
+- [ ] 7.4 Update `reader/config/config.exs`: `pdf_extractor: RpdReader.PdfExtractor.Pdftotext`; commit
+- [ ] 7.5 Run `mix precommit`; commit
+
+## 8. Workers.ImportPdfChapter
+
+- [ ] 8.1 Write test: job with args `%{"series_id" => id, "global_number" => n, "pdf_path" => path}` (flat series, chapter does not yet exist) calls `PdfImporter.import/2`, calls `Catalog.create_chapter/3` with `source: "pdf"`, emits three log messages via `WorkerHelper`, broadcasts `:completed`, and deletes the temp file; commit
+- [ ] 8.2 Write test: job with `"volume_id"` + `"volume_number"` (volumed series) passes the correct volume to `Catalog.create_chapter/3`; commit
+- [ ] 8.3 Write test: when a chapter with the same `global_number` (or `volume_id`+`volume_number`) already exists, job calls `Catalog.update_chapter/2` instead of `create_chapter/3`; commit
+- [ ] 8.4 Write test: when `PdfImporter.import/2` returns `{:error, reason}`, job logs the error, broadcasts `:discarded`, deletes the temp file, and returns `{:error, reason}`; commit
+- [ ] 8.5 Implement `lib/rpd_reader/scrapper/workers/import_pdf_chapter.ex`; commit tests then code
+- [ ] 8.6 Register `:pdf_import` queue in Oban config (`reader/config/config.exs`); commit
+- [ ] 8.7 Run `mix precommit`; commit
+
+## 9. SeriesManagementLive: async PDF import + inline log
+
+- [ ] 9.1 Write test: `handle_event("process_upload", %{"upload" => params}, socket)` copies the LiveView temp file to a stable path via `File.cp/2`, enqueues `ImportPdfChapter` with `series_id`, chapter number args derived from `params`, and `pdf_path`; subscribes to `"scrape:job:<id>"`; assigns `pdf_job_id`, `pdf_log: []`, `pdf_status: :running`; commit
+- [ ] 9.2 Write test: `handle_info({:scrape_log, _id, %{message: msg}}, socket)` appends `msg` to `pdf_log`; commit
+- [ ] 9.3 Write test: `handle_info({:job_state, _id, :completed}, socket)` sets `pdf_status: {:done, :ok}` and calls `Catalog.list_series()` to refresh `series`; commit
+- [ ] 9.4 Write test: `handle_info({:job_state, _id, :discarded}, socket)` sets `pdf_status: {:done, :error}`; commit
+- [ ] 9.5 Remove the sync `process_upload`/`confirm_chapter` path from `SeriesManagementLive`; implement the job-based path + `handle_info` callbacks; add `pdf_job_id`, `pdf_log`, `pdf_status` assigns; commit tests then code
+- [ ] 9.6 Update the upload modal render: when `pdf_status == nil` show the upload form; when `pdf_status != nil` show the log viewer (running cursor while `:running`; done banner + enabled Close button when `{:done, _}`); auto-close and refresh on `{:done, :ok}` after a short delay or on Close click; commit
+- [ ] 9.7 Run `mix precommit`; commit
+
+## 10. Integration smoke test
+
+- [ ] 10.1 Deploy to prod; trigger a scrape of `https://t87p34ahr7i09lm.live/series/2000-years-of-magic-history-in-my-head`; verify: FlareSolverr resolves the 403; jobs page shows the pipeline jobs; log lines appear exactly once; cover is fetched successfully; chapter store jobs are created for all `free_at <= now` chapters
+- [ ] 10.2 Verify re-scraping the same series skips already-stored chapters (idempotency)
+- [ ] 10.3 Upload a PDF chapter for a series on the series management page; verify: job enqueued; log viewer appears in the modal; chapter appears in the series list when the modal closes
+- [ ] 10.4 Run `mix precommit`; commit `tasks.md`

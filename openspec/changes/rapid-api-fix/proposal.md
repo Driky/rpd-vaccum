@@ -35,3 +35,45 @@ The Elixir scrapper is broken in production: the Jobs page shows no jobs, log li
 - `lib/rpd_reader_web/live/scrapper_live.ex` — remove duplicate subscriptions
 - Tests updated for all modified modules
 - No dependency changes; no DB schema changes; no breaking API changes
+
+---
+
+## Bug Fixes — Round 2
+
+### Bug A: RAPID PostgREST API still returns 403
+
+Integration testing revealed that Cloudflare blocks Erlang/Req HTTP requests to the RAPID PostgREST API endpoints (`/api/db/rest/v1/series`, `/api/db/rest/v1/chapters`) with HTTP 403. The `apikey: anon_placeholder` header is correct — the block is at the TLS layer: Erlang's `:ssl` stack produces a non-browser JA3 fingerprint that Cloudflare's bot detection rejects before the request reaches the application.
+
+**Fix**: Route `fetch_series_meta` and `fetch_chapter_list` through the `:flaresolverr` backend (FlareSolverr uses real Chromium — its TLS fingerprint passes Cloudflare detection). The `HttpClient.get(:flaresolverr, ...)` backend is extended to forward custom headers from `req_options` into the FlareSolverr JSON payload (needed to pass `apikey: anon_placeholder` through the proxied request).
+
+### Bug B: PDF chapter import broken; import not integrated into job pipeline
+
+`PdfExtractor.Pymupdf` called the Python `scrapper` CLI (`scrapper pdf-extract`). The Python scrapper was removed as part of the Elixir rewrite, leaving PDF import permanently broken: every upload crashes the LiveView process with `RuntimeError: Neither 'scrapper' nor 'uv' found in PATH`, and the chapter is never stored.
+
+Additionally, PDF import was never integrated into the Oban job pipeline — extraction and storage ran synchronously in the LiveView process with no observability, no retry, and no presence in the jobs UI.
+
+**Fix**:
+- Replace `Pymupdf` with a new `PdfExtractor.Pdftotext` module calling the `pdftotext` system command. `poppler-utils` is added to the Dockerfile runtime stage.
+- Introduce a new Oban worker `Workers.ImportPdfChapter`: extracts text via `PdfImporter`, stores or replaces the chapter via `Catalog`, logs each step with `WorkerHelper.log`, and broadcasts job state on completion.
+- Update `SeriesManagementLive`: the upload modal now collects file + chapter number and enqueues the job immediately on submit (no preview step). The modal transitions to a live log viewer (subscribed to `"scrape:job:<id>"` via PubSub) and shows a Close button when the job completes or fails. The series card refreshes automatically on success.
+- Batch PDF upload (multiple files → sequential jobs) is deferred to a future change.
+
+### New Capabilities
+
+- `pdf-import-job`: Oban worker `Workers.ImportPdfChapter` for async PDF chapter import with job logging and state broadcasts
+
+### Additional Modified Capabilities
+
+- `rapid-api-adapter`: `fetch_series_meta` and `fetch_chapter_list` now use `:flaresolverr` backend instead of `:direct`; `HttpClient` FlareSolverr backend extended to forward custom request headers
+- `series-management`: Upload modal redesigned for async flow — form step → job log view; `SeriesManagementLive` subscribes to job PubSub channel and handles log + state events inline
+- `pdf-import`: `PdfExtractor.Pymupdf` replaced by `PdfExtractor.Pdftotext`; `config.exs` updated
+
+### Additional Impact
+
+- `lib/rpd_reader/scrapper/http_client.ex` — forward `req_options[:headers]` to FlareSolverr payload
+- `lib/rpd_reader/scrapper/adapters/rapid.ex` — change `fetch_series_meta` + `fetch_chapter_list` to `:flaresolverr` backend
+- `lib/rpd_reader/pdf_extractor/pdftotext.ex` (new) — pdftotext-based extractor
+- `lib/rpd_reader/scrapper/workers/import_pdf_chapter.ex` (new) — Oban worker
+- `lib/rpd_reader_web/live/series_management_live.ex` — async upload flow + PubSub log viewer
+- `reader/config/config.exs` — switch `pdf_extractor` to `Pdftotext`
+- `Dockerfile` — add `poppler-utils` to runtime `apt-get install`

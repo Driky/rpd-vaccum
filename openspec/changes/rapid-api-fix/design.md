@@ -83,6 +83,44 @@ Three additional display bugs were found in production: the Jobs page is always 
 2. Existing `scrape_raw_results` rows remain valid; re-scraping a series will skip already-stored chapters
 3. No rollback complexity — the adapter change is self-contained; old FlareSolverr path for Madara is unchanged
 
+---
+
+## Round 2 — Bug Fix Decisions
+
+### D7 — RAPID PostgREST API calls routed through FlareSolverr
+
+**Decision:** `fetch_series_meta/1` and `fetch_chapter_list/1` use `HttpClient.get(:flaresolverr, ...)` instead of `:direct`. `fetch_cover/1` continues to use `:direct` (static asset CDN, not API).
+
+**Rationale:** D1 assumed the PostgREST API was not Cloudflare-protected. Integration testing disproved this: Erlang's TLS fingerprint is rejected at the network layer with HTTP 403. FlareSolverr uses real Chromium, so its TLS fingerprint passes. The earlier HTML-scraping concern (RAPID returning a stripped page to FlareSolverr) does not apply to JSON API endpoints — if Cloudflare passes the request, the API returns JSON regardless of browser identity.
+
+**Alternative considered:** Add `curl-impersonate` to Docker and create a new `:curl` backend. Rejected: FlareSolverr is already in the stack, already configured, and handles the Cloudflare check correctly. Adding curl-impersonate is additional Docker complexity for the same outcome.
+
+### D8 — FlareSolverr backend extended to forward custom headers
+
+**Decision:** `HttpClient.get(:flaresolverr, url, opts)` reads `opts[:req_options][:headers]` (a list of `{name, value}` tuples) and, when non-empty, includes them as a `"headers"` map in the FlareSolverr JSON payload. Empty/absent headers omit the key.
+
+**Rationale:** The RAPID adapter needs to pass `apikey: anon_placeholder` through the proxied request. FlareSolverr's `request.get` API supports a `headers` field. Without forwarding, the header is silently dropped.
+
+### D9 — PDF extraction via `pdftotext` (poppler-utils)
+
+**Decision:** `PdfExtractor.Pdftotext` calls `pdftotext <path> -` (stdout mode). `poppler-utils` is added to the Dockerfile runtime `apt-get install`. Config switches from `Pymupdf` to `Pdftotext`.
+
+**Rationale:** The Python scrapper that `Pymupdf` depended on no longer exists. No mature pure-Elixir PDF text extraction library exists. `pdftotext` is the most reliable, battle-tested extractor for text-based PDFs (the typical format of webnovel chapter files). The Rustler/NIF approach was considered but deferred as overkill for the use case.
+
+### D10 — PDF import runs as an Oban job (`Workers.ImportPdfChapter`)
+
+**Decision:** On upload form submit, `SeriesManagementLive` copies the LiveView temp file to a stable temp path, enqueues `ImportPdfChapter`, and subscribes to `"scrape:job:<id>"`. The job extracts text, stores the chapter, and uses `WorkerHelper.log` + `broadcast_state` for observability. The modal transitions from the upload form to a live log view. Batch upload is deferred.
+
+**Rationale:** The previous sync-in-LiveView approach had no retry, no observability, and would block the LiveView process for large PDFs. Oban provides retry semantics and the existing `WorkerHelper` pattern gives free log streaming without additional infrastructure. The full-async (no preview) UX matches the user's stated preference.
+
+**Alternative considered:** Keep the preview step; move only the final storage to a job. Rejected by user preference in favour of simpler full-async flow.
+
+### D11 — Temp file lifecycle for PDF upload
+
+**Decision:** `consume_uploaded_entries` copies the LiveView temp file to `System.tmp_dir!/0 <> "/rpd_pdf_<unique_int>.pdf"` within the callback (before Phoenix cleans up the upload temp). The Oban job deletes this file after processing (success or error).
+
+**Rationale:** Phoenix cleans up upload temp files after `consume_uploaded_entries` returns. The job must have access to the file at run time, so a copy is needed. A `System.tmp_dir!` path is sufficient — no persistent storage required, and no user-visible path is exposed.
+
 ## Open Questions
 
-- None — all design decisions are resolved based on confirmed API behaviour.
+- None — all design decisions are resolved.

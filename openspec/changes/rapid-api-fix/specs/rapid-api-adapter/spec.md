@@ -1,14 +1,15 @@
 ## ADDED Requirements
 
-### Requirement: RAPID adapter fetches series metadata from Supabase PostgREST API
+### Requirement: RAPID adapter fetches series metadata via FlareSolverr
 `Adapters.Rapid.fetch_series_meta/1` SHALL accept a series URL (e.g.
 `https://t87p34ahr7i09lm.live/series/some-slug`), derive the base URL and slug, and call
-`GET {base_url}/api/db/rest/v1/series?slug=eq.{slug}&select=*` using `HttpClient.get(:direct,
-url)`. It SHALL return `{:ok, json_binary}` on success or `{:error, reason}` on failure.
+`GET {base_url}/api/db/rest/v1/series?slug=eq.{slug}&select=*` using
+`HttpClient.get(:flaresolverr, url, req_options: [headers: [{"apikey", "anon_placeholder"}]])`.
+It SHALL return `{:ok, json_binary}` on success or `{:error, reason}` on failure.
 
-#### Scenario: fetch_series_meta calls PostgREST series endpoint
+#### Scenario: fetch_series_meta calls PostgREST series endpoint via FlareSolverr
 - **WHEN** `Rapid.fetch_series_meta("https://example.com/series/my-series")` is called
-- **THEN** a direct GET to `https://example.com/api/db/rest/v1/series?slug=eq.my-series&select=*` is made
+- **THEN** a FlareSolverr-proxied GET to `https://example.com/api/db/rest/v1/series?slug=eq.my-series&select=*` is made with `apikey: anon_placeholder` header
 
 #### Scenario: fetch_series_meta returns raw JSON binary
 - **WHEN** the PostgREST API responds with a 200 and a JSON array
@@ -33,17 +34,18 @@ maps from `name`, `synopsis` from `synopsis`, `cover_url` is constructed as
 - **WHEN** the API returns `[]` (series not found)
 - **THEN** `parse_series_meta/1` returns `{:error, :series_not_found}`
 
-### Requirement: RAPID adapter fetches chapter list from Supabase PostgREST API
+### Requirement: RAPID adapter fetches chapter list via FlareSolverr
 `Adapters.Rapid.fetch_chapter_list/1` SHALL accept a series URL, derive the slug, call
 `GET {base_url}/api/db/rest/v1/series?slug=eq.{slug}&select=id` to resolve the series UUID,
-then call `GET {base_url}/api/db/rest/v1/chapters?series_id=eq.{uuid}&order=chapter_number.asc&select=*`
-using `HttpClient.get(:direct, url)`. Both calls SHALL use the `:direct` backend. The raw JSON
-of the chapters array SHALL be returned as `{:ok, json_binary}`.
+then call `GET {base_url}/api/db/rest/v1/chapters?series_id=eq.{uuid}&order=chapter_number.asc&select=*`.
+Both calls SHALL use the `:flaresolverr` backend with the `apikey: anon_placeholder` header.
+The raw JSON of the chapters array SHALL be returned as `{:ok, json_binary}`.
 
-#### Scenario: fetch_chapter_list calls chapters endpoint with series UUID
+#### Scenario: fetch_chapter_list calls chapters endpoint via FlareSolverr with series UUID
 - **WHEN** `Rapid.fetch_chapter_list("https://example.com/series/my-series")` is called
-- **THEN** it first resolves the UUID via the series endpoint, then calls
+- **THEN** it resolves the UUID via a FlareSolverr-proxied series endpoint, then fetches
   `https://example.com/api/db/rest/v1/chapters?series_id=eq.{uuid}&order=chapter_number.asc&select=*`
+  also via FlareSolverr, with `apikey: anon_placeholder` header on both calls
 
 #### Scenario: fetch_chapter_list returns all chapters in one response
 - **WHEN** the chapters API returns 197 chapters with `Content-Range: 0-196/197`

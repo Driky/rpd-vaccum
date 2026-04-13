@@ -2,15 +2,18 @@
 
 ### Requirement: RapidAdapter implements SiteAdapter for the RAPID site
 `RpdReader.Scrapper.Adapters.Rapid` SHALL implement `SiteAdapter`. Its `fetch_queue/0` SHALL
-return `:rapid_fetch`. All fetch callbacks SHALL use the `:direct` backend (no FlareSolverr).
-`fetch_series_meta/1` and `fetch_chapter_list/1` SHALL call the RAPID Supabase PostgREST API
-at `/api/db/rest/v1/series` and `/api/db/rest/v1/chapters` respectively. `parse_series_meta/1`
-SHALL parse the PostgREST JSON response (not HTML). `parse_chapter_list/1` SHALL filter
-chapters by `free_at <= now` (not `access_type == "FREE"`), include the `content` field
-(plain text, no HTML parsing needed), and construct chapter URLs from base URL + series slug
-+ chapter slug. `fetch_cover/1` SHALL use `:direct` HTTP with an absolute URL. The
-`parse_chapter_content/1` callback SHALL remain implemented (for re-use if needed) but is
-not invoked by the normal RAPID pipeline (content arrives inline with the chapter list).
+return `:rapid_fetch`. `fetch_series_meta/1` and `fetch_chapter_list/1` SHALL use the
+`:flaresolverr` backend and SHALL include the `apikey: anon_placeholder` header in the
+FlareSolverr request payload. `fetch_cover/1` SHALL use `:direct` HTTP with an absolute URL
+(cover assets are not Cloudflare-protected). `fetch_series_meta/1` and `fetch_chapter_list/1`
+SHALL call the RAPID Supabase PostgREST API at `/api/db/rest/v1/series` and
+`/api/db/rest/v1/chapters` respectively. `parse_series_meta/1` SHALL parse the PostgREST
+JSON response (not HTML). `parse_chapter_list/1` SHALL filter chapters by `free_at <= now`
+(not `access_type == "FREE"`), include the `content` field (plain text, no HTML parsing
+needed), and construct chapter URLs from base URL + series slug + chapter slug.
+`fetch_cover/1` SHALL use `:direct` HTTP with an absolute URL. The `parse_chapter_content/1`
+callback SHALL remain implemented (for re-use if needed) but is not invoked by the normal
+RAPID pipeline (content arrives inline with the chapter list).
 
 #### Scenario: fetch_queue returns :rapid_fetch
 - **WHEN** `Rapid.fetch_queue()` is called
