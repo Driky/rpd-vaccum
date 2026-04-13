@@ -168,6 +168,99 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMetaTest do
       assert updated.title == "Existing Title"
     end
 
+    test "enqueues FetchCover with cover_url when parsed data contains cover_url", %{} do
+      series = series_fixture(%{slug: "store-series-meta-cover-url"})
+
+      parsed_data = %{
+        "title" => "Covered Series",
+        "synopsis" => "Synopsis",
+        "cover_url" => "https://cdn.example.com/covers/cover.png",
+        "genres" => []
+      }
+
+      parsed = insert_pipeline_rows(series, parsed_data)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "coordinator_job_id" => System.unique_integer([:positive])
+        }
+      }
+
+      :ok = StoreSeriesMeta.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.FetchCover,
+        args: %{
+          "series_id" => series.id,
+          "cover_url" => "https://cdn.example.com/covers/cover.png"
+        }
+      )
+    end
+
+    test "enqueues FetchCover and records lineage when cover_url present", %{} do
+      series = series_fixture(%{slug: "store-series-meta-cover-lineage"})
+
+      parsed_data = %{
+        "title" => "Lineage Series",
+        "synopsis" => "Synopsis",
+        "cover_url" => "https://cdn.example.com/covers/lineage.png",
+        "genres" => []
+      }
+
+      parsed = insert_pipeline_rows(series, parsed_data)
+
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "coordinator_job_id" => System.unique_integer([:positive])
+        }
+      }
+
+      :ok = StoreSeriesMeta.perform(job)
+
+      lineage_count =
+        Repo.one(
+          from(l in "scrape_job_lineage",
+            where: l.parent_job_id == ^job_id,
+            select: count()
+          )
+        )
+
+      assert lineage_count == 1
+    end
+
+    test "does NOT enqueue FetchCover when parsed data has no cover_url", %{} do
+      series = series_fixture(%{slug: "store-series-meta-no-cover"})
+
+      parsed_data = %{
+        "title" => "No Cover Series",
+        "synopsis" => "Synopsis",
+        "genres" => []
+      }
+
+      parsed = insert_pipeline_rows(series, parsed_data)
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "coordinator_job_id" => System.unique_integer([:positive])
+        }
+      }
+
+      :ok = StoreSeriesMeta.perform(job)
+
+      refute_enqueued(worker: RpdReader.Scrapper.Workers.FetchCover)
+    end
+
     test "does not delete genre rows used by other series", %{} do
       series1 = series_fixture(%{slug: "store-series-meta-shared-genre-1"})
       series2 = series_fixture(%{slug: "store-series-meta-shared-genre-2"})
