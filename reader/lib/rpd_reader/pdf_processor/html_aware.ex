@@ -145,28 +145,32 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
           [{[String.t()], String.t()}]
         ) :: String.t()
   defp build_content([], chunks) do
-    chunks |> Enum.map(fn {_words, fmt} -> fmt end) |> Enum.join(" ")
+    Enum.map_join(chunks, " ", fn {_words, fmt} -> fmt end)
   end
 
   defp build_content(line_groups, chunks) do
     {parts, _} =
       line_groups
       |> Enum.with_index()
-      |> Enum.reduce({[], chunks}, fn {{top, _height, tsv_words}, line_idx},
-                                      {parts, queue} ->
-        separator =
-          if line_idx == 0 do
-            ""
-          else
-            {prev_top, prev_height, _} = Enum.at(line_groups, line_idx - 1)
-            if top - prev_top > prev_height, do: "\n\n", else: " "
-          end
-
+      |> Enum.reduce({[], chunks}, fn {{top, _height, tsv_words}, line_idx}, {parts, queue} ->
+        separator = line_separator(line_groups, line_idx, top)
         {line_text, new_queue} = consume_line(tsv_words, queue)
         {parts ++ [separator <> line_text], new_queue}
       end)
 
     Enum.join(parts)
+  end
+
+  @spec line_separator(
+          [{non_neg_integer(), non_neg_integer(), [String.t()]}],
+          non_neg_integer(),
+          non_neg_integer()
+        ) :: String.t()
+  defp line_separator(_line_groups, 0, _top), do: ""
+
+  defp line_separator(line_groups, line_idx, top) do
+    {prev_top, prev_height, _} = Enum.at(line_groups, line_idx - 1)
+    if top - prev_top > prev_height, do: "\n\n", else: " "
   end
 
   # Consume TSV words from the chunk queue, return formatted line text + remaining queue.

@@ -6,7 +6,8 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
   # TSV helper: build a minimal TSV with a header + word rows.
   # Each row: level page_num par_num line_num word_num left top width height conf text
   # We use line_num to group words into lines. `top` and `height` drive paragraph detection.
-  defp tsv_header, do: "level\tpage_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+  defp tsv_header,
+    do: "level\tpage_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
 
   defp tsv_word(page, par, line, word, top, height, text) do
     "5\t#{page}\t#{par}\t#{line}\t#{word}\t10\t#{top}\t50\t#{height}\t95\t#{text}"
@@ -19,14 +20,27 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
   describe "process/1" do
     test "extracts title from first <b>...</b> text in HTML" do
       html = "<html><body>\n<b>Chapter One</b>\n<p>Body text here.</p>\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "Body"), tsv_word(1, 1, 1, 2, 100, 14, "text"), tsv_word(1, 1, 1, 3, 100, 14, "here.")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Body"),
+          tsv_word(1, 1, 1, 2, 100, 14, "text"),
+          tsv_word(1, 1, 1, 3, 100, 14, "here.")
+        ])
 
       assert {:ok, %{title: "Chapter One"}} = HtmlAware.process(%{html: html, tsv: tsv})
     end
 
     test "converts <b>...</b> spans in body to **...**" do
       html = "<html><body>\n<b>Title</b>\n<b>bold word</b> normal text\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "bold"), tsv_word(1, 1, 1, 2, 100, 14, "word"), tsv_word(1, 1, 1, 3, 100, 14, "normal"), tsv_word(1, 1, 1, 4, 100, 14, "text")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "bold"),
+          tsv_word(1, 1, 1, 2, 100, 14, "word"),
+          tsv_word(1, 1, 1, 3, 100, 14, "normal"),
+          tsv_word(1, 1, 1, 4, 100, 14, "text")
+        ])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert content =~ "**bold word**"
@@ -34,7 +48,13 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "converts <i>...</i> spans in body to *...*" do
       html = "<html><body>\n<b>Title</b>\n<i>italic text</i> normal\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "italic"), tsv_word(1, 1, 1, 2, 100, 14, "text"), tsv_word(1, 1, 1, 3, 100, 14, "normal")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "italic"),
+          tsv_word(1, 1, 1, 2, 100, 14, "text"),
+          tsv_word(1, 1, 1, 3, 100, 14, "normal")
+        ])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert content =~ "*italic text*"
@@ -77,7 +97,14 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "strips <hr/> tags" do
       html = "<html><body>\n<b>Title</b>\nSome text<hr/>More text\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "Some"), tsv_word(1, 1, 1, 2, 100, 14, "text"), tsv_word(1, 1, 2, 3, 120, 14, "More"), tsv_word(1, 1, 2, 4, 120, 14, "text")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Some"),
+          tsv_word(1, 1, 1, 2, 100, 14, "text"),
+          tsv_word(1, 1, 2, 3, 120, 14, "More"),
+          tsv_word(1, 1, 2, 4, 120, 14, "text")
+        ])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       refute content =~ "<hr"
@@ -86,7 +113,9 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "strips <a name=N> anchor tags" do
       html = "<html><body>\n<b>Title</b>\nText<a name=1></a>more\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "Text"), tsv_word(1, 1, 1, 2, 100, 14, "more")])
+
+      tsv =
+        build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "Text"), tsv_word(1, 1, 1, 2, 100, 14, "more")])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       refute content =~ "<a"
@@ -95,7 +124,14 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "strips \\f (form feed) characters" do
       html = "<html><body>\n<b>Title</b>\nPage one\fPage two\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "Page"), tsv_word(1, 1, 1, 2, 100, 14, "one"), tsv_word(1, 2, 2, 3, 100, 14, "Page"), tsv_word(1, 2, 2, 4, 100, 14, "two")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Page"),
+          tsv_word(1, 1, 1, 2, 100, 14, "one"),
+          tsv_word(1, 2, 2, 3, 100, 14, "Page"),
+          tsv_word(1, 2, 2, 4, 100, 14, "two")
+        ])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       refute content =~ "\f"
@@ -103,7 +139,16 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "preserves • bullet characters" do
       html = "<html><body>\n<b>Title</b>\n• First item\n• Second item\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "•"), tsv_word(1, 1, 1, 2, 100, 14, "First"), tsv_word(1, 1, 1, 3, 100, 14, "item"), tsv_word(1, 1, 2, 4, 115, 14, "•"), tsv_word(1, 1, 2, 5, 115, 14, "Second"), tsv_word(1, 1, 2, 6, 115, 14, "item")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "•"),
+          tsv_word(1, 1, 1, 2, 100, 14, "First"),
+          tsv_word(1, 1, 1, 3, 100, 14, "item"),
+          tsv_word(1, 1, 2, 4, 115, 14, "•"),
+          tsv_word(1, 1, 2, 5, 115, 14, "Second"),
+          tsv_word(1, 1, 2, 6, 115, 14, "item")
+        ])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert content =~ "•"
@@ -111,7 +156,15 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "computes word_count on the final content" do
       html = "<html><body>\n<b>Title</b>\none two three four five\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "one"), tsv_word(1, 1, 1, 2, 100, 14, "two"), tsv_word(1, 1, 1, 3, 100, 14, "three"), tsv_word(1, 1, 1, 4, 100, 14, "four"), tsv_word(1, 1, 1, 5, 100, 14, "five")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "one"),
+          tsv_word(1, 1, 1, 2, 100, 14, "two"),
+          tsv_word(1, 1, 1, 3, 100, 14, "three"),
+          tsv_word(1, 1, 1, 4, 100, 14, "four"),
+          tsv_word(1, 1, 1, 5, 100, 14, "five")
+        ])
 
       assert {:ok, %{word_count: count}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert count > 0
@@ -131,7 +184,14 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
 
     test "title is excluded from content" do
       html = "<html><body>\n<b>Chapter Two</b>\nBody of the chapter.\n</body></html>"
-      tsv = build_tsv([tsv_word(1, 1, 1, 1, 100, 14, "Body"), tsv_word(1, 1, 1, 2, 100, 14, "of"), tsv_word(1, 1, 1, 3, 100, 14, "the"), tsv_word(1, 1, 1, 4, 100, 14, "chapter.")])
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Body"),
+          tsv_word(1, 1, 1, 2, 100, 14, "of"),
+          tsv_word(1, 1, 1, 3, 100, 14, "the"),
+          tsv_word(1, 1, 1, 4, 100, 14, "chapter.")
+        ])
 
       assert {:ok, %{title: title, content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert title == "Chapter Two"

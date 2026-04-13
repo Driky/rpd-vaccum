@@ -10,22 +10,49 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Workers.ImportPdfChapter
 
-  @extractor_key :__pdftotext_cmd_runner__
+  @html_key :__pdf_html_cmd_runner__
+  @tsv_key :__pdf_tsv_cmd_runner__
 
   setup do
-    original = Application.get_env(:rpd_reader, @extractor_key)
+    orig_html = Application.get_env(:rpd_reader, @html_key)
+    orig_tsv = Application.get_env(:rpd_reader, @tsv_key)
 
     on_exit(fn ->
-      if original == nil,
-        do: Application.delete_env(:rpd_reader, @extractor_key),
-        else: Application.put_env(:rpd_reader, @extractor_key, original)
+      if orig_html == nil,
+        do: Application.delete_env(:rpd_reader, @html_key),
+        else: Application.put_env(:rpd_reader, @html_key, orig_html)
+
+      if orig_tsv == nil,
+        do: Application.delete_env(:rpd_reader, @tsv_key),
+        else: Application.put_env(:rpd_reader, @tsv_key, orig_tsv)
     end)
 
     :ok
   end
 
-  defp mock_extractor(result) do
-    Application.put_env(:rpd_reader, @extractor_key, fn _cmd, _args -> result end)
+  # Mock a successful extraction: title and body text are turned into valid HTML+TSV.
+  defp mock_extraction(title, body) do
+    html = "<html><body><b>#{title}</b>#{body}</body></html>"
+    tsv = build_mock_tsv(body)
+    Application.put_env(:rpd_reader, @html_key, fn _cmd, _args -> {html, 0} end)
+    Application.put_env(:rpd_reader, @tsv_key, fn _cmd, _args -> {tsv, 0} end)
+  end
+
+  defp mock_extraction_failure do
+    Application.put_env(:rpd_reader, @html_key, fn _cmd, _args -> {"pdftohtml: error\n", 1} end)
+    Application.put_env(:rpd_reader, @tsv_key, fn _cmd, _args -> {"", 0} end)
+  end
+
+  defp build_mock_tsv(body) do
+    header = "level\tpage_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+
+    rows =
+      body
+      |> String.split(~r/\s+/, trim: true)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {w, i} -> "5\t1\t1\t1\t#{i}\t10\t100\t50\t14\t95\t#{w}" end)
+
+    ([header] ++ rows) |> Enum.join("\n")
   end
 
   defp make_temp_pdf do
@@ -46,7 +73,7 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
         series_fixture(%{slug: "import-flat-new-#{System.unique_integer()}", format: "flat"})
 
       pdf_path = make_temp_pdf()
-      mock_extractor({"Chapter Title\n\nContent here.\n", 0})
+      mock_extraction("Chapter Title", "Content here.")
       job_id = System.unique_integer([:positive])
 
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
@@ -93,7 +120,7 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
 
       {:ok, volume} = Catalog.create_volume(series, %{number: 2, title: "Vol 2"})
       pdf_path = make_temp_pdf()
-      mock_extractor({"Vol Chapter\n\nVol content.\n", 0})
+      mock_extraction("Vol Chapter", "Vol content.")
       job_id = System.unique_integer([:positive])
 
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
@@ -146,7 +173,7 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
         })
 
       pdf_path = make_temp_pdf()
-      mock_extractor({"New Title\n\nNew content.\n", 0})
+      mock_extraction("New Title", "New content.")
 
       job =
         make_job(System.unique_integer([:positive]), %{
@@ -186,7 +213,7 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
         })
 
       pdf_path = make_temp_pdf()
-      mock_extractor({"Updated Vol Title\n\nNew vol content.\n", 0})
+      mock_extraction("Updated Vol Title", "New vol content.")
 
       job =
         make_job(System.unique_integer([:positive]), %{
@@ -225,7 +252,7 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
         })
 
       pdf_path = make_temp_pdf()
-      mock_extractor({"New Title\n\nNew content.\n", 0})
+      mock_extraction("New Title", "New content.")
 
       # volume_number is non-nil here (as sent by the form for flat series)
       job =
@@ -255,7 +282,7 @@ defmodule RpdReader.Scrapper.Workers.ImportPdfChapterTest do
         series_fixture(%{slug: "import-fail-#{System.unique_integer()}", format: "flat"})
 
       pdf_path = make_temp_pdf()
-      mock_extractor({"pdftotext: error opening file\n", 1})
+      mock_extraction_failure()
       job_id = System.unique_integer([:positive])
 
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
