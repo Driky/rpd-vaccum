@@ -131,6 +131,14 @@ HTML entity decoding is placed at the very start of `preprocess_html` so that `&
 
 **Alternative considered:** Decode entities only in the title after `strip_tags`. Rejected: body tokenisation also needs plain spaces; a single early decode is simpler and covers both cases.
 
+### D13 — `parse_tsv` updated for 12-column pdftotext format; `preprocess_html` extended for `<br/>` and all numeric entities
+
+**Decision:** Update `parse_tsv/1` to match 12-column pdftotext TSV (add `_blk` for `block_num` between `par_num` and `line_num`). Use `Float.parse` for `top` and `height` (pdftotext outputs decimal floats, not integers). Extend `preprocess_html/1` with: `String.replace(~r/<br\s*\/?>/, "")` (placed after CSS/DOCTYPE strip), and `String.replace(~r/&#(\d+);/, ...)` for a general numeric entity decode (placed after the explicit `&#160;` → space step). Update the `tsv_word/7` test helper to produce 12-column rows.
+
+**Rationale:** Integration testing with Chapter 34 confirmed pdftotext (poppler on the production system) outputs 12 columns including `block_num`. The original 11-column pattern silently discarded every word row — `line_groups` was always empty, paragraph detection never ran, and `build_content([], chunks)` dumped all HTML tokens as-is. `Float.parse` is required because coordinates such as `95.62` and `29.25` are rejected by `String.to_integer`. The `<br/>` strip is defence-in-depth: once TSV works, `br/>` chunks are naturally discarded by the TSV-driven loop (they never match a TSV word), but pre-stripping eliminates noise from the chunk queue entirely. The general `&#NNN;` decoder replaces all numeric entities in one pass. It is placed after the explicit `&#160;` → ` ` step so non-breaking spaces are still normalised to plain ASCII spaces (not left as U+00A0). D12 only decoded `&#160;`/`&nbsp;`; D13 extends this to the full numeric entity range, which is required for dialogue quotes (`&#34;`), apostrophes (`&#39;`), smart quotes (`&#8220;`, `&#8221;`) and punctuation (`&#8212;`).
+
+**Alternative considered:** Handle a curated list of known entities (`&#34;`, `&#39;`, `&#8220;`, etc.). Rejected: a single general decoder is simpler, handles any entity pdftohtml might emit, and has no downside for chapter text content.
+
 ## Open Questions
 
 - None — all design decisions are resolved.

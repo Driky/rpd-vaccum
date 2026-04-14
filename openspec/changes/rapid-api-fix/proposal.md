@@ -139,3 +139,33 @@ Combined effect: `html_to_chunks/1`'s `[^<]+` arm captures the CSS text, meta-ta
 ### Additional Impact (Bug D)
 
 - `lib/rpd_reader/pdf_processor/html_aware.ex` — fix `preprocess_html` (entity decode + head block stripping); remove dead step from `split_title_and_body`
+
+---
+
+## Bug Fixes — Round 5
+
+### Bug E: TSV parsing broken + `<br/>` leak + remaining numeric HTML entities
+
+Integration testing (Chapter 34 PDF) revealed three additional bugs in `PdfProcessor.HtmlAware`:
+
+1. **`parse_tsv/1` wrong column count.** The `pdftotext -tsv` output on the production system (poppler 0.86+) includes a `block_num` column between `par_num` and `line_num`, giving 12 columns total. `parse_tsv` was written for an 11-column format. The pattern match silently fails for every word row, so `line_groups` is always empty — `build_content([], chunks)` is always called, and the TSV-driven paragraph detection never runs for real PDFs. The existing tests also use 11-column TSV, so they exercise the wrong code path.
+
+2. **`parse_tsv/1` integer parsing on float coordinates.** `pdftotext -tsv` outputs `top` and `height` as decimal floats (e.g. `95.62`, `29.25`). `String.to_integer` raises on these. Bug 1 currently masks this crash, but the fix must switch to `Float.parse`.
+
+3. **`<br/>` leak.** `pdftohtml` inserts `<br/>` after every PDF line. `preprocess_html` does not strip these. Because bug 1 makes `line_groups` empty, `build_content([], chunks)` dumps all chunks — including `{["br/>"], "br/>"}` (the `<` is skipped; `br/>` is matched by the plain-text arm). Stored in Markdown and rendered by Earmark, the bare `>` is HTML-escaped to `&gt;`, producing visible `br/&gt;` after every sentence in the reader.
+
+4. **Remaining numeric HTML entities not decoded.** `pdftohtml` encodes `"` as `&#34;` (and other punctuation similarly). The Bug D fix decoded only `&#160;`/`&nbsp;`. `&#34;` and similar remain literal, causing two problems: (a) bold/italic spans starting with `&#34;` (e.g. `<b>&#34;Why...</b>`) never match the TSV word `"Why` → bold formatting is dropped on all quoted dialogue; (b) entities that reach stored Markdown are `&amp;`-escaped by Earmark, surfacing as `&amp;#34;` in the browser.
+
+**Fix**:
+- Update `parse_tsv/1` to 12-column pattern (add `_blk` for `block_num`) and use `Float.parse` for `top`/`height`.
+- Extend `preprocess_html/1`: add `String.replace(~r/<br\s*\/?>/, "")` (after the CSS/DOCTYPE strip steps); add a general `String.replace(~r/&#(\d+);/, ...)` pass that decodes all numeric entities (`&#34;` → `"`, `&#39;` → `'`, `&#8220;`/`&#8221;` → `""`/`""`, `&#8212;` → `—`, etc.), placed after the explicit `&#160;` → space step.
+- Update the `tsv_word/7` test helper to produce 12-column rows (add `block_num = 0`), ensuring all existing HtmlAware tests exercise the real TSV-driven assembly path.
+
+### Additional Modified Capabilities (Bug E)
+
+- `pdf-import`: `PdfProcessor.HtmlAware` corrected for real pdftotext output — `parse_tsv/1` handles 12-column format with float coordinates; `preprocess_html/1` strips `<br/>` tags and decodes all numeric HTML entities; test helper updated to match real pdftotext format
+
+### Additional Impact (Bug E)
+
+- `lib/rpd_reader/pdf_processor/html_aware.ex` — fix `parse_tsv` column pattern + `Float.parse`; extend `preprocess_html` with `<br/>` strip + `&#NNN;` decode
+- `test/rpd_reader/pdf_processor_html_aware_test.exs` — update `tsv_word` helper to 12 columns; add failing tests before fix

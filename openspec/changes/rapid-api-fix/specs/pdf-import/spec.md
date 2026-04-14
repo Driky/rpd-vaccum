@@ -80,3 +80,56 @@ value strings. When the list is empty or absent, the `"headers"` key SHALL be om
 #### Scenario: no headers — key omitted
 - **WHEN** `opts = []`
 - **THEN** the FlareSolverr POST body does NOT contain a `"headers"` key
+
+---
+
+### Requirement: PdfProcessor.HtmlAware.parse_tsv/1 handles 12-column pdftotext TSV format
+
+`parse_tsv/1` SHALL handle the 12-column TSV format produced by `pdftotext -tsv` on poppler 0.86+, which includes a `block_num` column between `par_num` and `line_num`:
+
+```
+level  page_num  par_num  block_num  line_num  word_num  left  top  width  height  conf  text
+```
+
+`parse_tsv/1` SHALL:
+- Match only rows with exactly 12 tab-separated columns where the first column is `"5"` (word-level rows); all other rows (level 1/3/4 for page/flow/line bounding boxes) SHALL be silently dropped
+- Parse `top` and `height` as floats using `Float.parse` (pdftotext outputs decimal coordinates such as `95.62` and `29.25`)
+- Return `[]` for any input where no valid word rows are found
+
+#### Scenario: 12-column word rows parsed correctly
+- **WHEN** TSV contains rows with 12 columns and level `"5"`
+- **THEN** each row produces a `{top, height, word}` entry in the result
+
+#### Scenario: non-word rows ignored
+- **WHEN** TSV contains level `"1"`, `"3"`, or `"4"` rows (page/flow/line bounding boxes with `###PAGE###` etc.)
+- **THEN** those rows are dropped and do not appear in the result
+
+#### Scenario: float coordinates preserved
+- **WHEN** `top = "95.62"` and `height = "29.25"`
+- **THEN** the result contains `{95.62, 29.25, word}` (floats, not truncated integers)
+
+---
+
+### Requirement: PdfProcessor.HtmlAware.preprocess_html/1 strips `<br/>` and decodes all numeric HTML entities
+
+`preprocess_html/1` SHALL, in addition to the existing steps (Bug D), also:
+
+1. **Strip `<br/>` tags** — `pdftohtml` inserts `<br/>` after every PDF line; these SHALL be removed so they do not become `br/>` plain-text tokens in `html_to_chunks/1`.
+
+2. **Decode all numeric HTML entities** — `pdftohtml` encodes characters such as `"` as `&#34;`, `'` as `&#39;`, `—` as `&#8212;`, etc. `preprocess_html/1` SHALL replace every `&#NNN;` entity (decimal codepoint) with its Unicode character for codepoints > 31. This step SHALL run AFTER the `&#160;` → space replacement so non-breaking spaces normalise to regular ASCII spaces.
+
+#### Scenario: `<br/>` stripped
+- **WHEN** HTML contains `word<br/>\nnext word`
+- **THEN** `preprocess_html/1` output contains no `<br/>` or `<br>` tags
+
+#### Scenario: `&#34;` decoded to double-quote
+- **WHEN** HTML contains `&#34;Hello&#34;`
+- **THEN** `preprocess_html/1` output contains `"Hello"` (actual double-quote characters)
+
+#### Scenario: numeric entity decode does not affect `&#160;` normalisation
+- **WHEN** HTML contains `&#160;`
+- **THEN** `preprocess_html/1` output contains a plain space (not U+00A0 non-breaking space)
+
+#### Scenario: bold span with entity-encoded quote matched by TSV
+- **WHEN** HTML body contains `<b>&#34;Why aren't you listening?</b>` and TSV has `"Why`, `aren't`, `you`, `listening?` as separate words
+- **THEN** the processed content contains `**"Why aren't you listening?**` (bold applied)
