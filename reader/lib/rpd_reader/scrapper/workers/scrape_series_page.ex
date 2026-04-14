@@ -17,6 +17,7 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
   alias RpdReader.Catalog
   alias RpdReader.Repo
   alias RpdReader.Scrapper.AdapterRegistry
+  alias RpdReader.Scrapper.WorkerHelper
   alias RpdReader.Scrapper.Workers.{FetchChapterList, FetchSeriesMeta}
 
   @impl Oban.Worker
@@ -25,8 +26,11 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
     series_slug = args["series_slug"]
     slug_override = args["slug_override"]
 
+    WorkerHelper.log(job_id, "info", "Starting scrape for #{series_url}", nil)
+
     adapter_module = AdapterRegistry.for_url(series_url)
-    effective_slug = slug_override || series_slug || default_slug(series_url)
+    effective_override = if slug_override != nil and slug_override != "", do: slug_override
+    effective_slug = effective_override || series_slug || default_slug(series_url)
 
     {:ok, series} = Catalog.upsert_series(%{slug: effective_slug, title: effective_slug})
 
