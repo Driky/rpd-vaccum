@@ -49,6 +49,7 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
         content =
           build_content(line_groups, chunks)
           |> split_bullet_lines()
+          |> split_italic_notification_headers()
           |> String.trim()
 
         {:ok, %{title: title, content: content, word_count: count_words(content)}}
@@ -248,6 +249,14 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
   @spec split_bullet_lines(String.t()) :: String.t()
   defp split_bullet_lines(content) do
     String.replace(content, ~r/ ?• /, "\n\n• ")
+  end
+
+  # Insert a paragraph break between an italic span ending in sentence-terminal
+  # punctuation (?!.) and a following bold span (notification header pattern).
+  # Only spans ending with ?/!/. trigger the split; other italics stay joined.
+  @spec split_italic_notification_headers(String.t()) :: String.t()
+  defp split_italic_notification_headers(content) do
+    String.replace(content, ~r/(\*[^*\n]+[?!.]\*)\s+(\*\*)/, "\\1\n\n\\2")
   end
 
   @spec count_words(String.t()) :: non_neg_integer()
