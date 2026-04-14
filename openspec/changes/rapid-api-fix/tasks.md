@@ -95,13 +95,13 @@
 
 ## 14. PDF formatting — notification block structure (Bug F)
 
-- [ ] 14.1 Fix existing `"preserves • bullet characters"` test: update TSV to use realistic tight spacing (`height=29.25`, gap ≤ height between bullet lines, matching real pdftotext output); add assertion that both bullets appear on separate paragraphs (currently the test only asserts `content =~ "•"`); commit
-- [ ] 14.2 Write failing unit tests for Phase 1: notification block with tight TSV spacing (gap ≤ height) containing `<b>Header</b>` + `• item1` + `• item2` → `content` contains `"**Header**\n\n• item1"` and `"item1\n\n• item2"`; also assert `split_bullet_lines` correctly handles a leading `•` with no preceding space; commit
-- [ ] 14.3 Implement `split_bullet_lines/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: `String.replace(content, ~r/ ?• /, "\n\n• ")`; call from `do_process/2` after `build_content`, before `String.trim()`; commit tests then code
-- [ ] 14.4 Write failing unit tests for Phase 2: HTML with `<i>voice line?</i><br/><b>Header</b>` and tight TSV spacing (gap ≤ height) → `content` contains `"*voice line?*\n\n**Header**"`; also test that italic spans NOT ending in sentence-terminal punctuation are NOT split from following bold; commit
-- [ ] 14.5 Implement `split_italic_notification_headers/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: `String.replace(content, ~r/(\*[^*\n]+[?!.]\*)\s+(\*\*)/, "\\1\n\n\\2")`; call from `do_process/2` after `split_bullet_lines`; commit tests then code
-- [ ] 14.6 Write fixture-based integration test using `reader/test/fixtures/chapter_34_pdftohtml.html` and `reader/test/fixtures/chapter_34_pdftotext.tsv`: assert `{:ok, result}` where `result.title == "Chapter 34"`, `result.content` contains `"**Realm Matriarch**\n\n• [Adept]"`, `result.content` contains `"*Why aren't you listening to me?*\n\n**Realm Matriarch**"`, `result.content` does not contain `"&#"` (no undecoded entities), and `result.word_count` is in the range 2000–2300; commit
-- [ ] 14.7 Run `mix precommit`; commit
+- [x] 14.1 Fix existing `"preserves • bullet characters"` test: update TSV to use realistic tight spacing (`height=29.25`, gap ≤ height between bullet lines, matching real pdftotext output); add assertion that both bullets appear on separate paragraphs (currently the test only asserts `content =~ "•"`); commit
+- [x] 14.2 Write failing unit tests for Phase 1: notification block with tight TSV spacing (gap ≤ height) containing `<b>Header</b>` + `• item1` + `• item2` → `content` contains `"**Header**\n\n• item1"` and `"item1\n\n• item2"`; also assert `split_bullet_lines` correctly handles a leading `•` with no preceding space; commit
+- [x] 14.3 Implement `split_bullet_lines/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: `String.replace(content, ~r/ ?• /, "\n\n• ")`; call from `do_process/2` after `build_content`, before `String.trim()`; commit tests then code
+- [x] 14.4 Write failing unit tests for Phase 2: HTML with `<i>voice line?</i><br/><b>Header</b>` and tight TSV spacing (gap ≤ height) → `content` contains `"*voice line?*\n\n**Header**"`; also test that italic spans NOT ending in sentence-terminal punctuation are NOT split from following bold; commit
+- [x] 14.5 Implement `split_italic_notification_headers/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: `String.replace(content, ~r/(\*[^*\n]+[?!.]\*)\s+(\*\*)/, "\\1\n\n\\2")`; call from `do_process/2` after `split_bullet_lines`; commit tests then code
+- [x] 14.6 Write fixture-based integration test using `reader/test/fixtures/chapter_34_pdftohtml.html` and `reader/test/fixtures/chapter_34_pdftotext.tsv`: assert `{:ok, result}` where `result.title == "Chapter 34"`, `result.content` contains `"**Realm Matriarch**\n\n• [Adept]"`, `result.content` contains `"*Why aren't you listening to me?*\n\n**Realm Matriarch**"`, `result.content` does not contain `"&#"` (no undecoded entities), and `result.word_count` is in the range 2000–2300; commit
+- [x] 14.7 Run `mix precommit`; commit
 
 ## 10. Integration smoke test
 
