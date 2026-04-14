@@ -38,6 +38,15 @@ defmodule RpdReader.Scrapper.Adapters.MadaraTest do
       assert is_nil(meta.cover_url)
     end
 
+    test "prefers data-src over src for cover_url when both are present" do
+      html = fixture("madara_series_meta_data_src.html")
+
+      assert {:ok, meta} = Madara.parse_series_meta(html)
+
+      assert meta.cover_url ==
+               "https://webnoveltranslations.com/wp-content/uploads/2024/04/The-Reincarnated-Assassin-is-a-Genius-Swordsman-193x278.jpg"
+    end
+
     test "extracts genres from .genres-content a elements" do
       html = fixture("madara_series_meta.html")
 
