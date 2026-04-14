@@ -15,4 +15,4 @@
 
 - [x] 4.1 Add test: `mark_read/2` on a new pair inserts a row
 - [x] 4.2 Add test: `mark_read/2` on an existing pair is idempotent (no error, no duplicate)
-- [ ] 4.3 Run `mix precommit` and fix any failures
+- [x] 4.3 Run `mix precommit` and fix any failures
