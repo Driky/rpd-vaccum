@@ -132,8 +132,8 @@
 
 ## 16. Madara adapter fixes (Round 8)
 
-- [ ] 16.1 Write test: `HttpClient.post(:direct, url, body, opts)` sends a POST request with `body` and the Chrome User-Agent; returns `{:ok, body}` on 200; returns `{:error, {:http_error, 403}}` on non-200; accepts `req_options: [plug: ...]` for test mocking (same pattern as `get/3`); commit
-- [ ] 16.2 Implement `HttpClient.post(:direct, url, body, opts \\ [])` in `lib/rpd_reader/scrapper/http_client.ex`; commit tests then code
+- [x] 16.1 Write test: `HttpClient.post(:direct, url, body, opts)` sends a POST request with `body` and the Chrome User-Agent; returns `{:ok, body}` on 200; returns `{:error, {:http_error, 403}}` on non-200; accepts `req_options: [plug: ...]` for test mocking (same pattern as `get/3`); commit
+- [x] 16.2 Implement `HttpClient.post(:direct, url, body, opts \\ [])` in `lib/rpd_reader/scrapper/http_client.ex`; commit tests then code
 - [ ] 16.3 Write test: `Adapters.Madara.fetch_chapter_list/1` sends exactly one POST to `{series_url}ajax/chapters/` (no pagination, no `?t=N`, not GET); returns `{:ok, html_body}` on 200; returns `{:error, reason}` on HTTP error; commit
 - [ ] 16.4 Replace `fetch_all_pages/3` in `lib/rpd_reader/scrapper/adapters/madara.ex` with a single `HttpClient.post(:direct, ajax_url, "")` call; remove `fetch_all_pages/3`; commit tests then code
 - [ ] 16.5 Write failing test: `Adapters.Madara.parse_series_meta/1` with `<img data-src="https://real.jpg" src="https://placeholder.jpg">` returns `cover_url == "https://real.jpg"` (prefers `data-src` over `src`); existing test with only `src` still passes (falls back to `src`); commit

@@ -25,6 +25,45 @@ defmodule RpdReader.Scrapper.HttpClient do
 
   `{:ok, body}` on success, `{:error, reason}` on failure.
   """
+  @doc """
+  POST a URL using the specified backend.
+
+  ## Backends
+
+  - `:direct` — direct HTTP POST with Chrome User-Agent header
+
+  ## Options
+
+  - `:req_options` — passed directly to `Req.post/2` (useful for testing)
+
+  ## Returns
+
+  `{:ok, body}` on success, `{:error, reason}` on failure.
+  """
+  @spec post(atom(), String.t(), binary(), keyword()) :: {:ok, binary()} | {:error, term()}
+  def post(backend, url, body, opts \\ [])
+
+  def post(:direct, url, body, opts) do
+    req_options = Keyword.get(opts, :req_options, [])
+    extra_headers = Keyword.get(req_options, :headers, [])
+    req_options_rest = Keyword.delete(req_options, :headers)
+
+    base_options = [
+      body: body,
+      headers: [{"user-agent", @chrome_user_agent} | extra_headers],
+      receive_timeout: 30_000,
+      retry: false
+    ]
+
+    merged = Keyword.merge(base_options, req_options_rest)
+
+    case Req.post(url, merged) do
+      {:ok, %{status: status, body: resp_body}} when status in 200..299 -> {:ok, resp_body}
+      {:ok, %{status: status}} -> {:error, {:http_error, status}}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
   @spec get(atom(), String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
   def get(backend, url, opts \\ [])
 
