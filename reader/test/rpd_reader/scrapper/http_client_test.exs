@@ -48,9 +48,7 @@ defmodule RpdReader.Scrapper.HttpClientTest do
       end
 
       {:ok, _} =
-        HttpClient.post(:direct, "http://localhost/action", "payload",
-          req_options: [plug: plug]
-        )
+        HttpClient.post(:direct, "http://localhost/action", "payload", req_options: [plug: plug])
 
       assert_received {:request, "POST", headers}
 
@@ -64,18 +62,14 @@ defmodule RpdReader.Scrapper.HttpClientTest do
       plug = fn conn -> Plug.Conn.send_resp(conn, 200, "response body") end
 
       assert {:ok, "response body"} =
-               HttpClient.post(:direct, "http://localhost/action", "",
-                 req_options: [plug: plug]
-               )
+               HttpClient.post(:direct, "http://localhost/action", "", req_options: [plug: plug])
     end
 
     test "returns {:error, {:http_error, 403}} on 403 response" do
       plug = fn conn -> Plug.Conn.send_resp(conn, 403, "Forbidden") end
 
       assert {:error, {:http_error, 403}} =
-               HttpClient.post(:direct, "http://localhost/secret", "",
-                 req_options: [plug: plug]
-               )
+               HttpClient.post(:direct, "http://localhost/secret", "", req_options: [plug: plug])
     end
   end
 

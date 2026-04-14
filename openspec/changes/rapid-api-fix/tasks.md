@@ -140,4 +140,4 @@
 - [x] 16.6 Fix `parse_series_meta/1`: try `Floki.attribute("data-src")` first, fall back to `Floki.attribute("src")`; commit tests then code
 - [x] 16.7 Write test: `ScrapeSeriesPage.perform/1` with a Madara URL (`webnoveltranslations.com`) inserts `FetchSeriesMeta` and `FetchChapterList` jobs with `queue: :madara_fetch`; with a RAPID URL inserts both with `queue: :rapid_fetch`; commit
 - [x] 16.8 Update `ScrapeSeriesPage.perform/1`: pass `queue: adapter_module.fetch_queue()` as the second argument to `FetchSeriesMeta.new/2` and `FetchChapterList.new/2`; commit tests then code
-- [ ] 16.9 Run `mix precommit`; commit `tasks.md`
+- [x] 16.9 Run `mix precommit`; commit `tasks.md`

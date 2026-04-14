@@ -92,8 +92,8 @@ defmodule RpdReader.Scrapper.Adapters.Madara do
       img_nodes = Floki.find(document, ".summary_image img")
 
       cover_url =
-        (Floki.attribute(img_nodes, "data-src") |> List.first()) ||
-          (Floki.attribute(img_nodes, "src") |> List.first())
+        Floki.attribute(img_nodes, "data-src") |> List.first() ||
+          Floki.attribute(img_nodes, "src") |> List.first()
 
       genres =
         document

@@ -10,22 +10,6 @@ defmodule RpdReader.Scrapper.HttpClient do
   @chrome_user_agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
   @doc """
-  Fetch a URL using the specified backend.
-
-  ## Backends
-
-  - `:direct` — direct HTTP GET with Chrome User-Agent header
-  - `:flaresolverr` — POST to FlareSolverr proxy (requires `FLARESOLVERR_URL` env var)
-
-  ## Options
-
-  - `:req_options` — passed directly to `Req.get/2` or `Req.post/2` (useful for testing)
-
-  ## Returns
-
-  `{:ok, body}` on success, `{:error, reason}` on failure.
-  """
-  @doc """
   POST a URL using the specified backend.
 
   ## Backends
@@ -64,6 +48,22 @@ defmodule RpdReader.Scrapper.HttpClient do
     end
   end
 
+  @doc """
+  Fetch a URL using the specified backend.
+
+  ## Backends
+
+  - `:direct` — direct HTTP GET with Chrome User-Agent header
+  - `:flaresolverr` — POST to FlareSolverr proxy (requires `FLARESOLVERR_URL` env var)
+
+  ## Options
+
+  - `:req_options` — passed directly to `Req.get/2` or `Req.post/2` (useful for testing)
+
+  ## Returns
+
+  `{:ok, body}` on success, `{:error, reason}` on failure.
+  """
   @spec get(atom(), String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
   def get(backend, url, opts \\ [])
 
