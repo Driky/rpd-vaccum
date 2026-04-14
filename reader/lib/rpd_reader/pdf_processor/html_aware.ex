@@ -45,7 +45,12 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
       {title, body_html} ->
         chunks = html_to_chunks(body_html)
         line_groups = parse_tsv(tsv)
-        content = build_content(line_groups, chunks) |> String.trim()
+
+        content =
+          build_content(line_groups, chunks)
+          |> split_bullet_lines()
+          |> String.trim()
+
         {:ok, %{title: title, content: content, word_count: count_words(content)}}
     end
   end
@@ -236,6 +241,14 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
   @spec list_starts_with?([String.t()], [String.t()]) :: boolean()
   defp list_starts_with?(list, prefix),
     do: Enum.take(list, length(prefix)) == prefix
+
+  # Replace every bullet character (with optional preceding space) with a paragraph
+  # break + bullet, so notification-block items each appear on their own paragraph.
+  # Applied after build_content and before String.trim so leading bullets are trimmed.
+  @spec split_bullet_lines(String.t()) :: String.t()
+  defp split_bullet_lines(content) do
+    String.replace(content, ~r/ ?• /, "\n\n• ")
+  end
 
   @spec count_words(String.t()) :: non_neg_integer()
   defp count_words(content) do
