@@ -4,13 +4,15 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
   alias RpdReader.PdfProcessor.HtmlAware
 
   # TSV helper: build a minimal TSV with a header + word rows.
-  # Each row: level page_num par_num line_num word_num left top width height conf text
+  # Each row: level page_num par_num block_num line_num word_num left top width height conf text
+  # (12 columns — real pdftotext -tsv format, poppler 0.86+)
   # We use line_num to group words into lines. `top` and `height` drive paragraph detection.
   defp tsv_header,
-    do: "level\tpage_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
+    do:
+      "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext"
 
   defp tsv_word(page, par, line, word, top, height, text) do
-    "5\t#{page}\t#{par}\t#{line}\t#{word}\t10\t#{top}\t50\t#{height}\t95\t#{text}"
+    "5\t#{page}\t#{par}\t0\t#{line}\t#{word}\t10\t#{top}\t50\t#{height}\t95\t#{text}"
   end
 
   defp build_tsv(rows) do
@@ -276,6 +278,54 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
       assert {:ok, %{title: title, content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert title == "Chapter Two"
       refute content =~ "Chapter Two"
+    end
+
+    # ── Bug E: TSV 12-col fix + <br/> strip + full entity decode ──
+
+    test "paragraph detection works with 12-column float-coordinate TSV" do
+      # Real pdftotext -tsv output (poppler 0.86+) has 12 columns:
+      # level page_num par_num block_num line_num word_num left top width height conf text
+      # with floating-point top/height values.
+      html = "<html><body>\n<b>Title</b>\nFirst line\nSecond line\n</body></html>"
+
+      tsv =
+        [
+          "level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+          "5\t1\t1\t0\t1\t1\t10\t100.5\t50\t14.2\t95\tFirst",
+          "5\t1\t1\t0\t1\t2\t60\t100.5\t50\t14.2\t95\tline",
+          "5\t1\t1\t0\t2\t1\t10\t150.0\t50\t14.2\t95\tSecond",
+          "5\t1\t1\t0\t2\t2\t60\t150.0\t50\t14.2\t95\tline"
+        ]
+        |> Enum.join("\n")
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert content =~ "First line\n\nSecond line"
+    end
+
+    test "strips <br/> tags so they do not appear in formatted content" do
+      # pdftohtml may emit <br/> inside <b> spans; stripping them before parsing
+      # prevents raw HTML tags leaking into the chapter content.
+      html = "<html><body>\n<b>Title</b>\n<b>bold <br/> text</b>.\n</body></html>"
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: ""})
+      refute content =~ "<br"
+    end
+
+    test "&#34;-prefixed bold span receives ** formatting when matched by corrected TSV" do
+      # pdftohtml encodes double-quotes as &#34; — after general numeric entity decode,
+      # the span content matches the TSV words and bold formatting is applied.
+      html =
+        "<html><body>\n<b>Title</b>\n<b>&#34;Hello world&#34;</b> said.\n</body></html>"
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, ~s("Hello)),
+          tsv_word(1, 1, 1, 2, 100, 14, ~s(world")),
+          tsv_word(1, 1, 1, 3, 100, 14, "said.")
+        ])
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert content =~ ~s(**"Hello world"**)
     end
   end
 end
