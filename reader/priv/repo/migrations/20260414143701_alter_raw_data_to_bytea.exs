@@ -3,8 +3,8 @@ defmodule RpdReader.Repo.Migrations.AlterRawDataToBytea do
 
   def change do
     execute(
-      "ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE BYTEA USING raw_data::bytea",
-      "ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE TEXT USING raw_data::text"
+      "ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE BYTEA USING convert_to(raw_data, 'UTF8')",
+      "ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE TEXT USING convert_from(raw_data, 'UTF8')"
     )
   end
 end
