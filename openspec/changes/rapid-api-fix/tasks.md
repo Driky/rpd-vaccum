@@ -107,5 +107,5 @@
 
 - [ ] 10.1 Deploy to prod; trigger a scrape of `https://t87p34ahr7i09lm.live/series/2000-years-of-magic-history-in-my-head`; verify: FlareSolverr resolves the 403; jobs page shows the pipeline jobs; log lines appear exactly once; cover is fetched successfully; chapter store jobs are created for all `free_at <= now` chapters
 - [ ] 10.2 Verify re-scraping the same series skips already-stored chapters (idempotency)
-- [ ] 10.3 Upload a PDF chapter for a series on the series management page; verify: job enqueued; log viewer appears in the modal; chapter appears in the series list when the modal closes
+- [x] 10.3 Upload a PDF chapter for a series on the series management page; verify: job enqueued; log viewer appears in the modal; chapter appears in the series list when the modal closes
 - [ ] 10.4 Run `mix precommit`; commit `tasks.md`
