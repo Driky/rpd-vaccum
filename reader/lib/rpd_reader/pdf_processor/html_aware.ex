@@ -148,16 +148,7 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
     |> Enum.drop(1)
     |> Enum.with_index()
     |> Enum.reduce([], fn {row, idx}, acc ->
-      case String.split(row, "\t") do
-        ["5", _pg, _par, _blk, _ln, _wn, _left, top, _width, height, _conf, text] ->
-          case {Float.parse(top), Float.parse(height)} do
-            {{t, _}, {h, _}} -> [{idx, t, h, text} | acc]
-            _ -> acc
-          end
-
-        _ ->
-          acc
-      end
+      accumulate_tsv_row(String.split(row, "\t"), idx, acc)
     end)
     |> Enum.reverse()
     |> Enum.chunk_by(fn {_i, top, _h, _t} -> top end)
@@ -167,6 +158,22 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
       {top, height, words}
     end)
   end
+
+  # Accumulate a single level-5 TSV row into the acc list, parsing float coordinates.
+  # Non-word rows (level != "5") and rows with unparseable coordinates are skipped.
+  @spec accumulate_tsv_row([String.t()], non_neg_integer(), list()) :: list()
+  defp accumulate_tsv_row(
+         ["5", _pg, _par, _blk, _ln, _wn, _left, top, _width, height, _conf, text],
+         idx,
+         acc
+       ) do
+    case {Float.parse(top), Float.parse(height)} do
+      {{t, _}, {h, _}} -> [{idx, t, h, text} | acc]
+      _ -> acc
+    end
+  end
+
+  defp accumulate_tsv_row(_, _idx, acc), do: acc
 
   # Build the content string from TSV line groups + HTML chunks.
   @spec build_content(
