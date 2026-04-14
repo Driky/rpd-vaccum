@@ -529,30 +529,67 @@ defmodule RpdReaderWeb.ScrapperLive do
     Enum.map(rows, fn [message] -> message end)
   end
 
-  # Returns true if the coordinator job or any of its direct children are still
-  # in an active Oban state. Used by handle_params to avoid showing "Scraping…"
-  # for jobs that were pruned or already finished.
+  # Returns true if the coordinator job or any of its descendants (at any depth)
+  # are still in an active Oban state. Uses a recursive CTE to traverse the
+  # full lineage tree, matching the same approach as `load_job_logs/1`.
   @spec pipeline_active?(integer()) :: boolean()
   defp pipeline_active?(coordinator_job_id) do
-    active_states = ~w(available scheduled executing retryable)
+    sql = """
+    WITH RECURSIVE all_jobs AS (
+      SELECT $1::bigint AS job_id
+      UNION ALL
+      SELECT l.child_job_id
+      FROM scrape_job_lineage l
+      JOIN all_jobs a ON l.parent_job_id = a.job_id
+    )
+    SELECT EXISTS (
+      SELECT 1
+      FROM oban_jobs j
+      WHERE j.id IN (SELECT job_id FROM all_jobs)
+        AND j.state IN ('available', 'scheduled', 'executing', 'retryable')
+    )
+    """
 
-    coordinator_active =
-      Repo.exists?(
+    {:ok, %{rows: [[result]]}} = Repo.query(sql, [coordinator_job_id])
+    result
+  end
+
+  # Returns the final state of a completed pipeline by inspecting descendant job states.
+  # - :ok      — coordinator completed and all descendants in terminal non-discarded states
+  # - :partial — coordinator completed but some descendants were discarded
+  # - :error   — coordinator itself was discarded
+  @spec pipeline_final_state(integer()) :: :ok | :partial | :error
+  defp pipeline_final_state(coordinator_job_id) do
+    coordinator_state =
+      Repo.one(
         from(j in "oban_jobs",
-          where: j.id == ^coordinator_job_id and j.state in ^active_states
+          where: j.id == ^coordinator_job_id,
+          select: j.state
         )
       )
 
-    children_active =
-      Repo.exists?(
-        from(j in "oban_jobs",
-          join: l in "scrape_job_lineage",
-          on: l.child_job_id == j.id,
-          where: l.parent_job_id == ^coordinator_job_id and j.state in ^active_states
-        )
+    if coordinator_state == "discarded" do
+      :error
+    else
+      sql = """
+      WITH RECURSIVE all_jobs AS (
+        SELECT $1::bigint AS job_id
+        UNION ALL
+        SELECT l.child_job_id
+        FROM scrape_job_lineage l
+        JOIN all_jobs a ON l.parent_job_id = a.job_id
       )
+      SELECT EXISTS (
+        SELECT 1
+        FROM oban_jobs j
+        WHERE j.id IN (SELECT job_id FROM all_jobs)
+          AND j.state = 'discarded'
+      )
+      """
 
-    coordinator_active or children_active
+      {:ok, %{rows: [[any_discarded]]}} = Repo.query(sql, [coordinator_job_id])
+      if any_discarded, do: :partial, else: :ok
+    end
   end
 
   @spec find_missing_raw_chapters(integer()) ::
