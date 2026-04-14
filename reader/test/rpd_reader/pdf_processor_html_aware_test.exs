@@ -283,6 +283,45 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
       refute content =~ "Chapter Two"
     end
 
+    # ── Bug F: notification block structure ──
+
+    test "split_bullet_lines: notification block header + bullets in tight TSV spacing" do
+      # Bold header followed by bullet items, all with tight line spacing (gap ≤ height).
+      # Without split_bullet_lines they'd be space-joined; with it bullets get separated.
+      html = "<html><body>\n<b>Title</b>\n<b>Header</b>\n• item1\n• item2\n</body></html>"
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 29.25, "Header"),
+          tsv_word(1, 1, 2, 1, 115, 29.25, "•"),
+          tsv_word(1, 1, 2, 2, 115, 29.25, "item1"),
+          tsv_word(1, 1, 3, 1, 130, 29.25, "•"),
+          tsv_word(1, 1, 3, 2, 130, 29.25, "item2")
+        ])
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert content =~ "**Header**\n\n• item1"
+      assert content =~ "item1\n\n• item2"
+    end
+
+    test "split_bullet_lines: handles leading • with no preceding space" do
+      # When body starts directly with a bullet (no space before •),
+      # split_bullet_lines must still produce the correct paragraph break.
+      html = "<html><body>\n<b>Title</b>\n• item1\n• item2\n</body></html>"
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 29.25, "•"),
+          tsv_word(1, 1, 1, 2, 100, 29.25, "item1"),
+          tsv_word(1, 1, 2, 1, 115, 29.25, "•"),
+          tsv_word(1, 1, 2, 2, 115, 29.25, "item2")
+        ])
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert String.starts_with?(content, "• item1")
+      assert content =~ "item1\n\n• item2"
+    end
+
     # ── Bug E: TSV 12-col fix + <br/> strip + full entity decode ──
 
     test "paragraph detection works with 12-column float-coordinate TSV" do
