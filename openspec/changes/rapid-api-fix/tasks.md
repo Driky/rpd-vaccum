@@ -109,3 +109,23 @@
 - [ ] 10.2 Verify re-scraping the same series skips already-stored chapters (idempotency)
 - [x] 10.3 Upload a PDF chapter for a series on the series management page; verify: job enqueued; log viewer appears in the modal; chapter appears in the series list when the modal closes
 - [ ] 10.4 Run `mix precommit`; commit `tasks.md`
+
+## 15. Validation bug fixes (Round 7)
+
+- [ ] 15.1 Write failing test: `ScrapeRawResult` changeset with `raw_data: <<0x89, "PNG">>` is valid AND `Repo.insert` succeeds (currently fails with Postgrex encoding error); add migration `alter_raw_data_to_bytea` (`ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE BYTEA USING raw_data::bytea`); update `ScrapeRawResult` schema field from `:string` to `:binary`; run `mix ecto.migrate` in dev; commit tests then code
+
+- [ ] 15.2 Write failing tests: after `FetchSeriesMeta.perform/1` completes, a lineage row exists with `parent_job_id = fetch_series_meta_job_id, child_job_id = parse_series_meta_job_id`; same assertions for `FetchChapterList` → `ParseChapterList`, `ParseSeriesMeta` → `StoreSeriesMeta`, `ParseChapterList` → `SpawnChapterFetch`; add `record_lineage/2` calls in each of the four workers after `Oban.insert`; commit tests then code
+
+- [ ] 15.3 Write failing tests: `extract_slug/1` with `"https://example.com/series/my-series/"` returns `"my-series"` (not `""`); `extract_slug/1` with `"https://example.com/series/my-series"` (no trailing slash) still returns `"my-series"`; fix `extract_slug/1` in `scrapper_live.ex` to add `|> Enum.reject(&(&1 == ""))` before `List.last()`; commit tests then code
+
+- [ ] 15.4 Write failing test: `ScrapeSeriesPage.perform/1` with `args: %{"series_url" => "https://example.com/series/my-series/", "slug_override" => ""}` does not raise and calls `Catalog.upsert_series` with a non-blank slug derived from the URL; fix `ScrapeSeriesPage.perform/1`: treat `slug_override` as absent when it is `nil` or `""`; add `WorkerHelper.log(job_id, "info", "Starting scrape for #{series_url}", nil)` as the first statement in `perform/1`; commit tests then code
+
+- [ ] 15.5 Write failing test: `WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)` with `coordinator_job_id != job_id` broadcasts `{:job_state, job_id, :completed}` to both `"scrape:job:<job_id>"` and `"scrape:job:<coordinator_job_id>"`; extend `broadcast_state/3` to accept optional `coordinator_job_id` and dual-broadcast when provided and different (matching the `log/4` pattern); commit tests then code
+
+- [ ] 15.6 Write failing tests: `FetchSeriesMeta.perform/1` broadcasts `{:job_state, job_id, :completed}` to the coordinator's topic on success and `{:job_state, job_id, :discarded}` on fetch error; same for `FetchChapterList`, `ParseSeriesMeta`, `ParseChapterList`, `StoreSeriesMeta`, `SpawnChapterFetch`, `StoreChapterContent`, `FetchCover`, `StoreCover`; add `broadcast_state(job_id, :completed/:discarded, coordinator_job_id)` calls at the return site of each worker's `perform/1`; commit tests then code
+
+- [ ] 15.7 Write failing tests: `pipeline_active?(coordinator_job_id)` returns `true` when a grandchild job (not a direct child) is in `executing` state; returns `false` when all descendants (including grandchildren) are in terminal states; update `pipeline_active?/1` in `scrapper_live.ex` to use the recursive CTE (same as `load_job_logs/1`) instead of a single-level join; add `pipeline_final_state/1` that queries all descendant states and returns `:ok` (all completed), `:partial` (some discarded), or `:error` (coordinator discarded); commit tests then code
+
+- [ ] 15.8 Write failing tests: `ScrapperLive.handle_info({:job_state, child_id, :completed}, socket)` when `pipeline_active?` returns false assigns `scrape_status: {:done, :ok, _}`; when any descendant is discarded assigns `{:done, :partial, _}`; when coordinator itself is discarded assigns `{:done, :error, _}`; update `handle_info/2` to re-check `pipeline_active?` on every incoming state event and call `pipeline_final_state/1` to determine the three-state terminal value; update the render clause to display partial state with an amber banner and error state with a red banner; commit tests then code
+
+- [ ] 15.9 Run `mix precommit`; commit `tasks.md`

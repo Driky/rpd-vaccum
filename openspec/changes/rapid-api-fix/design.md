@@ -139,6 +139,120 @@ HTML entity decoding is placed at the very start of `preprocess_html` so that `&
 
 **Alternative considered:** Handle a curated list of known entities (`&#34;`, `&#39;`, `&#8220;`, etc.). Rejected: a single general decoder is simpler, handles any entity pdftohtml might emit, and has no downside for chapter text content.
 
+---
+
+## Bug Fixes — Round 7
+
+### Bug G: Integration validation failures — cover binary, incomplete lineage, blank slug, stuck log viewer
+
+Four separate bugs found during task 10.1 production validation.
+
+---
+
+**G1 — Cover binary rejected by `TEXT` column (`0x89` PNG magic byte)**
+
+`FetchCover` fetches the cover image as raw bytes and stores them in `scrape_raw_results.raw_data`, which is declared `TEXT` in Postgres and `:string` in the Ecto schema. PNG binary starts with `\x89`, which is not valid UTF-8. PostgreSQL rejects the insert with `ERROR 22021 (character_not_in_repertoire)`. FetchCover retries five times and is discarded; the cover is never stored.
+
+The URL itself is accessible (confirmed manually). The failure is purely a column-type mismatch.
+
+**Fix (D14):** Migrate `raw_data` from `TEXT` to `BYTEA`. Update the Ecto field from `:string` to `:binary`. No encoding layer is needed: existing rows (JSON/text) are valid UTF-8 and the USING cast is lossless; `File.write/2` in `StoreCover` accepts binary without change; chapter content read back via `:binary` is still an Elixir binary (identical to `:string` for UTF-8 data). No changes to any reader of `raw_data` are required.
+
+---
+
+**G2 — Incomplete lineage recording breaks historical logs and pipeline status detection**
+
+`scrape_job_lineage` is only populated by workers that explicitly call `Repo.insert_all("scrape_job_lineage", ...)`. Production inspection shows four workers skip this step:
+
+| Worker | Enqueues | Lineage recorded? |
+|---|---|---|
+| `FetchSeriesMeta` | `ParseSeriesMeta` | ❌ |
+| `FetchChapterList` | `ParseChapterList` | ❌ |
+| `ParseSeriesMeta` | `StoreSeriesMeta` | ❌ |
+| `ParseChapterList` | `SpawnChapterFetch` | ❌ |
+
+Consequences:
+- `load_job_logs/1` recursive CTE from the coordinator can only reach the coordinator's two direct children (FetchSeriesMeta, FetchChapterList). All other pipeline logs (FetchCover retries, SpawnChapterFetch, 56× StoreChapterContent) are absent from the historical view. They appear in real-time PubSub only.
+- `pipeline_active?/1` checks `scrape_job_lineage WHERE parent_job_id = coordinator_id`. With no edges beyond depth 1, it reports `:idle` as soon as FetchSeriesMeta and FetchChapterList complete — even while 50+ chapter jobs are still running.
+
+**Fix (D15):** Each of the four workers calls `record_lineage/2` (same helper already in `SpawnChapterFetch`) after enqueuing its child job. Additionally, update `pipeline_active?/1` to use the same recursive CTE as `load_job_logs/1` so it correctly reflects active state across the full tree. Introduce `pipeline_final_state/1` which queries all descendant states (via recursive CTE) and returns `:ok`, `:partial`, or `:error`.
+
+---
+
+**G3 — Trailing-slash URL yields blank slug → `MatchError` before any log**
+
+`extract_slug/1` in `ScrapperLive`:
+
+```elixir
+"/novel/the-reincarnated-assassin-is-a-genius-swordsman/"
+|> String.split("/")
+# → ["", "novel", "the-reincarnated-assassin-is-a-genius-swordsman", ""]
+|> List.last()
+# → ""  ← trailing slash creates empty last segment
+```
+
+`ScrapeSeriesPage.perform/1` uses `slug_override || series_slug || default_slug(url)`. In Elixir, `""` is truthy (only `nil` and `false` are falsy), so `default_slug` is never called. `Catalog.upsert_series(%{slug: "", title: ""})` returns `{:error, changeset}`. The bare `{:ok, series} = ...` match raises `MatchError` before any `WorkerHelper.log` call. The log viewer shows nothing; the job retries five times (discarded).
+
+**Fix (D16):**
+- Fix `extract_slug/1` to reject empty segments: add `|> Enum.reject(&(&1 == ""))` before `List.last()`.
+- Add a defensive guard in `ScrapeSeriesPage.perform/1`: treat `slug_override` as absent when it is `nil` or `""`. Use `if slug_override not in [nil, ""]`.
+- Add `WorkerHelper.log(job_id, "info", "Starting scrape for #{series_url}", nil)` as the first statement in `ScrapeSeriesPage.perform/1` so the log viewer always shows at least one message, even when the job fails immediately.
+
+---
+
+**G4 — Log viewer stuck at `:running`; no pipeline completion broadcast**
+
+The LiveView sets `scrape_status: :running` on job dispatch and only transitions to a done state on receiving `{:job_state, _, :completed | :discarded}` via PubSub. Two structural gaps prevent this event from arriving:
+
+1. `WorkerHelper.broadcast_state/2` broadcasts only to `"scrape:job:<own_job_id>"`. The LiveView is subscribed to `"scrape:job:<coordinator_id>"`. No child worker's completion reaches the LiveView unless it IS the coordinator.
+
+2. No pipeline worker calls `broadcast_state` at all — it is only used in `ImportPdfChapter`. The coordinator itself returns `:ok` within milliseconds without broadcasting anything, so no event ever reaches the LiveView regardless of timing.
+
+Result: if `pipeline_active?` evaluates to `true` when the user opens `?job_id=N` (which it will when direct children are still in `available`/`executing` state), the page stays at `:running` indefinitely.
+
+**Fix (D17):**
+- Extend `WorkerHelper.broadcast_state/3` to accept an optional `coordinator_job_id`. When provided and different from `job_id`, also broadcast to `"scrape:job:<coordinator_job_id>"` — matching the dual-broadcast pattern already in `log/4`.
+- All pipeline workers call `broadcast_state(job_id, :completed, coordinator_job_id)` on success and `broadcast_state(job_id, :discarded, coordinator_job_id)` on failure, before returning.
+- The LiveView's `handle_info({:job_state, _, _}, socket)` re-evaluates `pipeline_active?` on every incoming state event. Only when `pipeline_active?` returns `false` does it call `pipeline_final_state/1` and assign the terminal status.
+
+---
+
+**G5 — Pipeline completion has three distinct states**
+
+The current `{:done, :ok, msg}` / `{:done, :error, msg}` binary is insufficient. In practice the pipeline can:
+- Complete with all jobs succeeded (e.g. chapters stored, cover stored)
+- Complete with some jobs discarded (e.g. chapters stored but cover failed after 5 retries)
+- Fail entirely (coordinator itself was discarded before spawning any children)
+
+**Fix (D17, continued):** Three terminal states:
+
+| State | Condition |
+|---|---|
+| `{:done, :ok, msg}` | All descendant jobs have state `completed` |
+| `{:done, :partial, msg}` | Coordinator `completed`; ≥1 descendant `discarded` |
+| `{:done, :error, msg}` | Coordinator itself `discarded` |
+
+Determination is made by `pipeline_final_state/1` using the recursive descendant CTE, checking coordinator state first, then counting discarded descendants.
+
+---
+
+### Decisions — Round 7
+
+**D14 — `raw_data` column type changed from `TEXT` to `BYTEA`**
+
+Rationale: PNG and other binary artifacts cannot be stored in `TEXT`. `BYTEA` is the correct Postgres type for arbitrary bytes. The migration uses `USING raw_data::bytea` which is lossless for existing UTF-8 text rows.
+
+**D15 — All intermediate workers record lineage; `pipeline_active?` made recursive**
+
+Rationale: The lineage table must be a complete DAG from coordinator to leaf jobs for both historical log loading and pipeline status detection to work correctly. The recursive CTE already exists in `load_job_logs`; `pipeline_active?` needs the same traversal.
+
+**D16 — `extract_slug` rejects empty path segments; `ScrapeSeriesPage` guards against blank slug**
+
+Rationale: Elixir's `||` operator treats `""` as truthy. A blank slug_override must be treated as absent. Defence-in-depth: fix at both the source (LiveView helper) and the consumer (ScrapeSeriesPage). Initial log statement added so errors are always visible in the log viewer.
+
+**D17 — `broadcast_state/3` extended; three-state pipeline completion**
+
+Rationale: The LiveView has no mechanism to transition out of `:running` without PubSub events. Dual-broadcast matches the existing pattern in `log/4`. Re-checking `pipeline_active?` on every incoming event is correct for a fan-out pipeline where there is no single "last" job — the first event that arrives when the tree is empty triggers the transition.
+
 ## Open Questions
 
 - None — all design decisions are resolved.

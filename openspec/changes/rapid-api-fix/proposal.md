@@ -204,3 +204,47 @@ The existing test `"preserves • bullet characters"` used `top=115, height=14` 
 - `test/rpd_reader/pdf_processor_html_aware_test.exs` — fix existing `"preserves • bullet characters"` test to use realistic tight TSV spacing (gap ≤ height); add unit tests for Phase 1 (bullet separation) and Phase 2 (italic+header separation); add fixture-based integration test
 - `reader/test/fixtures/chapter_34_pdftohtml.html` (new) — raw `pdftohtml -noframes -stdout` output for Chapter 34
 - `reader/test/fixtures/chapter_34_pdftotext.tsv` (new) — raw `pdftotext -tsv` output for Chapter 34
+
+---
+
+## Bug Fixes — Round 7
+
+### Bugs G1–G5: Scrapper pipeline validation failures
+
+Production validation (task 10.1) revealed four bugs in the scrapper pipeline and its log viewer.
+
+**G1 — Cover binary stored in `TEXT` column, rejected by PostgreSQL.**
+`FetchCover` fetches PNG bytes; `scrape_raw_results.raw_data` is `TEXT`. PostgreSQL rejects `0x89` (PNG magic byte) as invalid UTF-8 (`ERROR 22021`). Cover is discarded after 5 retries. Fix: migrate `raw_data` to `BYTEA`; update Ecto field to `:binary`. Lossless for existing rows.
+
+**G2 — Incomplete lineage breaks historical logs and pipeline status detection.**
+Four workers (`FetchSeriesMeta`, `FetchChapterList`, `ParseSeriesMeta`, `ParseChapterList`) enqueue child jobs without recording a lineage edge. The recursive CTE in `load_job_logs` dead-ends at depth 1 — historical logs show only 4 entries; all FetchCover, SpawnChapterFetch, and StoreChapterContent logs are invisible on reload. `pipeline_active?` has the same blindspot: it reports `:idle` as soon as direct children complete, while 50+ chapter jobs are still running. Fix: add `record_lineage/2` call in each of the four workers; make `pipeline_active?` use the recursive CTE.
+
+**G3 — Trailing-slash URL yields blank slug → `MatchError` before any log.**
+`extract_slug/1` splits the URL path on `/` and takes `List.last()` — a trailing slash puts `""` at the end. Elixir's `||` treats `""` as truthy, so `ScrapeSeriesPage` passes `slug: ""` to `Catalog.upsert_series`, which returns `{:error, changeset}`. The bare `{:ok, series} =` match raises before any log message. The job retries 5 times, all silently. Fix: filter empty segments in `extract_slug/1`; guard blank `slug_override` in `ScrapeSeriesPage`; add an initial log message before any failure point.
+
+**G4 — Log viewer stuck at `:running`.**
+`WorkerHelper.broadcast_state/2` only broadcasts to the worker's own PubSub topic. The LiveView is subscribed to the coordinator's topic. No pipeline worker calls `broadcast_state` at all. Result: once `pipeline_active?` evaluates to `true` on page load, the viewer stays at `:running` forever — no event arrives to trigger a transition. Fix: extend `broadcast_state/3` to dual-broadcast to the coordinator's topic (matching the `log/4` pattern); add `broadcast_state` calls to all pipeline workers at completion/discard; update the LiveView to re-check `pipeline_active?` on every incoming state event and transition only when the tree is idle.
+
+**G5 — Pipeline completion modelled as binary; three states required.**
+A pipeline can fully succeed, partially succeed (some jobs discarded, e.g. cover failed), or fully fail (coordinator discarded). Fix: introduce `pipeline_final_state/1` returning `:ok`, `:partial`, or `:error` via descendant state query; update `ScrapperLive` terminal states to `{:done, :ok, msg}`, `{:done, :partial, msg}`, `{:done, :error, msg}`.
+
+### Additional Modified Capabilities (Bugs G1–G5)
+
+- `scrape-observability`: `ScrapperLive` log viewer now correctly loads historical logs for the full pipeline, transitions to one of three terminal states, and never gets stuck at `:running`
+- `job-based-scrapping`: cover storage fixed; all workers emit state broadcasts; full lineage graph recorded
+
+### Additional Impact (Bugs G1–G5)
+
+- `priv/repo/migrations/<ts>_alter_raw_data_to_bytea.exs` (new) — `ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE BYTEA USING raw_data::bytea`
+- `lib/rpd_reader/scrapper/schemas/scrape_raw_result.ex` — `field(:raw_data, :binary)`
+- `lib/rpd_reader/scrapper/worker_helper.ex` — `broadcast_state/3` extended with `coordinator_job_id`
+- `lib/rpd_reader/scrapper/workers/fetch_series_meta.ex` — add `record_lineage` + `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/fetch_chapter_list.ex` — add `record_lineage` + `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/parse_series_meta.ex` — add `record_lineage` + `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/parse_chapter_list.ex` — add `record_lineage` + `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/store_series_meta.ex` — add `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/spawn_chapter_fetch.ex` — add `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/store_chapter_content.ex` — add `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/fetch_cover.ex` — add `broadcast_state`
+- `lib/rpd_reader/scrapper/workers/store_cover.ex` — add `broadcast_state`
+- `lib/rpd_reader_web/live/scrapper_live.ex` — fix `extract_slug/1`; `pipeline_active?` recursive; add `pipeline_final_state/1`; three-state `handle_info`
