@@ -63,7 +63,10 @@ defmodule RpdReader.Scrapper.Workers.StoreCoverTest do
       on_exit(fn -> File.rm_rf(series_dir) end)
     end
 
-    test "broadcasts :completed to coordinator topic on success (15.6)", %{series: series, raw: raw} do
+    test "broadcasts :completed to coordinator topic on success (15.6)", %{
+      series: series,
+      raw: raw
+    } do
       coordinator_id = System.unique_integer([:positive])
       job_id = System.unique_integer([:positive])
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
