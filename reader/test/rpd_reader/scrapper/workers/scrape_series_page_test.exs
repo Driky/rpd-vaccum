@@ -84,5 +84,66 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
       assert_enqueued(worker: FetchSeriesMeta, args: %{"coordinator_job_id" => parent_job_id})
       assert_enqueued(worker: FetchChapterList, args: %{"coordinator_job_id" => parent_job_id})
     end
+
+    test "blank slug_override falls back to URL-derived slug (15.4)" do
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_url" => "https://example.com/series/my-series/",
+          "slug_override" => ""
+        }
+      }
+
+      assert :ok = ScrapeSeriesPage.perform(job)
+
+      assert_enqueued(
+        worker: FetchSeriesMeta,
+        args: %{"series_url" => "https://example.com/series/my-series/"}
+      )
+    end
+
+    test "nil slug_override falls back to URL-derived slug (15.4)" do
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_url" => "https://example.com/series/my-series",
+          "slug_override" => nil
+        }
+      }
+
+      assert :ok = ScrapeSeriesPage.perform(job)
+
+      assert_enqueued(
+        worker: FetchSeriesMeta,
+        args: %{"series_url" => "https://example.com/series/my-series"}
+      )
+    end
+
+    test "emits an initial log message with the series URL before any other work (15.4)" do
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_url" => @test_url,
+          "series_slug" => "test-initial-log"
+        }
+      }
+
+      :ok = ScrapeSeriesPage.perform(job)
+
+      log_messages =
+        for _ <- 1..10, reduce: [] do
+          acc ->
+            receive do
+              {:scrape_log, ^job_id, %{message: msg}} -> [msg | acc]
+            after
+              0 -> acc
+            end
+        end
+
+      assert Enum.any?(log_messages, &String.contains?(&1, @test_url))
+    end
   end
 end
