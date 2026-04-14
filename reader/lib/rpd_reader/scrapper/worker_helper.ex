@@ -43,14 +43,23 @@ defmodule RpdReader.Scrapper.WorkerHelper do
     :ok
   end
 
-  @doc "Broadcast a job state change on the job's PubSub topic."
-  @spec broadcast_state(integer(), atom()) :: :ok
-  def broadcast_state(job_id, state) do
-    Phoenix.PubSub.broadcast(
-      RpdReader.PubSub,
-      "scrape:job:#{job_id}",
-      {:job_state, job_id, state}
-    )
+  @doc """
+  Broadcast a job state change on the job's PubSub topic.
+
+  When `coordinator_job_id` is provided and differs from `job_id`, the event is
+  also broadcast on `"scrape:job:<coordinator_job_id>"` so the ScrapperLive page
+  (subscribed to the coordinator's channel) receives state events from all pipeline
+  stages. Matches the dual-broadcast pattern of `log/4`.
+  """
+  @spec broadcast_state(integer(), atom(), integer() | nil) :: :ok
+  def broadcast_state(job_id, state, coordinator_job_id \\ nil) do
+    payload = {:job_state, job_id, state}
+
+    Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:job:#{job_id}", payload)
+
+    if coordinator_job_id && coordinator_job_id != job_id do
+      Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:job:#{coordinator_job_id}", payload)
+    end
 
     :ok
   end
