@@ -47,6 +47,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
       |> Oban.insert()
 
     WorkerHelper.record_lineage(job_id, spawn_job.id)
+    WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok
   end

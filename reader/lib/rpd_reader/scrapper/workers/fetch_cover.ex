@@ -53,6 +53,8 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
           })
           |> Oban.insert()
 
+        WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
+
         :ok
 
       {:error, reason} ->
@@ -63,6 +65,7 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
           coordinator_job_id
         )
 
+        WorkerHelper.broadcast_state(job_id, :discarded, coordinator_job_id)
         {:error, reason}
     end
   end

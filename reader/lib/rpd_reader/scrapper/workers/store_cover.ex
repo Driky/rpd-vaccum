@@ -13,14 +13,16 @@ defmodule RpdReader.Scrapper.Workers.StoreCover do
   alias RpdReader.Catalog.Series
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.ScrapeRawResult
+  alias RpdReader.Scrapper.WorkerHelper
 
   @chapters_dir Application.compile_env(:rpd_reader, :chapters_dir)
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args}) do
+  def perform(%Oban.Job{id: job_id, args: args}) do
     series_id = args["series_id"]
     raw_result_id = args["raw_result_id"]
     ext = args["ext"] || "jpg"
+    coordinator_job_id = args["coordinator_job_id"]
 
     raw = Repo.get!(ScrapeRawResult, raw_result_id)
     series = Repo.get!(Series, series_id)
@@ -34,6 +36,8 @@ defmodule RpdReader.Scrapper.Workers.StoreCover do
 
     {:ok, _} =
       Catalog.upsert_series(%{slug: series.slug, title: series.title, synopsis: series.synopsis})
+
+    WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok
   end

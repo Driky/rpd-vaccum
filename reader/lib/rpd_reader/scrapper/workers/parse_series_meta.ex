@@ -43,6 +43,7 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMeta do
       |> Oban.insert()
 
     WorkerHelper.record_lineage(job_id, store_job.id)
+    WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok
   end

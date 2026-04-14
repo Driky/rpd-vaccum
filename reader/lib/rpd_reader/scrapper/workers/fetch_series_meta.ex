@@ -53,11 +53,13 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMeta do
           |> Oban.insert()
 
         WorkerHelper.record_lineage(job_id, parse_job.id)
+        WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
         :ok
 
       {:error, reason} ->
         WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}", coordinator_job_id)
+        WorkerHelper.broadcast_state(job_id, :discarded, coordinator_job_id)
         {:error, reason}
     end
   end

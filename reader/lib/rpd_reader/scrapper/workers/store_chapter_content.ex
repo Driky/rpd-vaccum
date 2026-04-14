@@ -12,13 +12,15 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContent do
   alias RpdReader.Catalog.Series
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.ScrapeParsedResult
+  alias RpdReader.Scrapper.WorkerHelper
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args}) do
+  def perform(%Oban.Job{id: job_id, args: args}) do
     series_id = args["series_id"]
     chapter_number = args["chapter_number"]
     parsed_result_id = args["parsed_result_id"]
     chapter_title = args["chapter_title"] || "Chapter #{chapter_number}"
+    coordinator_job_id = args["coordinator_job_id"]
 
     parsed = Repo.get!(ScrapeParsedResult, parsed_result_id)
     content = parsed.parsed_data["content"]
@@ -33,6 +35,8 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContent do
         content: content,
         word_count: word_count
       })
+
+    WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok
   end

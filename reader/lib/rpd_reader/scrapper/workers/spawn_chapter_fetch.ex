@@ -14,6 +14,7 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.WorkerHelper
   alias RpdReader.Scrapper.Workers.{FetchChapterContent, StoreChapterContent}
 
   @impl Oban.Worker
@@ -66,6 +67,8 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
 
       record_lineage(job_id, oban_job.id)
     end)
+
+    WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok
   end
