@@ -140,20 +140,23 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
     end
 
     test "preserves • bullet characters" do
+      # Use realistic tight spacing matching real pdftotext output: height=29.25,
+      # gap=15 (115-100=15 ≤ 29.25) → lines joined with space by TSV detection,
+      # then split_bullet_lines separates them into distinct paragraphs.
       html = "<html><body>\n<b>Title</b>\n• First item\n• Second item\n</body></html>"
 
       tsv =
         build_tsv([
-          tsv_word(1, 1, 1, 1, 100, 14, "•"),
-          tsv_word(1, 1, 1, 2, 100, 14, "First"),
-          tsv_word(1, 1, 1, 3, 100, 14, "item"),
-          tsv_word(1, 1, 2, 4, 115, 14, "•"),
-          tsv_word(1, 1, 2, 5, 115, 14, "Second"),
-          tsv_word(1, 1, 2, 6, 115, 14, "item")
+          tsv_word(1, 1, 1, 1, 100, 29.25, "•"),
+          tsv_word(1, 1, 1, 2, 100, 29.25, "First"),
+          tsv_word(1, 1, 1, 3, 100, 29.25, "item"),
+          tsv_word(1, 1, 2, 4, 115, 29.25, "•"),
+          tsv_word(1, 1, 2, 5, 115, 29.25, "Second"),
+          tsv_word(1, 1, 2, 6, 115, 29.25, "item")
         ])
 
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
-      assert content =~ "•"
+      assert content =~ "• First item\n\n• Second item"
     end
 
     test "computes word_count on the final content" do
