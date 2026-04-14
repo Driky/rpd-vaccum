@@ -112,7 +112,7 @@
 
 ## 15. Validation bug fixes (Round 7)
 
-- [ ] 15.1 Write failing test: `ScrapeRawResult` changeset with `raw_data: <<0x89, "PNG">>` is valid AND `Repo.insert` succeeds (currently fails with Postgrex encoding error); add migration `alter_raw_data_to_bytea` (`ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE BYTEA USING raw_data::bytea`); update `ScrapeRawResult` schema field from `:string` to `:binary`; run `mix ecto.migrate` in dev; commit tests then code
+- [x] 15.1 Write failing test: `ScrapeRawResult` changeset with `raw_data: <<0x89, "PNG">>` is valid AND `Repo.insert` succeeds (currently fails with Postgrex encoding error); add migration `alter_raw_data_to_bytea` (`ALTER TABLE scrape_raw_results ALTER COLUMN raw_data TYPE BYTEA USING raw_data::bytea`); update `ScrapeRawResult` schema field from `:string` to `:binary`; run `mix ecto.migrate` in dev; commit tests then code
 
 - [ ] 15.2 Write failing tests: after `FetchSeriesMeta.perform/1` completes, a lineage row exists with `parent_job_id = fetch_series_meta_job_id, child_job_id = parse_series_meta_job_id`; same assertions for `FetchChapterList` → `ParseChapterList`, `ParseSeriesMeta` → `StoreSeriesMeta`, `ParseChapterList` → `SpawnChapterFetch`; add `record_lineage/2` calls in each of the four workers after `Oban.insert`; commit tests then code
 

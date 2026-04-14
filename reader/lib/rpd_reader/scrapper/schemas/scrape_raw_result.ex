@@ -13,7 +13,7 @@ defmodule RpdReader.Scrapper.Schemas.ScrapeRawResult do
     field(:chapter_number, :integer)
     field(:adapter_module, :string)
     field(:url, :string)
-    field(:raw_data, :string)
+    field(:raw_data, :binary)
     field(:fetched_at, :utc_datetime_usec)
   end
 
