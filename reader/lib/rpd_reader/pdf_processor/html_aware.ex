@@ -52,21 +52,36 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
 
   # Normalise raw pdftohtml output before further parsing:
   # 1. Decode &#160; / &nbsp; non-breaking spaces so word boundaries are plain spaces.
-  # 2. Strip <!DOCTYPE ...> declaration.
-  # 3. Strip the full <head>…</head> block (removes embedded <style> CSS).
-  # 4. Strip any remaining <style>…</style> blocks as a safety net.
-  # 5. Strip \f (form-feed page separators), <a name=…> anchors, and <hr/> tags.
+  # 2. Decode all remaining &#NNN; numeric entities (codepoints > 31) to Unicode chars.
+  # 3. Strip <!DOCTYPE ...> declaration.
+  # 4. Strip the full <head>…</head> block (removes embedded <style> CSS).
+  # 5. Strip any remaining <style>…</style> blocks as a safety net.
+  # 6. Strip <br/> line-break tags before chunk parsing to prevent raw HTML in content.
+  # 7. Strip \f (form-feed page separators), <a name=…> anchors, and <hr/> tags.
   @spec preprocess_html(String.t()) :: String.t()
   defp preprocess_html(html) do
     html
     |> String.replace("&#160;", " ")
     |> String.replace("&nbsp;", " ")
+    |> decode_numeric_entities()
     |> String.replace(~r/<!DOCTYPE[^>]*>/i, "")
     |> String.replace(~r/<head>.*?<\/head>/si, "")
     |> String.replace(~r/<style[^>]*>.*?<\/style>/si, "")
+    |> String.replace(~r/<br\s*\/?>/, "")
     |> String.replace("\f", "")
     |> String.replace(~r/<a\s[^>]*name=[^>]*>(\s*<\/a>)?/i, "")
     |> String.replace(~r/<hr\s*\/?>/, "")
+  end
+
+  # Decode &#NNN; numeric HTML entities to their Unicode characters.
+  # Codepoints ≤ 31 (control characters) are dropped. The &#160; → space replacement
+  # in preprocess_html/1 runs first, so non-breaking spaces normalise to ASCII spaces.
+  @spec decode_numeric_entities(String.t()) :: String.t()
+  defp decode_numeric_entities(html) do
+    Regex.replace(~r/&#(\d+);/, html, fn _full, codepoint ->
+      n = String.to_integer(codepoint)
+      if n > 31, do: <<n::utf8>>, else: ""
+    end)
   end
 
   # Find first <b>...</b>, return {title_text, body_html_without_title}.
@@ -122,9 +137,11 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
   defp tokenize(text), do: String.split(text, ~r/\s+/, trim: true)
 
   # Parse TSV into [{top, height, [word]}] line groups, ordered by appearance.
-  # Columns (0-indexed): 0=level 1=page 2=par 3=line 4=word 5=left 6=top 7=width 8=height 9=conf 10=text
-  @spec parse_tsv(String.t()) ::
-          [{non_neg_integer(), non_neg_integer(), [String.t()]}]
+  # Supports the 12-column pdftotext -tsv format (poppler 0.86+):
+  #   level page_num par_num block_num line_num word_num left top width height conf text
+  # Only level-5 rows (individual words) are included; float top/height values are parsed
+  # with Float.parse so decimal coordinates do not cause conversion errors.
+  @spec parse_tsv(String.t()) :: [{float(), float(), [String.t()]}]
   defp parse_tsv(tsv) do
     tsv
     |> String.split("\n", trim: true)
@@ -132,8 +149,11 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
     |> Enum.with_index()
     |> Enum.reduce([], fn {row, idx}, acc ->
       case String.split(row, "\t") do
-        [_lvl, _pg, _par, _ln, _wn, _left, top, _width, height, _conf, text] ->
-          [{idx, String.to_integer(top), String.to_integer(height), text} | acc]
+        ["5", _pg, _par, _blk, _ln, _wn, _left, top, _width, height, _conf, text] ->
+          case {Float.parse(top), Float.parse(height)} do
+            {{t, _}, {h, _}} -> [{idx, t, h, text} | acc]
+            _ -> acc
+          end
 
         _ ->
           acc
@@ -150,7 +170,7 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
 
   # Build the content string from TSV line groups + HTML chunks.
   @spec build_content(
-          [{non_neg_integer(), non_neg_integer(), [String.t()]}],
+          [{float(), float(), [String.t()]}],
           [{[String.t()], String.t()}]
         ) :: String.t()
   defp build_content([], chunks) do
@@ -171,9 +191,9 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
   end
 
   @spec line_separator(
-          [{non_neg_integer(), non_neg_integer(), [String.t()]}],
+          [{float(), float(), [String.t()]}],
           non_neg_integer(),
-          non_neg_integer()
+          float()
         ) :: String.t()
   defp line_separator(_line_groups, 0, _top), do: ""
 
