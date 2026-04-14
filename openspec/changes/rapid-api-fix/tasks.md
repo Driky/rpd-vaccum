@@ -93,6 +93,16 @@
 - [x] 13.2 Fix `parse_tsv/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: add `_blk` to the 12-column pattern, use `Float.parse` for `top`/`height`, filter to level `"5"` rows only; fix `preprocess_html/1`: add `String.replace(~r/<br\s*\/?>/, "")` after CSS strip; add `String.replace(~r/&#(\d+);/, ...)` general numeric entity decode after the `&#160;` → space step; commit tests then code
 - [x] 13.3 Run `mix precommit`; commit
 
+## 14. PDF formatting — notification block structure (Bug F)
+
+- [ ] 14.1 Fix existing `"preserves • bullet characters"` test: update TSV to use realistic tight spacing (`height=29.25`, gap ≤ height between bullet lines, matching real pdftotext output); add assertion that both bullets appear on separate paragraphs (currently the test only asserts `content =~ "•"`); commit
+- [ ] 14.2 Write failing unit tests for Phase 1: notification block with tight TSV spacing (gap ≤ height) containing `<b>Header</b>` + `• item1` + `• item2` → `content` contains `"**Header**\n\n• item1"` and `"item1\n\n• item2"`; also assert `split_bullet_lines` correctly handles a leading `•` with no preceding space; commit
+- [ ] 14.3 Implement `split_bullet_lines/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: `String.replace(content, ~r/ ?• /, "\n\n• ")`; call from `do_process/2` after `build_content`, before `String.trim()`; commit tests then code
+- [ ] 14.4 Write failing unit tests for Phase 2: HTML with `<i>voice line?</i><br/><b>Header</b>` and tight TSV spacing (gap ≤ height) → `content` contains `"*voice line?*\n\n**Header**"`; also test that italic spans NOT ending in sentence-terminal punctuation are NOT split from following bold; commit
+- [ ] 14.5 Implement `split_italic_notification_headers/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: `String.replace(content, ~r/(\*[^*\n]+[?!.]\*)\s+(\*\*)/, "\\1\n\n\\2")`; call from `do_process/2` after `split_bullet_lines`; commit tests then code
+- [ ] 14.6 Write fixture-based integration test using `reader/test/fixtures/chapter_34_pdftohtml.html` and `reader/test/fixtures/chapter_34_pdftotext.tsv`: assert `{:ok, result}` where `result.title == "Chapter 34"`, `result.content` contains `"**Realm Matriarch**\n\n• [Adept]"`, `result.content` contains `"*Why aren't you listening to me?*\n\n**Realm Matriarch**"`, `result.content` does not contain `"&#"` (no undecoded entities), and `result.word_count` is in the range 2000–2300; commit
+- [ ] 14.7 Run `mix precommit`; commit
+
 ## 10. Integration smoke test
 
 - [ ] 10.1 Deploy to prod; trigger a scrape of `https://t87p34ahr7i09lm.live/series/2000-years-of-magic-history-in-my-head`; verify: FlareSolverr resolves the 403; jobs page shows the pipeline jobs; log lines appear exactly once; cover is fetched successfully; chapter store jobs are created for all `free_at <= now` chapters

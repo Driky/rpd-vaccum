@@ -169,3 +169,38 @@ Integration testing (Chapter 34 PDF) revealed three additional bugs in `PdfProce
 
 - `lib/rpd_reader/pdf_processor/html_aware.ex` — fix `parse_tsv` column pattern + `Float.parse`; extend `preprocess_html` with `<br/>` strip + `&#NNN;` decode
 - `test/rpd_reader/pdf_processor_html_aware_test.exs` — update `tsv_word` helper to 12 columns; add failing tests before fix
+
+---
+
+## Bug Fixes — Round 6
+
+### Bug F: Notification block structure lost — bullets fused with header; italic voice fused with notification header
+
+Integration testing with real `pdftohtml`/`pdftotext -tsv` output (Chapter 34 PDF) confirmed two structural rendering problems in `PdfProcessor.HtmlAware`:
+
+**Sub-problem 1 — Bullets fused with header.** System notification blocks (bold header + bullet list) render as a single run-on paragraph: `**Realm Matriarch** • [Adept] Switcher remnants... • Pinnacle Abilities... • Claimed Abilities...`. Root cause: within a notification block, consecutive lines have a vertical gap of ≈16.5 pt between `top` values, identical to the spacing of normal prose line-wrapping. The threshold test `top - prev_top > prev_height` evaluates to `16.5 > 29.25 = false` for every notification line, so they are all joined with a space.
+
+**Sub-problem 2 — Italic voice fused with notification header.** The psionic-voice/thought line that precedes a notification block (e.g. `*Why aren't you listening to me?*`) shares the same 16.5 pt line gap with the following bold header, so both end up in the same paragraph: `*Why aren't you listening to me?* **Realm Matriarch** • ...`.
+
+**Evidence from real tool output** (`pdftotext -tsv`, poppler 0.86): all body text, notification block headers, and bullet lines share `height = 29.25`. Normal prose continuation and notification internal lines alike have `top` deltas of 16.5–17.25 pt (< 29.25 → space). Only paragraph boundaries produce a 33.75 pt gap (> 29.25 → `\n\n`). The TSV gap method correctly identifies the notification block as a whole paragraph (separated from surrounding prose by 33.75 pt gaps), but cannot distinguish notification internal lines from prose wrapping.
+
+The existing test `"preserves • bullet characters"` used `top=115, height=14` for the second bullet (gap=15 > 14 → falsely triggers a break) instead of real-world tight spacing. It gave false confidence that bullets were being separated.
+
+**Fix**:
+
+**Phase 1 — `split_bullet_lines/1`**: After `build_content`, replace ` • ` (space + bullet + space, also matching a leading-`•` with no preceding space) with `\n\n• ` via `String.replace(content, ~r/ ?• /, "\n\n• ")`. The `•` character appears exclusively in system-notification bullet lists in these novels; it is a reliable semantic marker. Each bullet item and the preceding bold header become separate Markdown paragraphs. Applied before `String.trim()` in `do_process/2`.
+
+**Phase 2 — `split_italic_notification_headers/1`**: After Phase 1, replace `*italic sentence ending with sentence-terminal punctuation* **bold` with a paragraph break between them via `String.replace(content, ~r/(\*[^*\n]+[?!.]\*)\s+(\*\*)/, "\\1\n\n\\2")`. This targets psionic-voice / thought lines whose `<br/>` in the pdftohtml output is adjacent to the notification header's `<b>` tag, but whose 16.5 pt TSV gap prevents the gap-based detector from firing.
+
+**Fixture**: The raw `pdftohtml -noframes -stdout` and `pdftotext -tsv` outputs for Chapter 34 are saved as `reader/test/fixtures/chapter_34_pdftohtml.html` and `reader/test/fixtures/chapter_34_pdftotext.tsv`. A fixture-based integration test runs the full `HtmlAware.process/1` pipeline on these real outputs and asserts correct notification block structure. Fixture tests complement (not replace) focused unit tests: unit tests pin individual behaviours with minimal synthetic inputs; fixture tests catch false-confidence failures arising from hand-crafted inputs that don't match real tool output (like the `gap=15 > 14` bullet test).
+
+### Additional Modified Capabilities (Bug F)
+
+- `pdf-import`: `PdfProcessor.HtmlAware` extended with `split_bullet_lines/1` and `split_italic_notification_headers/1` post-processing steps; system notification blocks now render with each bullet item as a separate paragraph; italic psionic voice lines are separated from notification headers; fixture-based integration test added covering real pdftohtml + TSV output
+
+### Additional Impact (Bug F)
+
+- `lib/rpd_reader/pdf_processor/html_aware.ex` — add `split_bullet_lines/1` + `split_italic_notification_headers/1`; call both from `do_process/2` after `build_content`, before `String.trim()`
+- `test/rpd_reader/pdf_processor_html_aware_test.exs` — fix existing `"preserves • bullet characters"` test to use realistic tight TSV spacing (gap ≤ height); add unit tests for Phase 1 (bullet separation) and Phase 2 (italic+header separation); add fixture-based integration test
+- `reader/test/fixtures/chapter_34_pdftohtml.html` (new) — raw `pdftohtml -noframes -stdout` output for Chapter 34
+- `reader/test/fixtures/chapter_34_pdftotext.tsv` (new) — raw `pdftotext -tsv` output for Chapter 34
