@@ -51,26 +51,50 @@ For series with `format = "volumed"`, the series management page SHALL provide a
 - **WHEN** an admin submits a volume number that already exists for the series
 - **THEN** an inline error is shown and no row is inserted
 
-### Requirement: Admin can add a chapter via PDF upload
-The series management page SHALL provide an "Add Chapter" action per series (and per volume for volumed series). The action SHALL accept: a PDF file upload, a `global_number` (required, integer), and optionally a `volume_number` (for volumed series). See the `pdf-import` spec for upload and processing behaviour.
+### Requirement: SeriesManagementLive upload modal uses async Oban job
 
-After the PDF is processed and the chapter number is known, the system SHALL check whether a chapter with the same number already exists for the series. If a duplicate is found, a visible warning SHALL be displayed in the preview step of the upload modal before the user confirms. On confirm, if a duplicate was detected, the system SHALL update (upsert) the existing chapter row with the newly extracted content, preserving the chapter's database ID.
+The PDF upload modal in `SeriesManagementLive` SHALL operate in two steps:
 
-#### Scenario: Chapter appears in series after import
-- **WHEN** a PDF chapter is successfully imported
-- **THEN** the chapter count for the series is updated and the chapter is accessible at `/serie/:slug/:global_number`
+**Step 1 — form**: user selects a PDF file and enters the chapter number (and volume number
+for volumed series), then submits. On submit, the LiveView SHALL:
+1. Copy the Phoenix temp file to a stable path (via `File.cp/2`) within
+   `consume_uploaded_entries`
+2. Enqueue an `ImportPdfChapter` Oban job with `series_id`, chapter number args, and
+   the copied file path
+3. Subscribe to the `"scrape:job:<job_id>"` PubSub topic
+4. Assign `pdf_job_id`, `pdf_log: []`, and `pdf_status: :running`
 
-#### Scenario: Duplicate chapter number shows warning at preview
-- **WHEN** the admin uploads a PDF whose chapter number already exists for the series
-- **THEN** a warning is displayed in the preview modal indicating the chapter already exists and will be replaced
+**Step 2 — log view**: the modal transitions to show streaming job logs. The LiveView SHALL
+handle PubSub messages:
+- `{:scrape_log, _, %{message: msg}}` — append `msg` to `pdf_log`
+- `{:job_state, _, :completed}` — set `pdf_status: {:done, :ok}`, refresh `series` list
+- `{:job_state, _, :discarded}` — set `pdf_status: {:done, :error}`
 
-#### Scenario: Duplicate chapter is replaced on confirm
-- **WHEN** the admin confirms an upload for a chapter number that already exists
-- **THEN** the existing chapter row is updated with the new content (title, content, content_html, word_count, source) and the chapter ID is unchanged
+The modal SHALL show a running cursor animation while `pdf_status == :running`, a success
+banner when `{:done, :ok}`, and an error banner when `{:done, :error}`. The Close button
+SHALL be enabled only when `pdf_status` is `{:done, _}`.
 
-#### Scenario: No warning when chapter number is new
-- **WHEN** the admin uploads a PDF whose chapter number does not yet exist for the series
-- **THEN** no warning is shown and the chapter is inserted as a new row on confirm
+The synchronous `process_upload` / `confirm_chapter` path (with preview step) SHALL be
+removed. Batch upload is out of scope; `allow_upload` remains limited to one file entry.
+
+#### Scenario: submit enqueues job and subscribes
+- **WHEN** user submits the upload form with a valid PDF and chapter number
+- **THEN** `ImportPdfChapter` is enqueued, LiveView subscribes to the job's PubSub channel,
+  and `pdf_status` is set to `:running`
+
+#### Scenario: log messages stream to modal
+- **WHEN** the job broadcasts `{:scrape_log, _, %{message: "Extracting PDF…"}}`
+- **THEN** the message appears in the modal log viewer
+
+#### Scenario: success closes and refreshes
+- **WHEN** the job broadcasts `{:job_state, _, :completed}`
+- **THEN** `pdf_status` becomes `{:done, :ok}`, the series list is refreshed, and the
+  Close button becomes enabled
+
+#### Scenario: failure shows error banner
+- **WHEN** the job broadcasts `{:job_state, _, :discarded}`
+- **THEN** `pdf_status` becomes `{:done, :error}` and an error banner is shown with the
+  log visible for diagnosis
 
 ### Requirement: Admin can delete a chapter from the series page
 When viewing a series page as an admin, the system SHALL display a delete control beside each chapter in the chapter list. The delete control SHALL require inline confirmation before executing. On confirmation, the chapter SHALL be permanently deleted from the database, and all associated reading progress SHALL be removed automatically via the existing FK cascade. The chapter list SHALL refresh immediately after deletion. Non-admin users SHALL NOT see any delete controls.
