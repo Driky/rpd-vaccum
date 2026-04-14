@@ -211,6 +211,13 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
   # ── PubSub handling (task 11.4) ────────────────────────────────────────────
 
   describe "PubSub handling" do
+    defp update_oban_state(job_id, state) do
+      Repo.query!(
+        "UPDATE oban_jobs SET state = $2::oban_job_state WHERE id = $1",
+        [job_id, state]
+      )
+    end
+
     test "{:scrape_log, job_id, ...} appends message to scrape_log", %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
@@ -229,7 +236,8 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       assert render(view) =~ "fetching chapter 1"
     end
 
-    test "{:job_state, job_id, :completed} shows success status", %{conn: conn} do
+    test "{:job_state, job_id, :completed} when pipeline idle shows success status (15.8)",
+         %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
@@ -237,13 +245,15 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       |> render_submit()
 
       [job] = all_enqueued(worker: ScrapeSeriesPage)
+      update_oban_state(job.id, "completed")
 
       send(view.pid, {:job_state, job.id, :completed})
 
       assert render(view) =~ "completed"
     end
 
-    test "{:job_state, job_id, :discarded} shows error status", %{conn: conn} do
+    test "{:job_state, job_id, :discarded} when coordinator discarded shows error status (15.8)",
+         %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
       view
@@ -251,10 +261,48 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       |> render_submit()
 
       [job] = all_enqueued(worker: ScrapeSeriesPage)
+      update_oban_state(job.id, "discarded")
 
       send(view.pid, {:job_state, job.id, :discarded})
 
       assert render(view) =~ "failed"
+    end
+
+    test "{:job_state, any_id, _} when pipeline still active stays running (15.8)",
+         %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/still-active"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+      # job is "available" → pipeline still active → stays :running
+      send(view.pid, {:job_state, job.id, :completed})
+
+      # Status is still :running — button shows "Scraping…" (the ellipsis distinguishes from success banner text)
+      assert render(view) =~ "Scraping\u2026"
+    end
+
+    test "{:job_state, any_id, _} when coordinator completed but child discarded shows partial (15.8)",
+         %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/partial-series"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+      update_oban_state(job.id, "completed")
+
+      # Insert a discarded child job with lineage
+      child_id = System.unique_integer([:positive, :monotonic])
+      insert_oban_job_with_state(child_id, "discarded")
+      insert_lineage(job.id, child_id)
+
+      send(view.pid, {:job_state, job.id, :completed})
+
+      assert render(view) =~ "partial"
     end
   end
 
@@ -340,7 +388,7 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       assert render(view) =~ "child worker log line"
     end
 
-    test "{:job_state, child_id, :completed} (child_id != coordinator_id) still updates status",
+    test "{:job_state, child_id, :completed} (child_id != coordinator_id) transitions when pipeline idle",
          %{conn: conn} do
       {:ok, view, _html} = live(authenticated(conn), "/scrapper")
 
@@ -349,6 +397,8 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       |> render_submit()
 
       [job] = all_enqueued(worker: ScrapeSeriesPage)
+      # Set coordinator to terminal state so pipeline_active? returns false
+      update_oban_state(job.id, "completed")
       child_id = job.id + 9999
 
       send(view.pid, {:job_state, child_id, :completed})
@@ -669,7 +719,12 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
     defp insert_lineage(parent_id, child_id) do
       now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-      Repo.insert_all("scrape_job_lineage", [%{parent_job_id: parent_id, child_job_id: child_id, inserted_at: now}], on_conflict: :nothing)
+
+      Repo.insert_all(
+        "scrape_job_lineage",
+        [%{parent_job_id: parent_id, child_job_id: child_id, inserted_at: now}],
+        on_conflict: :nothing
+      )
     end
 
     test "shows Scraping when grandchild (not direct child) is executing (15.7)", %{conn: conn} do

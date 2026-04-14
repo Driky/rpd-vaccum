@@ -164,13 +164,27 @@ defmodule RpdReaderWeb.ScrapperLive do
     {:noreply, append_log(socket, message)}
   end
 
-  # PubSub: job state change (coordinator or any child)
-  def handle_info({:job_state, _job_id, state}, socket) do
+  # PubSub: job state change (coordinator or any child).
+  # Re-checks pipeline_active? on every event so that intermediate child
+  # completions don't prematurely flip the status while the pipeline is still
+  # running. Only transitions to a terminal status once all descendants are done.
+  def handle_info({:job_state, _job_id, _state}, socket) do
+    coordinator_job_id = socket.assigns.coordinator_job_id
+
     new_status =
-      case state do
-        :completed -> {:done, :ok, "Scraping completed."}
-        :discarded -> {:done, :error, "Scraping failed (job discarded)."}
-        _ -> socket.assigns.scrape_status
+      if pipeline_active?(coordinator_job_id) do
+        :running
+      else
+        case pipeline_final_state(coordinator_job_id) do
+          :ok ->
+            {:done, :ok, "Scraping completed."}
+
+          :partial ->
+            {:done, :partial, "Scraping partially completed — some jobs were discarded."}
+
+          :error ->
+            {:done, :error, "Scraping failed (coordinator discarded)."}
+        end
       end
 
     updated =
@@ -310,6 +324,13 @@ defmodule RpdReaderWeb.ScrapperLive do
               <div
                 class="mt-3 rounded-lg px-4 py-3 text-sm"
                 style="background-color: #dcfce7; color: #166534"
+              >
+                {msg}
+              </div>
+            <% {:done, :partial, msg} -> %>
+              <div
+                class="mt-3 rounded-lg px-4 py-3 text-sm"
+                style="background-color: #fef3c7; color: #92400e"
               >
                 {msg}
               </div>
