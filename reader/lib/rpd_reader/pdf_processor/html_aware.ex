@@ -50,10 +50,20 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
     end
   end
 
-  # Strip \f, <a name=...> anchors, and <hr/> tags.
+  # Normalise raw pdftohtml output before further parsing:
+  # 1. Decode &#160; / &nbsp; non-breaking spaces so word boundaries are plain spaces.
+  # 2. Strip <!DOCTYPE ...> declaration.
+  # 3. Strip the full <head>…</head> block (removes embedded <style> CSS).
+  # 4. Strip any remaining <style>…</style> blocks as a safety net.
+  # 5. Strip \f (form-feed page separators), <a name=…> anchors, and <hr/> tags.
   @spec preprocess_html(String.t()) :: String.t()
   defp preprocess_html(html) do
     html
+    |> String.replace("&#160;", " ")
+    |> String.replace("&nbsp;", " ")
+    |> String.replace(~r/<!DOCTYPE[^>]*>/i, "")
+    |> String.replace(~r/<head>.*?<\/head>/si, "")
+    |> String.replace(~r/<style[^>]*>.*?<\/style>/si, "")
     |> String.replace("\f", "")
     |> String.replace(~r/<a\s[^>]*name=[^>]*>(\s*<\/a>)?/i, "")
     |> String.replace(~r/<hr\s*\/?>/, "")
@@ -70,7 +80,6 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
           html
           |> String.replace(full_match, "", global: false)
           |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
-          |> String.replace(~r/<head>.*?<\/head>/si, "")
 
         {title, body}
 
