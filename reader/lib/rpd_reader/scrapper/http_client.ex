@@ -104,10 +104,23 @@ defmodule RpdReader.Scrapper.HttpClient do
   end
 
   defp extract_solution(%{"solution" => %{"response" => response}}) when is_binary(response) do
-    {:ok, response}
+    {:ok, unwrap_browser_json(response)}
   end
 
   defp extract_solution(body) do
     {:error, {:flaresolverr_no_solution, body}}
+  end
+
+  # Chrome's built-in JSON viewer renders JSON API responses as HTML, placing the
+  # raw JSON inside a <pre> tag. FlareSolverr's Chrome browser returns this HTML
+  # in solution.response instead of the raw JSON body. Extract the <pre> content
+  # so callers receive plain JSON rather than browser-rendered HTML.
+  # Falls back to the full response when no <pre> block is present (HTML pages).
+  @spec unwrap_browser_json(String.t()) :: String.t()
+  defp unwrap_browser_json(response) do
+    case Regex.run(~r|<pre[^>]*>(.*?)</pre>|si, response) do
+      [_, inner] when is_binary(inner) and inner != "" -> inner
+      _ -> response
+    end
   end
 end
