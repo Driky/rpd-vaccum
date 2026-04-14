@@ -38,6 +38,47 @@ defmodule RpdReader.Scrapper.HttpClientTest do
     end
   end
 
+  describe "post(:direct, url, body)" do
+    test "sends a POST request with Chrome User-Agent header" do
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:request, conn.method, conn.req_headers})
+        Plug.Conn.send_resp(conn, 200, "ok")
+      end
+
+      {:ok, _} =
+        HttpClient.post(:direct, "http://localhost/action", "payload",
+          req_options: [plug: plug]
+        )
+
+      assert_received {:request, "POST", headers}
+
+      {_key, ua} =
+        Enum.find(headers, fn {k, _v} -> String.downcase(k) == "user-agent" end)
+
+      assert ua =~ "Chrome"
+    end
+
+    test "returns {:ok, body} on 200 response" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 200, "response body") end
+
+      assert {:ok, "response body"} =
+               HttpClient.post(:direct, "http://localhost/action", "",
+                 req_options: [plug: plug]
+               )
+    end
+
+    test "returns {:error, {:http_error, 403}} on 403 response" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 403, "Forbidden") end
+
+      assert {:error, {:http_error, 403}} =
+               HttpClient.post(:direct, "http://localhost/secret", "",
+                 req_options: [plug: plug]
+               )
+    end
+  end
+
   describe "get(:flaresolverr, url)" do
     test "POSTs to FLARESOLVERR_URL/v1 with correct body" do
       test_pid = self()
