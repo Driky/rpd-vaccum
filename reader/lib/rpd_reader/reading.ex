@@ -22,10 +22,7 @@ defmodule RpdReader.Reading do
       chapter_id: chapter_id,
       read_at: now
     })
-    |> Repo.insert!(
-      on_conflict: :nothing,
-      conflict_target: [:user_id, :chapter_id]
-    )
+    |> Repo.insert!(on_conflict: :nothing)
 
     :ok
   end

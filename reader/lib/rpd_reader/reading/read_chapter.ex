@@ -4,11 +4,12 @@ defmodule RpdReader.Reading.ReadChapter do
   use Ecto.Schema
   import Ecto.Changeset
 
+  @primary_key false
   schema "read_chapters" do
-    field(:read_at, :utc_datetime)
+    belongs_to(:user, RpdReader.Accounts.User, primary_key: true)
+    belongs_to(:chapter, RpdReader.Catalog.Chapter, primary_key: true)
 
-    belongs_to(:user, RpdReader.Accounts.User)
-    belongs_to(:chapter, RpdReader.Catalog.Chapter)
+    field(:read_at, :utc_datetime)
 
     timestamps(type: :utc_datetime)
   end
@@ -18,6 +19,5 @@ defmodule RpdReader.Reading.ReadChapter do
     read_chapter
     |> cast(attrs, [:user_id, :chapter_id, :read_at])
     |> validate_required([:user_id, :chapter_id, :read_at])
-    |> unique_constraint([:user_id, :chapter_id])
   end
 end
