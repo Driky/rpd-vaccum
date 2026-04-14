@@ -650,4 +650,30 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
       refute html =~ ~s(phx-click="rescrape")
     end
   end
+
+  # ── extract_slug — trailing slash fix (task 15.3) ────────────────────────
+
+  describe "extract_slug via scrape form" do
+    test "trailing-slash URL yields non-blank slug_override", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/my-series/"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+      assert job.args["slug_override"] == "my-series"
+    end
+
+    test "no-trailing-slash URL still yields correct slug_override", %{conn: conn} do
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper")
+
+      view
+      |> form("#scrape-form", scrape: %{url: "https://example.com/series/my-series"})
+      |> render_submit()
+
+      [job] = all_enqueued(worker: ScrapeSeriesPage)
+      assert job.args["slug_override"] == "my-series"
+    end
+  end
 end
