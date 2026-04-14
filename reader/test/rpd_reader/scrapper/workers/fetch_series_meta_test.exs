@@ -101,5 +101,30 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
         args: %{"coordinator_job_id" => coordinator_id}
       )
     end
+
+    test "records lineage edge FetchSeriesMeta → ParseSeriesMeta", %{series: series} do
+      parent_job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: parent_job_id, args: job_args(series)}
+
+      :ok = FetchSeriesMeta.perform(job)
+
+      [child_job] =
+        Repo.all(
+          from(j in "oban_jobs",
+            where: j.worker == "Elixir.RpdReader.Scrapper.Workers.ParseSeriesMeta",
+            select: j.id
+          )
+        )
+
+      lineage_count =
+        Repo.one(
+          from(l in "scrape_job_lineage",
+            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job,
+            select: count()
+          )
+        )
+
+      assert lineage_count == 1
+    end
   end
 end
