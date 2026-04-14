@@ -403,5 +403,32 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
       assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
       assert content =~ ~s(**"Hello world"**)
     end
+
+    # ── Bug F integration: fixture-based test for chapter 34 ──
+
+    test "fixture: chapter_34 produces correct title, content structure, and word count" do
+      # End-to-end test using real pdftohtml + pdftotext -tsv output for chapter 34.
+      # Verifies: entity decoding, notification block bullet splits (Bug F Phase 1),
+      # and italic→bold header splits (Bug F Phase 2).
+      html = File.read!("test/fixtures/chapter_34_pdftohtml.html")
+      tsv = File.read!("test/fixtures/chapter_34_pdftotext.tsv")
+
+      assert {:ok, result} = HtmlAware.process(%{html: html, tsv: tsv})
+
+      # Title includes the parenthetical word count from the chapter heading
+      assert result.title == "Chapter 34 (2,143 words)"
+
+      # Notification block: bold header immediately followed by tight-spaced bullets
+      assert result.content =~ "**Realm Matriarch**\n\n• [Adept]"
+
+      # Italic intro line before notification header is split by paragraph break
+      assert result.content =~ "*Why aren't you listening to me?*\n\n**Realm Matriarch**"
+
+      # No undecoded numeric entities remain in content
+      refute result.content =~ "&#"
+
+      # Word count is in the expected range for this chapter (~2143 words)
+      assert result.word_count in 2000..2300
+    end
   end
 end
