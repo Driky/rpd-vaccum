@@ -18,27 +18,39 @@ defmodule RpdReader.Scrapper.TestAdapter do
 
   @impl true
   def fetch_series_meta(_url) do
-    {:ok,
-     Process.get(
-       :test_adapter_series_meta_html,
-       "<html><head><meta property='og:title' content='Test Series'/><meta property='og:description' content='Test synopsis'/></head></html>"
-     )}
+    case Process.get(:test_adapter_series_meta_result) do
+      {:error, _} = err ->
+        err
+
+      _ ->
+        {:ok,
+         Process.get(
+           :test_adapter_series_meta_html,
+           "<html><head><meta property='og:title' content='Test Series'/><meta property='og:description' content='Test synopsis'/></head></html>"
+         )}
+    end
   end
 
   @impl true
   def fetch_chapter_list(_series_url) do
-    {:ok,
-     Process.get(
-       :test_adapter_chapter_list_json,
-       Jason.encode!([
-         %{
-           "chapterNumber" => 1,
-           "title" => "Chapter 1",
-           "url" => "https://example.com/chapter-1",
-           "accessType" => "FREE"
-         }
-       ])
-     )}
+    case Process.get(:test_adapter_chapter_list_result) do
+      {:error, _} = err ->
+        err
+
+      _ ->
+        {:ok,
+         Process.get(
+           :test_adapter_chapter_list_json,
+           Jason.encode!([
+             %{
+               "chapterNumber" => 1,
+               "title" => "Chapter 1",
+               "url" => "https://example.com/chapter-1",
+               "accessType" => "FREE"
+             }
+           ])
+         )}
+    end
   end
 
   @impl true
@@ -52,7 +64,10 @@ defmodule RpdReader.Scrapper.TestAdapter do
 
   @impl true
   def fetch_cover(_cover_url) do
-    {:ok, Process.get(:test_adapter_cover_bytes, "FAKE_IMAGE_BYTES"), "jpg"}
+    case Process.get(:test_adapter_cover_result) do
+      {:error, _} = err -> err
+      _ -> {:ok, Process.get(:test_adapter_cover_bytes, "FAKE_IMAGE_BYTES"), "jpg"}
+    end
   end
 
   @impl true

@@ -239,5 +239,29 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
         args: %{"coordinator_job_id" => coordinator_id}
       )
     end
+
+    test "broadcasts :completed to coordinator topic on success (15.6)" do
+      series = series_fixture(%{slug: "spawn-broadcast"})
+      chapters = [chapter_list_entry_with_content(1, "some content")]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter,
+          "coordinator_job_id" => coordinator_id
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      assert_receive {:job_state, ^job_id, :completed}
+    end
   end
 end

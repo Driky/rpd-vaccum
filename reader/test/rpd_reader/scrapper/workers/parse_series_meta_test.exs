@@ -89,6 +89,24 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMetaTest do
       )
     end
 
+    test "broadcasts :completed to coordinator topic on success (15.6)", %{
+      series: series,
+      raw: raw
+    } do
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: Map.put(job_args(series, raw), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = ParseSeriesMeta.perform(job)
+
+      assert_receive {:job_state, ^job_id, :completed}
+    end
+
     test "records lineage edge ParseSeriesMeta → StoreSeriesMeta", %{series: series, raw: raw} do
       parent_job_id = System.unique_integer([:positive])
       job = %Oban.Job{id: parent_job_id, args: job_args(series, raw)}

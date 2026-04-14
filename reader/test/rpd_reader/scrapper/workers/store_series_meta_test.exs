@@ -310,5 +310,27 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMetaTest do
 
       assert genre_names_2 == ["Action"]
     end
+
+    test "broadcasts :completed to coordinator topic on success (15.6)" do
+      series = series_fixture(%{slug: "store-series-meta-broadcast"})
+      parsed = insert_pipeline_rows(series, %{"title" => "Broadcast Test"})
+
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "coordinator_job_id" => coordinator_id
+        }
+      }
+
+      :ok = StoreSeriesMeta.perform(job)
+
+      assert_receive {:job_state, ^job_id, :completed}
+    end
   end
 end

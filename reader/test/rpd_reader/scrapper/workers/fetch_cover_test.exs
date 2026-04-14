@@ -81,5 +81,36 @@ defmodule RpdReader.Scrapper.Workers.FetchCoverTest do
         args: %{"coordinator_job_id" => coordinator_id}
       )
     end
+
+    test "broadcasts :completed to coordinator topic on success (15.6)", %{series: series} do
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: Map.put(job_args(series), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = FetchCover.perform(job)
+
+      assert_receive {:job_state, ^job_id, :completed}
+    end
+
+    test "broadcasts :discarded to coordinator topic on fetch error (15.6)", %{series: series} do
+      Process.put(:test_adapter_cover_result, {:error, {:http_error, 403}})
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: Map.put(job_args(series), "coordinator_job_id", coordinator_id)
+      }
+
+      {:error, _} = FetchCover.perform(job)
+
+      assert_receive {:job_state, ^job_id, :discarded}
+    end
   end
 end

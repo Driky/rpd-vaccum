@@ -63,5 +63,29 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContentTest do
     test "is configured with max_attempts: 1" do
       assert StoreChapterContent.__opts__()[:max_attempts] == 1
     end
+
+    test "broadcasts :completed to coordinator topic on success (15.6)" do
+      series = series_fixture(%{slug: "store-chapter-content-broadcast"})
+      parsed = insert_pipeline_rows(series, "Chapter content here.")
+
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "chapter_number" => 1,
+          "parsed_result_id" => parsed.id,
+          "chapter_title" => "Chapter 1",
+          "coordinator_job_id" => coordinator_id
+        }
+      }
+
+      :ok = StoreChapterContent.perform(job)
+
+      assert_receive {:job_state, ^job_id, :completed}
+    end
   end
 end

@@ -102,6 +102,37 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
       )
     end
 
+    test "broadcasts :completed to coordinator topic on success (15.6)", %{series: series} do
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: Map.put(job_args(series), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = FetchSeriesMeta.perform(job)
+
+      assert_receive {:job_state, ^job_id, :completed}
+    end
+
+    test "broadcasts :discarded to coordinator topic on fetch error (15.6)", %{series: series} do
+      Process.put(:test_adapter_series_meta_result, {:error, :timeout})
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: Map.put(job_args(series), "coordinator_job_id", coordinator_id)
+      }
+
+      {:error, :timeout} = FetchSeriesMeta.perform(job)
+
+      assert_receive {:job_state, ^job_id, :discarded}
+    end
+
     test "records lineage edge FetchSeriesMeta → ParseSeriesMeta", %{series: series} do
       parent_job_id = System.unique_integer([:positive])
       job = %Oban.Job{id: parent_job_id, args: job_args(series)}
