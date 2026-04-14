@@ -322,6 +322,40 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
       assert content =~ "item1\n\n• item2"
     end
 
+    # ── Bug F Phase 2: italic notification intro before bold header ──
+
+    test "split_italic_notification_headers: italic ending in ? before bold is split by \\n\\n" do
+      # <i>voice line?</i> followed by <b>Header</b> in tight TSV spacing
+      # → split_italic_notification_headers inserts \n\n between them
+      html = "<html><body>\n<b>Title</b>\n<i>voice line?</i>\n<b>Header</b>\n</body></html>"
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 29.25, "voice"),
+          tsv_word(1, 1, 1, 2, 100, 29.25, "line?"),
+          tsv_word(1, 1, 2, 1, 115, 29.25, "Header")
+        ])
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert content =~ "*voice line?*\n\n**Header**"
+    end
+
+    test "split_italic_notification_headers: italic NOT ending in terminal punct stays joined to bold" do
+      # Italic spans not ending in ? ! . are NOT split from a following bold span.
+      html = "<html><body>\n<b>Title</b>\n<i>some thought</i>\n<b>Header</b>\n</body></html>"
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 29.25, "some"),
+          tsv_word(1, 1, 1, 2, 100, 29.25, "thought"),
+          tsv_word(1, 1, 2, 1, 115, 29.25, "Header")
+        ])
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      refute content =~ "*some thought*\n\n**Header**"
+      assert content =~ "*some thought* **Header**"
+    end
+
     # ── Bug E: TSV 12-col fix + <br/> strip + full entity decode ──
 
     test "paragraph detection works with 12-column float-coordinate TSV" do
