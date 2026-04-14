@@ -651,6 +651,62 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
     end
   end
 
+  # ── pipeline_active? — recursive CTE (task 15.7) ────────────────────────
+
+  describe "pipeline_active? via handle_params" do
+    defp insert_oban_job_with_state(id, state) do
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      Repo.query!(
+        """
+        INSERT INTO oban_jobs (id, state, queue, worker, args, errors, attempt, max_attempts, inserted_at, scheduled_at, priority, tags, meta)
+        VALUES ($1, $2::oban_job_state, 'default', 'TestWorker', '{}', '{}', 0, 3, $3, $3, 0, '{}', '{}')
+        ON CONFLICT (id) DO NOTHING
+        """,
+        [id, state, now]
+      )
+    end
+
+    defp insert_lineage(parent_id, child_id) do
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+      Repo.insert_all("scrape_job_lineage", [%{parent_job_id: parent_id, child_job_id: child_id, inserted_at: now}], on_conflict: :nothing)
+    end
+
+    test "shows Scraping when grandchild (not direct child) is executing (15.7)", %{conn: conn} do
+      coordinator_id = System.unique_integer([:positive, :monotonic])
+      child_id = System.unique_integer([:positive, :monotonic])
+      grandchild_id = System.unique_integer([:positive, :monotonic])
+
+      insert_oban_job_with_state(coordinator_id, "completed")
+      insert_oban_job_with_state(child_id, "completed")
+      insert_oban_job_with_state(grandchild_id, "executing")
+
+      insert_lineage(coordinator_id, child_id)
+      insert_lineage(child_id, grandchild_id)
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{coordinator_id}")
+
+      assert render(view) =~ "Scraping"
+    end
+
+    test "shows Scrape (idle) when all descendants are in terminal states (15.7)", %{conn: conn} do
+      coordinator_id = System.unique_integer([:positive, :monotonic])
+      child_id = System.unique_integer([:positive, :monotonic])
+      grandchild_id = System.unique_integer([:positive, :monotonic])
+
+      insert_oban_job_with_state(coordinator_id, "completed")
+      insert_oban_job_with_state(child_id, "completed")
+      insert_oban_job_with_state(grandchild_id, "completed")
+
+      insert_lineage(coordinator_id, child_id)
+      insert_lineage(child_id, grandchild_id)
+
+      {:ok, view, _html} = live(authenticated(conn), "/scrapper?job_id=#{coordinator_id}")
+
+      refute render(view) =~ "Scraping"
+    end
+  end
+
   # ── extract_slug — trailing slash fix (task 15.3) ────────────────────────
 
   describe "extract_slug via scrape form" do
