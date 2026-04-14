@@ -119,6 +119,36 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPageTest do
       )
     end
 
+    test "enqueues FetchSeriesMeta and FetchChapterList in :madara_fetch queue for a Madara URL (16.7)" do
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_url" => "https://webnoveltranslations.com/series/my-novel/",
+          "series_slug" => "my-novel"
+        }
+      }
+
+      :ok = ScrapeSeriesPage.perform(job)
+
+      assert_enqueued(worker: FetchSeriesMeta, queue: "madara_fetch")
+      assert_enqueued(worker: FetchChapterList, queue: "madara_fetch")
+    end
+
+    test "enqueues FetchSeriesMeta and FetchChapterList in :rapid_fetch queue for a RAPID URL (16.7)" do
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_url" => "https://rapd.io/series/test-queue-routing",
+          "series_slug" => "test-queue-routing"
+        }
+      }
+
+      :ok = ScrapeSeriesPage.perform(job)
+
+      assert_enqueued(worker: FetchSeriesMeta, queue: "rapid_fetch")
+      assert_enqueued(worker: FetchChapterList, queue: "rapid_fetch")
+    end
+
     test "emits an initial log message with the series URL before any other work (15.4)" do
       job_id = System.unique_integer([:positive])
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
