@@ -75,6 +75,48 @@ defmodule RpdReader.Scrapper.HttpClientTest do
                HttpClient.get(:flaresolverr, "https://example.com", req_options: [plug: plug])
     end
 
+    test "extracts JSON from <pre> tag when Chrome wraps JSON API response in browser HTML" do
+      # Chrome's built-in JSON viewer renders a JSON API response as HTML,
+      # placing the raw JSON inside a <pre> tag. FlareSolverr's Chrome returns
+      # this HTML in solution.response instead of the raw JSON body.
+      browser_html =
+        ~s(<html><head><meta charset="utf-8"></head><body>) <>
+          ~s(<pre>[{"id":"abc123"}]</pre>) <>
+          ~s(<div class="json-formatter-container"></div></body></html>)
+
+      plug = fn conn ->
+        response = Jason.encode!(%{"solution" => %{"response" => browser_html}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      assert {:ok, body} =
+               HttpClient.get(:flaresolverr, "https://example.com/api/data",
+                 req_options: [plug: plug]
+               )
+
+      assert body == ~s([{"id":"abc123"}])
+    end
+
+    test "returns full HTML body unchanged when no <pre> tag is present" do
+      # Non-JSON pages (e.g. a series HTML page) returned by FlareSolverr should
+      # not be modified — only the browser-rendered JSON pattern is unwrapped.
+      html_page = "<html><body><h1>Series page</h1><p>Content</p></body></html>"
+
+      plug = fn conn ->
+        response = Jason.encode!(%{"solution" => %{"response" => html_page}})
+        Plug.Conn.send_resp(conn, 200, response)
+      end
+
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+
+      assert {:ok, ^html_page} =
+               HttpClient.get(:flaresolverr, "https://example.com/series/foo",
+                 req_options: [plug: plug]
+               )
+    end
+
     test "returns {:error, _} when solution key is missing" do
       plug = fn conn ->
         response = Jason.encode!(%{"status" => "error", "message" => "timeout"})
