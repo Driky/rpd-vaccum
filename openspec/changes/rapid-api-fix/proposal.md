@@ -248,3 +248,31 @@ A pipeline can fully succeed, partially succeed (some jobs discarded, e.g. cover
 - `lib/rpd_reader/scrapper/workers/fetch_cover.ex` — add `broadcast_state`
 - `lib/rpd_reader/scrapper/workers/store_cover.ex` — add `broadcast_state`
 - `lib/rpd_reader_web/live/scrapper_live.ex` — fix `extract_slug/1`; `pipeline_active?` recursive; add `pipeline_final_state/1`; three-state `handle_info`
+
+---
+
+## Bug Fixes — Round 8
+
+### Bugs H1–H3: Madara adapter — infinite loop, wrong cover, wrong queue
+
+Production testing against `webnoveltranslations.com` (a Madara-theme site) revealed three bugs.
+
+**H1 — `fetch_chapter_list` infinite loop.**
+`fetch_all_pages/3` makes GET requests to `{ajax_url}?t=N` and continues as long as the response exceeds 10 bytes. The Madara `/ajax/chapters/` endpoint returns the full chapter list HTML on every request regardless of the `t` parameter (which is a cache-busting timestamp, not a page index). Every response is >> 10 bytes, so the loop never terminates. The Oban job stays in `executing` state indefinitely with no timeout. Fix: replace `fetch_all_pages/3` with a single POST to `{series_url}ajax/chapters/` — the standard Madara AJAX endpoint returns all chapters in one response. `HttpClient.post(:direct, ...)` is added to support this.
+
+**H2 — `parse_series_meta` extracts lazy-load placeholder cover URL.**
+`parse_series_meta/1` reads `.summary_image img[src]`. Real Madara sites lazy-load cover images: `src` holds the placeholder (`/wp-content/themes/madara/images/dflazy.jpg`); the real cover URL is in `data-src`. The test fixture used a hand-crafted `<img src="actual.jpg">` which masked this. Fix: try `data-src` first, fall back to `src`.
+
+**H3 — Madara fetch jobs run in `:rapid_fetch` queue.**
+`FetchSeriesMeta` and `FetchChapterList` workers hardcode `queue: :rapid_fetch`. `AdapterRegistry.for_url/1` and `adapter_module.fetch_queue/0` exist but `ScrapeSeriesPage` never passes a queue override when inserting child jobs. Madara fetch jobs (direct HTTP, concurrency 3) compete in the `:rapid_fetch` queue alongside RAPID jobs (FlareSolverr, concurrency 2). Fix: `ScrapeSeriesPage` passes `queue: adapter_module.fetch_queue()` to `FetchSeriesMeta.new/2` and `FetchChapterList.new/2` via Oban's insert-time queue override.
+
+### Additional Modified Capabilities (Bugs H1–H3)
+
+- `elixir-site-adapters`: Madara `fetch_chapter_list` uses single POST; `parse_series_meta` prefers `data-src` for cover URL
+- `job-based-scrapping`: `ScrapeSeriesPage` routes fetch jobs to the adapter's configured queue
+
+### Additional Impact (Bugs H1–H3)
+
+- `lib/rpd_reader/scrapper/http_client.ex` — add `post(:direct, url, body, opts \\ [])`
+- `lib/rpd_reader/scrapper/adapters/madara.ex` — replace `fetch_all_pages/3` with single `HttpClient.post`; fix `parse_series_meta/1` to prefer `data-src`
+- `lib/rpd_reader/scrapper/workers/scrape_series_page.ex` — pass `queue: adapter_module.fetch_queue()` when inserting `FetchSeriesMeta` and `FetchChapterList`

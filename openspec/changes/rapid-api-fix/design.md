@@ -253,6 +253,38 @@ Rationale: Elixir's `||` operator treats `""` as truthy. A blank slug_override m
 
 Rationale: The LiveView has no mechanism to transition out of `:running` without PubSub events. Dual-broadcast matches the existing pattern in `log/4`. Re-checking `pipeline_active?` on every incoming event is correct for a fan-out pipeline where there is no single "last" job — the first event that arrives when the tree is empty triggers the transition.
 
+---
+
+## Bug Fixes — Round 8
+
+### D18 — `HttpClient.post(:direct, url, body, opts)` added
+
+**Decision:** Add a `post/3` clause to `HttpClient` for the `:direct` backend. Sends a `Req.post/2` request with the Chrome User-Agent header and the given body. Accepts the same `req_options` keyword as `get/3` for test injection.
+
+**Rationale:** The Madara AJAX chapter list endpoint requires POST. `HttpClient` previously only supported GET. POST is needed for no other current adapter, but the addition is minimal and self-contained.
+
+**Alternative considered:** Add a generic `:flaresolverr` POST path as well. Deferred: no current adapter routes Madara through FlareSolverr, and FlareSolverr's `request.get` command is sufficient for the RAPID use case.
+
+### D19 — `Adapters.Madara.fetch_chapter_list/1` rewritten as single POST; `fetch_all_pages/3` removed
+
+**Decision:** `fetch_chapter_list/1` constructs `ajax_url = String.trim_trailing(series_url, "/") <> "/ajax/chapters/"` and calls `HttpClient.post(:direct, ajax_url, "")`. No pagination loop.
+
+**Rationale:** The Madara `/ajax/chapters/` endpoint is not paginated. It returns all chapters in a single HTML fragment on any POST request. The `?t=N` counter in `fetch_all_pages/3` was a cache-busting timestamp mistaken for a page index. The termination heuristic (body < 10 bytes) never fires because every response — including error pages — is well above 10 bytes. The result is an unbound loop that holds an Oban worker slot indefinitely.
+
+**Alternative considered:** Keep the pagination loop but fix the termination condition (e.g. stop when the response contains no `li.wp-manga-chapter` elements). Rejected: more complex, still makes unnecessary extra requests, and doesn't address the GET vs POST issue.
+
+### D20 — `parse_series_meta/1` prefers `data-src` over `src` for cover URL
+
+**Decision:** `Floki.attribute("data-src") |> List.first()` is tried first. If nil or empty, fall back to `Floki.attribute("src") |> List.first()`.
+
+**Rationale:** Madara sites lazy-load cover images via the standard `data-src` / `src` placeholder pattern. The existing fixture used a hand-crafted `src` attribute (never lazy), masking the production behaviour. The `dflazy.jpg` placeholder URL that was being fetched and stored as the series cover is a 1×1 pixel transparent GIF — not useful content.
+
+### D21 — `ScrapeSeriesPage` passes `queue: adapter_module.fetch_queue()` at insert time
+
+**Decision:** `FetchSeriesMeta.new(args, queue: adapter_module.fetch_queue())` and `FetchChapterList.new(args, queue: adapter_module.fetch_queue())`. Oban allows per-insert queue override via the second argument to `new/2`.
+
+**Rationale:** `:rapid_fetch` (2 workers) and `:madara_fetch` (3 workers) serve different traffic patterns: RAPID jobs call FlareSolverr (slow, 90s timeout); Madara jobs call direct HTTP (fast, 30s timeout). Mixing them would cause fast Madara jobs to be delayed behind slow FlareSolverr calls. The adapter's `fetch_queue/0` already exists for exactly this purpose; `ScrapeSeriesPage` was not calling it.
+
 ## Open Questions
 
 - None — all design decisions are resolved.

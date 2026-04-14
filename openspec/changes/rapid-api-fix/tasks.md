@@ -129,3 +129,15 @@
 - [x] 15.8 Write failing tests: `ScrapperLive.handle_info({:job_state, child_id, :completed}, socket)` when `pipeline_active?` returns false assigns `scrape_status: {:done, :ok, _}`; when any descendant is discarded assigns `{:done, :partial, _}`; when coordinator itself is discarded assigns `{:done, :error, _}`; update `handle_info/2` to re-check `pipeline_active?` on every incoming state event and call `pipeline_final_state/1` to determine the three-state terminal value; update the render clause to display partial state with an amber banner and error state with a red banner; commit tests then code
 
 - [x] 15.9 Run `mix precommit`; commit `tasks.md`
+
+## 16. Madara adapter fixes (Round 8)
+
+- [ ] 16.1 Write test: `HttpClient.post(:direct, url, body, opts)` sends a POST request with `body` and the Chrome User-Agent; returns `{:ok, body}` on 200; returns `{:error, {:http_error, 403}}` on non-200; accepts `req_options: [plug: ...]` for test mocking (same pattern as `get/3`); commit
+- [ ] 16.2 Implement `HttpClient.post(:direct, url, body, opts \\ [])` in `lib/rpd_reader/scrapper/http_client.ex`; commit tests then code
+- [ ] 16.3 Write test: `Adapters.Madara.fetch_chapter_list/1` sends exactly one POST to `{series_url}ajax/chapters/` (no pagination, no `?t=N`, not GET); returns `{:ok, html_body}` on 200; returns `{:error, reason}` on HTTP error; commit
+- [ ] 16.4 Replace `fetch_all_pages/3` in `lib/rpd_reader/scrapper/adapters/madara.ex` with a single `HttpClient.post(:direct, ajax_url, "")` call; remove `fetch_all_pages/3`; commit tests then code
+- [ ] 16.5 Write failing test: `Adapters.Madara.parse_series_meta/1` with `<img data-src="https://real.jpg" src="https://placeholder.jpg">` returns `cover_url == "https://real.jpg"` (prefers `data-src` over `src`); existing test with only `src` still passes (falls back to `src`); commit
+- [ ] 16.6 Fix `parse_series_meta/1`: try `Floki.attribute("data-src")` first, fall back to `Floki.attribute("src")`; commit tests then code
+- [ ] 16.7 Write test: `ScrapeSeriesPage.perform/1` with a Madara URL (`webnoveltranslations.com`) inserts `FetchSeriesMeta` and `FetchChapterList` jobs with `queue: :madara_fetch`; with a RAPID URL inserts both with `queue: :rapid_fetch`; commit
+- [ ] 16.8 Update `ScrapeSeriesPage.perform/1`: pass `queue: adapter_module.fetch_queue()` as the second argument to `FetchSeriesMeta.new/2` and `FetchChapterList.new/2`; commit tests then code
+- [ ] 16.9 Run `mix precommit`; commit `tasks.md`
