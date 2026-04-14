@@ -35,20 +35,27 @@ defmodule RpdReader.Scrapper.Workers.ScrapeSeriesPage do
     {:ok, series} = Catalog.upsert_series(%{slug: effective_slug, title: effective_slug})
 
     adapter_str = to_string(adapter_module)
+    fetch_queue = adapter_module.fetch_queue()
 
     child_jobs = [
-      FetchSeriesMeta.new(%{
-        "series_id" => series.id,
-        "series_url" => series_url,
-        "adapter_module" => adapter_str,
-        "coordinator_job_id" => job_id
-      }),
-      FetchChapterList.new(%{
-        "series_id" => series.id,
-        "series_url" => series_url,
-        "adapter_module" => adapter_str,
-        "coordinator_job_id" => job_id
-      })
+      FetchSeriesMeta.new(
+        %{
+          "series_id" => series.id,
+          "series_url" => series_url,
+          "adapter_module" => adapter_str,
+          "coordinator_job_id" => job_id
+        },
+        queue: fetch_queue
+      ),
+      FetchChapterList.new(
+        %{
+          "series_id" => series.id,
+          "series_url" => series_url,
+          "adapter_module" => adapter_str,
+          "coordinator_job_id" => job_id
+        },
+        queue: fetch_queue
+      )
     ]
 
     child_ids =
