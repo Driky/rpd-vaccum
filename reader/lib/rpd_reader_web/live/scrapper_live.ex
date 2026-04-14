@@ -498,6 +498,7 @@ defmodule RpdReaderWeb.ScrapperLive do
     |> URI.parse()
     |> Map.get(:path, "")
     |> String.split("/")
+    |> Enum.reject(&(&1 == ""))
     |> List.last()
     |> String.trim()
   end

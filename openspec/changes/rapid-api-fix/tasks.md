@@ -116,7 +116,7 @@
 
 - [x] 15.2 Write failing tests: after `FetchSeriesMeta.perform/1` completes, a lineage row exists with `parent_job_id = fetch_series_meta_job_id, child_job_id = parse_series_meta_job_id`; same assertions for `FetchChapterList` → `ParseChapterList`, `ParseSeriesMeta` → `StoreSeriesMeta`, `ParseChapterList` → `SpawnChapterFetch`; add `record_lineage/2` calls in each of the four workers after `Oban.insert`; commit tests then code
 
-- [ ] 15.3 Write failing tests: `extract_slug/1` with `"https://example.com/series/my-series/"` returns `"my-series"` (not `""`); `extract_slug/1` with `"https://example.com/series/my-series"` (no trailing slash) still returns `"my-series"`; fix `extract_slug/1` in `scrapper_live.ex` to add `|> Enum.reject(&(&1 == ""))` before `List.last()`; commit tests then code
+- [x] 15.3 Write failing tests: `extract_slug/1` with `"https://example.com/series/my-series/"` returns `"my-series"` (not `""`); `extract_slug/1` with `"https://example.com/series/my-series"` (no trailing slash) still returns `"my-series"`; fix `extract_slug/1` in `scrapper_live.ex` to add `|> Enum.reject(&(&1 == ""))` before `List.last()`; commit tests then code
 
 - [ ] 15.4 Write failing test: `ScrapeSeriesPage.perform/1` with `args: %{"series_url" => "https://example.com/series/my-series/", "slug_override" => ""}` does not raise and calls `Catalog.upsert_series` with a non-blank slug derived from the URL; fix `ScrapeSeriesPage.perform/1`: treat `slug_override` as absent when it is `nil` or `""`; add `WorkerHelper.log(job_id, "info", "Starting scrape for #{series_url}", nil)` as the first statement in `perform/1`; commit tests then code
 
