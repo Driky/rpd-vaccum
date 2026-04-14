@@ -182,6 +182,86 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
       assert {:error, :blank_input} = HtmlAware.process(%{html: "   \n  ", tsv: ""})
     end
 
+    # ── Bug D: pdftohtml-realistic HTML (DOCTYPE + head/style + &#160; entities) ──
+
+    # Simulates the raw HTML output of `pdftohtml -noframes -stdout`:
+    # a full HTML document with DOCTYPE, a <head> block containing embedded <style>
+    # CSS, and &#160; (non-breaking space) entities used as word separators.
+    defp pdftohtml_doc do
+      """
+      <!DOCTYPE html>
+      <html xmlns="http://www.w3.org/1999/xhtml">
+      <head>
+      <title></title>
+      <meta http-equiv="Content-Type" content="text/html;charset=utf-8"/>
+      <style type="text/css">
+      <!--
+      .c001{font-family:Verdana;font-size:12px;color:black}
+      .c002{font-family:Georgia;font-size:14px;font-weight:bold}
+      -->
+      </style>
+      </head>
+      <body>
+      <b>Chapter&#160;One</b>
+      Hello&#160;world, this&#160;is a&#160;test.
+      </body>
+      </html>
+      """
+    end
+
+    test "title has no &#160; entities (decoded to space)" do
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Hello"),
+          tsv_word(1, 1, 1, 2, 100, 14, "world,")
+        ])
+
+      assert {:ok, %{title: title}} = HtmlAware.process(%{html: pdftohtml_doc(), tsv: tsv})
+      refute title =~ "&#160;"
+      assert title == "Chapter One"
+    end
+
+    test "content contains no CSS fragments when TSV is absent (no-TSV fallback path)" do
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: pdftohtml_doc(), tsv: ""})
+      refute content =~ "Verdana"
+      refute content =~ "c001"
+      refute content =~ "font-family"
+    end
+
+    test "content contains no DOCTYPE text when TSV is absent" do
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: pdftohtml_doc(), tsv: ""})
+      refute content =~ "DOCTYPE"
+    end
+
+    test "&#160;-joined words in a bold span receive bold formatting when matched by TSV" do
+      # pdftohtml uses &#160; between words inside <b> spans.
+      # After decoding, the chunk words must match the TSV words so bold is applied.
+      html = """
+      <!DOCTYPE html>
+      <html>
+      <head>
+      <style type="text/css">.c001{font-family:Verdana}</style>
+      </head>
+      <body>
+      <b>Title</b>
+      Normal and <b>bold&#160;text</b> here.
+      </body>
+      </html>
+      """
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Normal"),
+          tsv_word(1, 1, 1, 2, 100, 14, "and"),
+          tsv_word(1, 1, 1, 3, 100, 14, "bold"),
+          tsv_word(1, 1, 1, 4, 100, 14, "text"),
+          tsv_word(1, 1, 1, 5, 100, 14, "here.")
+        ])
+
+      assert {:ok, %{content: content}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert content =~ "**bold text**"
+    end
+
     test "title is excluded from content" do
       html = "<html><body>\n<b>Chapter Two</b>\nBody of the chapter.\n</body></html>"
 
