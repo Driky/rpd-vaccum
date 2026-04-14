@@ -90,7 +90,7 @@
 ## 13. PDF formatting — TSV column fix + `<br/>` strip + full entity decode
 
 - [x] 13.1 Update `tsv_word/7` test helper to produce 12-column rows (add `block_num = 0` between `par_num` and `line_num`); write failing tests: `parse_tsv/1` with 12-column float-coordinate TSV produces correct line groups; `preprocess_html/1` strips `<br/>` tags; `&#34;`-prefixed bold span receives `**` formatting when matched by corrected TSV; commit
-- [ ] 13.2 Fix `parse_tsv/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: add `_blk` to the 12-column pattern, use `Float.parse` for `top`/`height`, filter to level `"5"` rows only; fix `preprocess_html/1`: add `String.replace(~r/<br\s*\/?>/, "")` after CSS strip; add `String.replace(~r/&#(\d+);/, ...)` general numeric entity decode after the `&#160;` → space step; commit tests then code
+- [x] 13.2 Fix `parse_tsv/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: add `_blk` to the 12-column pattern, use `Float.parse` for `top`/`height`, filter to level `"5"` rows only; fix `preprocess_html/1`: add `String.replace(~r/<br\s*\/?>/, "")` after CSS strip; add `String.replace(~r/&#(\d+);/, ...)` general numeric entity decode after the `&#160;` → space step; commit tests then code
 - [ ] 13.3 Run `mix precommit`; commit
 
 ## 10. Integration smoke test
