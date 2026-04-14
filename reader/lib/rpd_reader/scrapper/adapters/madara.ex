@@ -24,16 +24,16 @@ defmodule RpdReader.Scrapper.Adapters.Madara do
 
   @impl true
   @doc """
-  Fetch the chapter list via AJAX POST.
+  Fetch the chapter list via a single AJAX POST.
 
-  Madara sites load chapters asynchronously. The endpoint is
-  `{series_url}ajax/chapters/?t=N` where N is the page number.
-  Fetches pages until the response is empty.
+  Madara sites serve all chapters in one POST to `{series_url}ajax/chapters/`.
+  Accepts an optional keyword list forwarded to `HttpClient.post/4` (e.g.
+  `req_options: [plug: my_plug]` for tests).
   """
-  @spec fetch_chapter_list(String.t()) :: {:ok, binary()} | {:error, term()}
-  def fetch_chapter_list(series_url) do
+  @spec fetch_chapter_list(String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
+  def fetch_chapter_list(series_url, opts \\ []) do
     ajax_url = String.trim_trailing(series_url, "/") <> "/ajax/chapters/"
-    fetch_all_pages(ajax_url, 1, [])
+    HttpClient.post(:direct, ajax_url, "", opts)
   end
 
   @impl true
@@ -185,24 +185,6 @@ defmodule RpdReader.Scrapper.Adapters.Madara do
   end
 
   # ── Private helpers ────────────────────────────────────────────────────────
-
-  @spec fetch_all_pages(String.t(), pos_integer(), [binary()]) ::
-          {:ok, binary()} | {:error, term()}
-  defp fetch_all_pages(ajax_url, page, acc) do
-    url = "#{ajax_url}?t=#{page}"
-
-    case HttpClient.get(:direct, url) do
-      {:ok, body} when byte_size(body) < 10 ->
-        # Empty or near-empty response means no more pages
-        {:ok, Enum.join(Enum.reverse(acc))}
-
-      {:ok, body} ->
-        fetch_all_pages(ajax_url, page + 1, [body | acc])
-
-      {:error, reason} ->
-        {:error, reason}
-    end
-  end
 
   @spec extract_chapter_number(String.t() | nil) :: {:ok, integer()} | :error
   defp extract_chapter_number(nil), do: :error
