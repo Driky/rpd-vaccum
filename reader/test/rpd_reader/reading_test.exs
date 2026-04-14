@@ -1,9 +1,12 @@
 defmodule RpdReader.ReadingTest do
   use RpdReader.DataCase
 
+  import Ecto.Query, only: [from: 2]
+
   alias RpdReader.Accounts.User
   alias RpdReader.Catalog.{Chapter, Series, Volume}
   alias RpdReader.Reading
+  alias RpdReader.Reading.ReadChapter
   alias RpdReader.Repo
 
   # ── Fixtures ──────────────────────────────────────────────────────────────
@@ -104,6 +107,39 @@ defmodule RpdReader.ReadingTest do
       chapter = flat_chapter_fixture(series, 1)
 
       assert :ok = Reading.mark_unread(user.id, chapter.id)
+    end
+
+    test "mark_read/2 on a new pair inserts a row" do
+      user = user_fixture()
+      series = flat_series_fixture()
+      chapter = flat_chapter_fixture(series, 1)
+
+      assert :ok = Reading.mark_read(user.id, chapter.id)
+
+      assert Repo.one(
+               from(rc in ReadChapter,
+                 where: rc.user_id == ^user.id and rc.chapter_id == ^chapter.id
+               )
+             )
+    end
+
+    test "mark_read/2 on an existing pair is idempotent (no error, no duplicate)" do
+      user = user_fixture()
+      series = flat_series_fixture()
+      chapter = flat_chapter_fixture(series, 1)
+
+      Reading.mark_read(user.id, chapter.id)
+      Reading.mark_read(user.id, chapter.id)
+
+      count =
+        Repo.one(
+          from(rc in ReadChapter,
+            where: rc.user_id == ^user.id and rc.chapter_id == ^chapter.id,
+            select: count()
+          )
+        )
+
+      assert count == 1
     end
   end
 
