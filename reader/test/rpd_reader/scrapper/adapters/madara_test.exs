@@ -46,6 +46,50 @@ defmodule RpdReader.Scrapper.Adapters.MadaraTest do
     end
   end
 
+  describe "fetch_chapter_list/1" do
+    test "sends exactly one POST to {series_url}ajax/chapters/ (not GET, no ?t=N)" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+        send(test_pid, {:request, n, conn.method, conn.request_path, conn.query_string})
+        Plug.Conn.send_resp(conn, 200, "<ul></ul>")
+      end
+
+      assert {:ok, _} =
+               Madara.fetch_chapter_list("https://example.com/series/my-series/",
+                 req_options: [plug: plug]
+               )
+
+      assert :counters.get(call_count, 1) == 1
+      assert_received {:request, 1, "POST", "/series/my-series/ajax/chapters/", ""}
+    end
+
+    test "returns {:ok, html_body} on 200" do
+      plug = fn conn ->
+        Plug.Conn.send_resp(conn, 200, "<ul><li>chapter</li></ul>")
+      end
+
+      assert {:ok, body} =
+               Madara.fetch_chapter_list("https://example.com/series/s/",
+                 req_options: [plug: plug]
+               )
+
+      assert body =~ "chapter"
+    end
+
+    test "returns {:error, reason} on HTTP error" do
+      plug = fn conn -> Plug.Conn.send_resp(conn, 403, "Forbidden") end
+
+      assert {:error, _} =
+               Madara.fetch_chapter_list("https://example.com/series/s/",
+                 req_options: [plug: plug]
+               )
+    end
+  end
+
   describe "parse_chapter_list/1" do
     test "extracts chapter number from bare /chapter-N/ URL" do
       html = fixture("madara_chapter_list.html")
