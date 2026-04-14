@@ -108,3 +108,34 @@ Investigation of the raw extraction output confirmed:
 - `lib/rpd_reader/pdf_processor/html_aware.ex` (new) — HTML + TSV parser producing Markdown with paragraphs and inline styling
 - `lib/rpd_reader/pdf_importer.ex` — typespec updated to accept `term()` from extractor
 - `reader/config/config.exs` — switch `pdf_extractor` to `Pdftohtml`, `pdf_processor` to `HtmlAware`
+
+---
+
+## Bug Fixes — Round 4
+
+### Bug D: PDF content polluted by CSS/DOCTYPE; HTML entities not decoded
+
+Integration testing revealed two bugs in `PdfProcessor.HtmlAware`:
+
+1. **Dead `<head>` block removal.** `split_title_and_body` strips `<head>` and `</head>` open/close tags first, then tries `<head>.*?<\/head>` to remove the head block — but the marker tag is already gone, so the CSS inside `<style>` leaks completely into the body.
+
+2. **`<!DOCTYPE html>` not stripped.** The structural-tag regex (`<\/?(html|body|head|title)[^>]*>`) does not match `<!DOCTYPE html>` (`!DOCTYPE` is not one of the listed names), so it passes through unchanged.
+
+Combined effect: `html_to_chunks/1`'s `[^<]+` arm captures the CSS text, meta-tag attribute text, and DOCTYPE fragment as plain-text tokens. These are stored in `content` and Earmark HTML-escapes them on output, making the chapter page render raw pdftohtml source instead of chapter text.
+
+3. **HTML entities not decoded.** `pdftohtml` encodes non-breaking spaces as `&#160;` (and sometimes `&nbsp;`). These are left as literal text throughout:
+   - In the title: stored and rendered as `Chapter&#160;34` (Phoenix auto-escapes `&` → `&amp;`; browser double-decodes to literal `&#160;`).
+   - In body text: `Sal&#160;moved` is a single token that never matches the TSV word pair `["Sal", "moved"]`, degrading word-matching accuracy.
+
+**Fix**:
+- In `preprocess_html`: decode `&#160;` and `&nbsp;` to regular space before any parsing; strip `<!DOCTYPE...>` and `<head>.*?<\/head>` (the full block including CSS) before any tag-level stripping.
+- In `split_title_and_body`: remove the now-dead `<head>.*?<\/head>` step (already handled in `preprocess_html`). Keep structural tag stripping for remaining `<html>`, `<body>` etc. open/close tags.
+- Chapters imported with the broken processor must be re-uploaded to get clean content.
+
+### Additional Modified Capabilities (Bug D)
+
+- `pdf-import`: `PdfProcessor.HtmlAware` corrected — CSS/DOCTYPE no longer pollutes chapter content; HTML entities decoded to plain spaces in both title and body; TSV word-matching accuracy restored
+
+### Additional Impact (Bug D)
+
+- `lib/rpd_reader/pdf_processor/html_aware.ex` — fix `preprocess_html` (entity decode + head block stripping); remove dead step from `split_title_and_body`

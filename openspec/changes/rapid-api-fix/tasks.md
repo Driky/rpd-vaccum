@@ -81,6 +81,12 @@
 - [x] 11.5 Update `reader/config/config.exs`: switch `pdf_extractor` to `RpdReader.PdfExtractor.Pdftohtml` and `pdf_processor` to `RpdReader.PdfProcessor.HtmlAware`; commit
 - [x] 11.6 Run `mix precommit`; commit
 
+## 12. PDF formatting — HTML entity decoding + head block stripping
+
+- [ ] 12.1 Write failing tests for `PdfProcessor.HtmlAware.process/1` with pdftohtml-realistic input containing `<!DOCTYPE html>`, a `<head>` block with `<style>` CSS, and `&#160;` entities in both title and body: assert title has no `&#160;` literals (decoded to space); assert content contains no CSS fragments and no DOCTYPE text; assert `&#160;`-joined words are split correctly (matching TSV); commit
+- [ ] 12.2 Fix `preprocess_html/1` in `lib/rpd_reader/pdf_processor/html_aware.ex`: replace `&#160;` and `&nbsp;` with space first; then strip `<!DOCTYPE[^>]*>`; then strip `<head>.*?<\/head>` (full block including CSS); then strip remaining `<style>.*?<\/style>` as safety net. Remove the dead `<head>.*?<\/head>` step from `split_title_and_body/1`; commit tests then code
+- [ ] 12.3 Run `mix precommit`; commit
+
 ## 10. Integration smoke test
 
 - [ ] 10.1 Deploy to prod; trigger a scrape of `https://t87p34ahr7i09lm.live/series/2000-years-of-magic-history-in-my-head`; verify: FlareSolverr resolves the 403; jobs page shows the pipeline jobs; log lines appear exactly once; cover is fetched successfully; chapter store jobs are created for all `free_at <= now` chapters

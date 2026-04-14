@@ -121,6 +121,16 @@ Three additional display bugs were found in production: the Jobs page is always 
 
 **Rationale:** Phoenix cleans up upload temp files after `consume_uploaded_entries` returns. The job must have access to the file at run time, so a copy is needed. A `System.tmp_dir!` path is sufficient — no persistent storage required, and no user-visible path is exposed.
 
+### D12 — HTML entity decoding and head block stripping moved to `preprocess_html`
+
+**Decision:** Decode `&#160;` and `&nbsp;` to regular space, strip `<!DOCTYPE...>`, and strip the full `<head>.*?<\/head>` block (including embedded `<style>`) inside `preprocess_html/1`, before any tag-level stripping or parsing. Remove the dead `<head>.*?<\/head>` step that was in `split_title_and_body/1`.
+
+**Rationale:** The original code called `String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")` before `String.replace(~r/<head>.*?<\/head>/si, "")`. The first call stripped the `<head>` and `</head>` open/close tags, leaving the CSS content between them intact; the second call then found no `<head>` marker to match — a silent no-op. Moving the block strip to `preprocess_html` (which runs first, before `split_title_and_body`) guarantees CSS never reaches `html_to_chunks`.
+
+HTML entity decoding is placed at the very start of `preprocess_html` so that `&#160;` → ` ` applies uniformly to both the title extraction and the body tokenisation, ensuring TSV word-matching works correctly on words that `pdftohtml` joined with non-breaking spaces.
+
+**Alternative considered:** Decode entities only in the title after `strip_tags`. Rejected: body tokenisation also needs plain spaces; a single early decode is simpler and covers both cases.
+
 ## Open Questions
 
 - None — all design decisions are resolved.
