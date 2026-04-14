@@ -108,18 +108,12 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
 
       :ok = FetchSeriesMeta.perform(job)
 
-      [child_job] =
-        Repo.all(
-          from(j in "oban_jobs",
-            where: j.worker == "Elixir.RpdReader.Scrapper.Workers.ParseSeriesMeta",
-            select: j.id
-          )
-        )
+      [child_job] = all_enqueued(worker: RpdReader.Scrapper.Workers.ParseSeriesMeta)
 
       lineage_count =
         Repo.one(
           from(l in "scrape_job_lineage",
-            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job,
+            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job.id,
             select: count()
           )
         )

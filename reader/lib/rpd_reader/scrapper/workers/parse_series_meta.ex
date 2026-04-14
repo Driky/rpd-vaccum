@@ -11,6 +11,7 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMeta do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.WorkerHelper
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
@@ -33,13 +34,15 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMeta do
       })
       |> Repo.insert()
 
-    {:ok, _} =
+    {:ok, store_job} =
       RpdReader.Scrapper.Workers.StoreSeriesMeta.new(%{
         "series_id" => series_id,
         "parsed_result_id" => parsed.id,
         "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
+
+    WorkerHelper.record_lineage(job_id, store_job.id)
 
     :ok
   end

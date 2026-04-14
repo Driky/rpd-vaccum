@@ -82,18 +82,12 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterListTest do
 
       :ok = ParseChapterList.perform(job)
 
-      [child_job] =
-        Repo.all(
-          from(j in "oban_jobs",
-            where: j.worker == "Elixir.RpdReader.Scrapper.Workers.SpawnChapterFetch",
-            select: j.id
-          )
-        )
+      [child_job] = all_enqueued(worker: RpdReader.Scrapper.Workers.SpawnChapterFetch)
 
       lineage_count =
         Repo.one(
           from(l in "scrape_job_lineage",
-            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job,
+            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job.id,
             select: count()
           )
         )

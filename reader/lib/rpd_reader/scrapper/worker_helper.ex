@@ -54,4 +54,24 @@ defmodule RpdReader.Scrapper.WorkerHelper do
 
     :ok
   end
+
+  @doc """
+  Record a parent → child edge in `scrape_job_lineage`.
+
+  Used by pipeline workers to connect each enqueued child job back to the
+  worker that spawned it, enabling the recursive CTE in `load_job_logs` and
+  `pipeline_active?` to traverse the full descendant tree.
+  """
+  @spec record_lineage(integer(), integer()) :: :ok
+  def record_lineage(parent_job_id, child_job_id) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    Repo.insert_all(
+      "scrape_job_lineage",
+      [%{parent_job_id: parent_job_id, child_job_id: child_job_id, inserted_at: now}],
+      on_conflict: :nothing
+    )
+
+    :ok
+  end
 end

@@ -11,6 +11,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.WorkerHelper
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
@@ -36,7 +37,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
       })
       |> Repo.insert()
 
-    {:ok, _} =
+    {:ok, spawn_job} =
       RpdReader.Scrapper.Workers.SpawnChapterFetch.new(%{
         "series_id" => series_id,
         "parsed_result_id" => parsed.id,
@@ -44,6 +45,8 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
         "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
+
+    WorkerHelper.record_lineage(job_id, spawn_job.id)
 
     :ok
   end

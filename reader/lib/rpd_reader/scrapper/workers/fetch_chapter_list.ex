@@ -49,13 +49,15 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
           coordinator_job_id
         )
 
-        {:ok, _} =
+        {:ok, parse_job} =
           RpdReader.Scrapper.Workers.ParseChapterList.new(%{
             "series_id" => series_id,
             "raw_result_id" => raw.id,
             "coordinator_job_id" => coordinator_job_id
           })
           |> Oban.insert()
+
+        WorkerHelper.record_lineage(job_id, parse_job.id)
 
         :ok
 

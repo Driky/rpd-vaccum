@@ -44,13 +44,15 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMeta do
 
         WorkerHelper.log(job_id, "info", "Raw result stored (id=#{raw.id})", coordinator_job_id)
 
-        {:ok, _} =
+        {:ok, parse_job} =
           RpdReader.Scrapper.Workers.ParseSeriesMeta.new(%{
             "series_id" => series_id,
             "raw_result_id" => raw.id,
             "coordinator_job_id" => coordinator_job_id
           })
           |> Oban.insert()
+
+        WorkerHelper.record_lineage(job_id, parse_job.id)
 
         :ok
 
