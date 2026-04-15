@@ -1,9 +1,9 @@
 ## 1. Catalog — new lookup functions
 
 - [x] 1.1 Add `Catalog.get_series!(id)` test cases (raises on miss, returns struct on hit)
-- [ ] 1.2 Implement `Catalog.get_series!(id)` in `catalog.ex`
-- [ ] 1.3 Add `Catalog.get_volume_by!(series_id, vol_number)` test cases
-- [ ] 1.4 Implement `Catalog.get_volume_by!(series_id, vol_number)` in `catalog.ex`
+- [x] 1.2 Implement `Catalog.get_series!(id)` in `catalog.ex`
+- [x] 1.3 Add `Catalog.get_volume_by!(series_id, vol_number)` test cases
+- [x] 1.4 Implement `Catalog.get_volume_by!(series_id, vol_number)` in `catalog.ex`
 
 ## 2. LiveView — replace direct Repo calls
 

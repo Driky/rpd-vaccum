@@ -97,6 +97,13 @@ defmodule RpdReader.Catalog do
   def get_series!(id), do: Repo.get!(Series, id)
 
   @doc """
+  Fetch a volume by series_id and number, raising if not found.
+  """
+  @spec get_volume_by!(integer(), integer()) :: Volume.t()
+  def get_volume_by!(series_id, vol_number),
+    do: Repo.get_by!(Volume, series_id: series_id, number: vol_number)
+
+  @doc """
   Return enriched metadata for a single series.
 
   Returns a `series_info` map for the given slug, or `nil` if not found.

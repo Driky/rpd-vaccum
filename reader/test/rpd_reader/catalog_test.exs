@@ -874,6 +874,26 @@ defmodule RpdReader.CatalogTest do
     end
   end
 
+  # ── get_volume_by!/2 ──────────────────────────────────────────────────────
+
+  describe "get_volume_by!/2" do
+    test "returns the volume when series_id and number match" do
+      series = series_fixture(%{slug: "get-vol-exists", format: "volumed"})
+      {:ok, volume} = Catalog.create_volume(series, %{number: 3})
+      result = Catalog.get_volume_by!(series.id, 3)
+      assert result.id == volume.id
+      assert result.number == 3
+    end
+
+    test "raises Ecto.NoResultsError when no match" do
+      series = series_fixture(%{slug: "get-vol-missing", format: "volumed"})
+
+      assert_raise Ecto.NoResultsError, fn ->
+        Catalog.get_volume_by!(series.id, 99)
+      end
+    end
+  end
+
   # ── list_source_urls/1 ────────────────────────────────────────────────────
 
   describe "list_source_urls/1" do
