@@ -25,4 +25,16 @@ defmodule RpdReaderWeb.AdminComponents do
   def format_datetime(%NaiveDateTime{} = ndt) do
     Calendar.strftime(ndt, "%Y-%m-%d %H:%M:%S")
   end
+
+  @doc """
+  Formats a `DateTime` or `nil` as `"YYYY-MM-DD"` (date only).
+
+  Returns `"—"` for `nil`.
+  """
+  @spec format_date(DateTime.t() | nil) :: String.t()
+  def format_date(nil), do: "—"
+
+  def format_date(%DateTime{} = dt) do
+    Calendar.strftime(dt, "%Y-%m-%d")
+  end
 end
