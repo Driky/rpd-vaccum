@@ -18,7 +18,6 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   alias RpdReader.Catalog
   alias RpdReader.Catalog.{Series, Volume}
   alias RpdReader.Reading
-  alias RpdReader.Repo
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -85,7 +84,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
   end
 
   def handle_event("create_volume", %{"volume" => params}, socket) do
-    series = Repo.get!(Series, socket.assigns.add_volume_series_id)
+    series = Catalog.get_series!(socket.assigns.add_volume_series_id)
 
     case Catalog.create_volume(series, params) do
       {:ok, _volume} ->

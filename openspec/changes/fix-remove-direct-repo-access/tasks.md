@@ -7,12 +7,12 @@
 
 ## 2. LiveView — replace direct Repo calls
 
-- [ ] 2.1 Replace `Repo.get!(Series, series_id)` in `PdfImportLive` with `Catalog.get_series!(series_id)`
-- [ ] 2.2 Replace `Repo.get_by(Volume, ...)` in `PdfImportLive` with `Catalog.get_volume_by!(series.id, vol_number)`
-- [ ] 2.3 Remove `alias RpdReader.Repo` from `PdfImportLive`
-- [ ] 2.4 Replace `Repo.get!(Series, ...)` in `SeriesManagementLive` with `Catalog.get_series!(...)`
-- [ ] 2.5 Remove `alias RpdReader.Repo` from `SeriesManagementLive`
+- [x] 2.1 Replace `Repo.get!(Series, series_id)` in `PdfImportLive` with `Catalog.get_series!(series_id)`
+- [x] 2.2 Replace `Repo.get_by(Volume, ...)` in `PdfImportLive` with `Catalog.get_volume_by!(series.id, vol_number)`
+- [x] 2.3 Remove `alias RpdReader.Repo` from `PdfImportLive`
+- [x] 2.4 Replace `Repo.get!(Series, ...)` in `SeriesManagementLive` with `Catalog.get_series!(...)`
+- [x] 2.5 Remove `alias RpdReader.Repo` from `SeriesManagementLive`
 
 ## 3. Verification
 
-- [ ] 3.1 Run `mix precommit` and confirm all tests pass with no Repo references in either LiveView
+- [x] 3.1 Run `mix precommit` and confirm all tests pass with no Repo references in either LiveView

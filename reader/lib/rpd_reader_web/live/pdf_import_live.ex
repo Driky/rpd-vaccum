@@ -9,8 +9,7 @@ defmodule RpdReaderWeb.PdfImportLive do
 
   use RpdReaderWeb, :live_view
 
-  alias RpdReader.Catalog.{Series, Volume}
-  alias RpdReader.Repo
+  alias RpdReader.Catalog
   alias RpdReader.Scrapper.Workers.ImportPdfChapter
 
   @impl Phoenix.LiveView
@@ -30,7 +29,7 @@ defmodule RpdReaderWeb.PdfImportLive do
   @impl Phoenix.LiveView
   def handle_params(%{"series_id" => series_id_str}, _uri, socket) do
     series_id = String.to_integer(series_id_str)
-    series = Repo.get!(Series, series_id)
+    series = Catalog.get_series!(series_id)
 
     form =
       to_form(%{"global_number" => "", "vol_number" => "", "volume_number" => ""}, as: :upload)
@@ -61,10 +60,7 @@ defmodule RpdReaderWeb.PdfImportLive do
 
     volume_id =
       if format == "volumed" and vol_number do
-        case Repo.get_by(Volume, series_id: series.id, number: vol_number) do
-          nil -> nil
-          vol -> vol.id
-        end
+        Catalog.get_volume_by!(series.id, vol_number).id
       end
 
     stable_paths =
