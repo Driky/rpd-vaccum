@@ -9,4 +9,20 @@ defmodule RpdReaderWeb.AdminComponents do
   """
 
   use RpdReaderWeb, :html
+
+  @doc """
+  Formats a `DateTime`, `NaiveDateTime`, or `nil` as `"YYYY-MM-DD HH:MM:SS"`.
+
+  Returns `"—"` for `nil`.
+  """
+  @spec format_datetime(DateTime.t() | NaiveDateTime.t() | nil) :: String.t()
+  def format_datetime(nil), do: "—"
+
+  def format_datetime(%DateTime{} = dt) do
+    Calendar.strftime(dt, "%Y-%m-%d %H:%M:%S")
+  end
+
+  def format_datetime(%NaiveDateTime{} = ndt) do
+    Calendar.strftime(ndt, "%Y-%m-%d %H:%M:%S")
+  end
 end
