@@ -9,6 +9,8 @@ defmodule RpdReaderWeb.PdfImportLive do
 
   use RpdReaderWeb, :live_view
 
+  import RpdReaderWeb.AdminComponents
+
   alias RpdReader.Catalog
   alias RpdReader.Scrapper.Workers.ImportPdfChapter
 
@@ -142,7 +144,31 @@ defmodule RpdReaderWeb.PdfImportLive do
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
         >
           <%= if @pdf_status do %>
-            <.log_viewer pdf_log={@pdf_log} pdf_status={@pdf_status} />
+            <.log_viewer log={@pdf_log} status={@pdf_status} id="pdf-log-viewer" />
+            <%= if @pdf_status == {:done, :ok} do %>
+              <div class="mb-3 p-3 rounded-lg bg-green-50 border border-green-300">
+                <p class="text-sm font-medium text-green-800">Chapter imported successfully.</p>
+              </div>
+            <% end %>
+            <%= if @pdf_status == {:done, :error} do %>
+              <div class="mb-3 p-3 rounded-lg bg-red-50 border border-red-300">
+                <p class="text-sm font-medium text-red-800">
+                  Import failed — see log above for details.
+                </p>
+              </div>
+            <% end %>
+            <div class="flex justify-end">
+              <.link
+                navigate={~p"/series-management"}
+                class={[
+                  "px-4 py-2 rounded-lg text-sm font-medium transition-opacity",
+                  @pdf_status == :running && "opacity-50 pointer-events-none"
+                ]}
+                style="background-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                ← Back to Series Management
+              </.link>
+            </div>
           <% else %>
             <.upload_form
               upload_form={@upload_form}
@@ -157,50 +183,6 @@ defmodule RpdReaderWeb.PdfImportLive do
   end
 
   # ── Function components ────────────────────────────────────────────────────
-
-  attr :pdf_log, :list, required: true
-  attr :pdf_status, :any, required: true
-
-  defp log_viewer(assigns) do
-    ~H"""
-    <div
-      id="pdf-log-viewer"
-      class="mb-4 p-4 rounded-lg font-mono text-xs overflow-y-auto"
-      style="background-color: var(--reader-bg); border: 1px solid var(--reader-border); max-height: 16rem"
-    >
-      <%= for line <- @pdf_log do %>
-        <p style="color: var(--reader-fg)">{line}</p>
-      <% end %>
-      <%= if @pdf_status == :running do %>
-        <p style="color: var(--reader-fg-muted)">▌</p>
-      <% end %>
-    </div>
-    <%= if @pdf_status == {:done, :ok} do %>
-      <div class="mb-3 p-3 rounded-lg bg-green-50 border border-green-300">
-        <p class="text-sm font-medium text-green-800">Chapter imported successfully.</p>
-      </div>
-    <% end %>
-    <%= if @pdf_status == {:done, :error} do %>
-      <div class="mb-3 p-3 rounded-lg bg-red-50 border border-red-300">
-        <p class="text-sm font-medium text-red-800">
-          Import failed — see log above for details.
-        </p>
-      </div>
-    <% end %>
-    <div class="flex justify-end">
-      <.link
-        navigate={~p"/series-management"}
-        class={[
-          "px-4 py-2 rounded-lg text-sm font-medium transition-opacity",
-          @pdf_status == :running && "opacity-50 pointer-events-none"
-        ]}
-        style="background-color: var(--reader-border); color: var(--reader-fg)"
-      >
-        ← Back to Series Management
-      </.link>
-    </div>
-    """
-  end
 
   attr :upload_form, :any, required: true
   attr :upload_series_format, :string, required: true
