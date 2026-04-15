@@ -255,7 +255,7 @@ defmodule RpdReaderWeb.ScrapperLive do
           </div>
         </div>
 
-        <%!-- Scrape form --%>
+        <%!-- Scrape panel --%>
         <div
           class="rounded-lg p-6 mb-8"
           style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
@@ -263,82 +263,9 @@ defmodule RpdReaderWeb.ScrapperLive do
           <h2 class="text-lg font-semibold mb-4" style="color: var(--reader-fg)">
             Add or update a series
           </h2>
-          <.form for={@form} id="scrape-form" phx-submit="scrape">
-            <div class="flex gap-3">
-              <input
-                id={@form[:url].id}
-                name={@form[:url].name}
-                type="url"
-                value={@form[:url].value}
-                placeholder="https://…/series/series-slug"
-                disabled={@scrape_status == :running}
-                class="flex-1 rounded-lg px-3 py-2 text-sm border"
-                style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border); outline-color: var(--reader-accent)"
-              />
-              <button
-                type="submit"
-                disabled={@scrape_status == :running}
-                class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
-                style="background-color: var(--reader-accent); color: #fff"
-              >
-                <%= if @scrape_status == :running do %>
-                  Scraping…
-                <% else %>
-                  Scrape
-                <% end %>
-              </button>
-            </div>
-          </.form>
-
-          <%!-- Live log — visible during scraping and after --%>
-          <%= if @scrape_log != [] or @scrape_status == :running do %>
-            <div
-              id="scrape-log"
-              class="mt-4 rounded-lg p-3 overflow-y-auto text-xs font-mono"
-              style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 16rem"
-              phx-hook=".ScrollBottom"
-              phx-update="replace"
-            >
-              <%= for line <- @scrape_log do %>
-                <div>{line}</div>
-              <% end %>
-              <%= if @scrape_status == :running do %>
-                <div class="animate-pulse" style="color: var(--reader-accent)">▌</div>
-              <% end %>
-            </div>
-            <script :type={Phoenix.LiveView.ColocatedHook} name=".ScrollBottom">
-              export default {
-                updated() { this.el.scrollTop = this.el.scrollHeight; }
-              }
-            </script>
-          <% end %>
-
-          <%!-- Status banner — shown after completion --%>
-          <%= case @scrape_status do %>
-            <% :idle -> %>
-            <% :running -> %>
-            <% {:done, :ok, msg} -> %>
-              <div
-                class="mt-3 rounded-lg px-4 py-3 text-sm"
-                style="background-color: #dcfce7; color: #166534"
-              >
-                {msg}
-              </div>
-            <% {:done, :partial, msg} -> %>
-              <div
-                class="mt-3 rounded-lg px-4 py-3 text-sm"
-                style="background-color: #fef3c7; color: #92400e"
-              >
-                {msg}
-              </div>
-            <% {:done, :error, msg} -> %>
-              <div
-                class="mt-3 rounded-lg px-4 py-3 text-sm"
-                style="background-color: #fee2e2; color: #991b1b"
-              >
-                {msg}
-              </div>
-          <% end %>
+          <.scrape_form form={@form} scrape_status={@scrape_status} />
+          <.log_viewer scrape_log={@scrape_log} scrape_status={@scrape_status} />
+          <.status_banner scrape_status={@scrape_status} />
         </div>
 
         <%!-- Series list --%>
@@ -357,149 +284,11 @@ defmodule RpdReaderWeb.ScrapperLive do
         <% else %>
           <div class="grid gap-3">
             <%= for s <- @series do %>
-              <div
-                class="rounded-lg"
-                style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
-              >
-                <%!-- Card row — click to toggle --%>
-                <button
-                  class="flex items-center gap-4 w-full p-4 text-left"
-                  phx-click="toggle_series"
-                  phx-value-slug={s.slug}
-                  aria-expanded={to_string(@expanded_series_slug == s.slug)}
-                >
-                  <%!-- Cover thumbnail --%>
-                  <%= if s.cover_filename do %>
-                    <img
-                      src={~p"/covers/#{s.slug}"}
-                      alt={s.title}
-                      class="shrink-0 rounded object-cover"
-                      style="width: 3rem; height: 4rem"
-                    />
-                  <% else %>
-                    <div
-                      class="shrink-0 rounded flex items-center justify-center text-xs"
-                      style="width: 3rem; height: 4rem; background-color: var(--reader-border); color: var(--reader-fg-muted)"
-                    >
-                      –
-                    </div>
-                  <% end %>
-
-                  <%!-- Info --%>
-                  <div class="flex-1 min-w-0">
-                    <span class="font-semibold" style="color: var(--reader-fg)">{s.title}</span>
-                    <p class="text-sm mt-0.5" style="color: var(--reader-fg-muted)">
-                      {s.chapter_count} chapter{if s.chapter_count != 1, do: "s", else: ""}
-                      <%= if s.last_chapter do %>
-                        · last ch. {s.last_chapter}
-                      <% end %>
-                    </p>
-                    <%!-- Raw data health indicator --%>
-                    <%= if s.missing_raw_count > 0 do %>
-                      <p class="text-xs mt-0.5" style="color: #b45309">
-                        {s.missing_raw_count} chapter{if s.missing_raw_count != 1,
-                          do: "s",
-                          else: ""} without raw data
-                      </p>
-                    <% end %>
-                    <%!-- Genre tags --%>
-                    <%= if s.genres != [] do %>
-                      <div class="flex flex-wrap gap-1 mt-1">
-                        <%= for g <- s.genres do %>
-                          <span
-                            class="text-xs px-1.5 py-0.5 rounded"
-                            style="background-color: var(--reader-border); color: var(--reader-fg-muted)"
-                          >
-                            {g.name}
-                          </span>
-                        <% end %>
-                      </div>
-                    <% end %>
-                  </div>
-
-                  <span class="text-xs" style="color: var(--reader-fg-muted)">
-                    {if @expanded_series_slug == s.slug, do: "▲", else: "▼"}
-                  </span>
-                </button>
-
-                <%!-- Fetch missing raw — always visible when chapters lack raw data --%>
-                <%= if s.missing_raw_count > 0 do %>
-                  <div
-                    class="border-t px-4 py-2"
-                    style="border-color: var(--reader-border)"
-                  >
-                    <button
-                      phx-click="fetch_missing_raw"
-                      phx-value-series-id={s.id}
-                      disabled={@scrape_status == :running}
-                      class="text-xs px-3 py-1.5 rounded disabled:opacity-50"
-                      style="background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a"
-                    >
-                      ↓ Fetch missing raw ({s.missing_raw_count})
-                    </button>
-                  </div>
-                <% end %>
-
-                <%!-- Inline controls — visible when expanded --%>
-                <%= if @expanded_series_slug == s.slug do %>
-                  <div
-                    class="border-t px-4 pb-4 pt-3 flex flex-col gap-3"
-                    style="border-color: var(--reader-border)"
-                  >
-                    <%!-- Rescrape buttons — one per saved URL --%>
-                    <%= for src <- s.source_urls do %>
-                      <button
-                        phx-click="rescrape"
-                        phx-value-url={src.url}
-                        phx-value-slug={s.slug}
-                        disabled={@scrape_status == :running}
-                        class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50"
-                        style="background-color: var(--reader-border); color: var(--reader-fg)"
-                      >
-                        ↺ {URI.parse(src.url).host}
-                      </button>
-                    <% end %>
-
-                    <%!-- Re-parse button — disabled when no raw data --%>
-                    <% re_parse_enabled =
-                      s.chapter_count > 0 and s.missing_raw_count < s.chapter_count %>
-                    <button
-                      disabled={not re_parse_enabled or @scrape_status == :running}
-                      title={
-                        if not re_parse_enabled,
-                          do: "No raw data — re-fetch required",
-                          else: "Re-parse chapters from raw data"
-                      }
-                      class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                      style="background-color: var(--reader-border); color: var(--reader-fg)"
-                    >
-                      ⟳ Re-parse from raw data
-                    </button>
-
-                    <%!-- New URL input --%>
-                    <div class="flex gap-2">
-                      <input
-                        id={"new-url-#{s.slug}"}
-                        type="url"
-                        placeholder="https://…"
-                        disabled={@scrape_status == :running}
-                        class="flex-1 rounded px-2 py-1.5 text-sm border"
-                        style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
-                      />
-                      <button
-                        phx-click="scrape_with_new_url"
-                        phx-value-slug={s.slug}
-                        disabled={@scrape_status == :running}
-                        class="text-sm px-3 py-1.5 rounded disabled:opacity-50"
-                        style="background-color: var(--reader-accent); color: #fff"
-                        onclick={"this.setAttribute('phx-value-url', document.getElementById('new-url-#{s.slug}').value)"}
-                      >
-                        Scrape
-                      </button>
-                    </div>
-                  </div>
-                <% end %>
-              </div>
+              <.series_card
+                series={s}
+                expanded_series_slug={@expanded_series_slug}
+                scrape_status={@scrape_status}
+              />
             <% end %>
           </div>
         <% end %>
@@ -508,7 +297,253 @@ defmodule RpdReaderWeb.ScrapperLive do
     """
   end
 
-  # ── Private helpers ───────────────────────────────────────────────────────
+  # ── Function components ────────────────────────────────────────────────────
+
+  attr :form, :any, required: true
+  attr :scrape_status, :any, required: true
+
+  defp scrape_form(assigns) do
+    ~H"""
+    <.form for={@form} id="scrape-form" phx-submit="scrape">
+      <div class="flex gap-3">
+        <input
+          id={@form[:url].id}
+          name={@form[:url].name}
+          type="url"
+          value={@form[:url].value}
+          placeholder="https://…/series/series-slug"
+          disabled={@scrape_status == :running}
+          class="flex-1 rounded-lg px-3 py-2 text-sm border"
+          style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border); outline-color: var(--reader-accent)"
+        />
+        <button
+          type="submit"
+          disabled={@scrape_status == :running}
+          class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-50"
+          style="background-color: var(--reader-accent); color: #fff"
+        >
+          <%= if @scrape_status == :running do %>
+            Scraping…
+          <% else %>
+            Scrape
+          <% end %>
+        </button>
+      </div>
+    </.form>
+    """
+  end
+
+  attr :scrape_log, :list, required: true
+  attr :scrape_status, :any, required: true
+
+  defp log_viewer(assigns) do
+    ~H"""
+    <%= if @scrape_log != [] or @scrape_status == :running do %>
+      <div
+        id="scrape-log"
+        class="mt-4 rounded-lg p-3 overflow-y-auto text-xs font-mono"
+        style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 16rem"
+        phx-hook=".ScrollBottom"
+        phx-update="replace"
+      >
+        <%= for line <- @scrape_log do %>
+          <div>{line}</div>
+        <% end %>
+        <%= if @scrape_status == :running do %>
+          <div class="animate-pulse" style="color: var(--reader-accent)">▌</div>
+        <% end %>
+      </div>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".ScrollBottom">
+        export default {
+          updated() { this.el.scrollTop = this.el.scrollHeight; }
+        }
+      </script>
+    <% end %>
+    """
+  end
+
+  attr :scrape_status, :any, required: true
+
+  defp status_banner(assigns) do
+    ~H"""
+    <%= case @scrape_status do %>
+      <% :idle -> %>
+      <% :running -> %>
+      <% {:done, :ok, msg} -> %>
+        <div
+          class="mt-3 rounded-lg px-4 py-3 text-sm"
+          style="background-color: #dcfce7; color: #166534"
+        >
+          {msg}
+        </div>
+      <% {:done, :partial, msg} -> %>
+        <div
+          class="mt-3 rounded-lg px-4 py-3 text-sm"
+          style="background-color: #fef3c7; color: #92400e"
+        >
+          {msg}
+        </div>
+      <% {:done, :error, msg} -> %>
+        <div
+          class="mt-3 rounded-lg px-4 py-3 text-sm"
+          style="background-color: #fee2e2; color: #991b1b"
+        >
+          {msg}
+        </div>
+    <% end %>
+    """
+  end
+
+  attr :series, :map, required: true
+  attr :expanded_series_slug, :any, required: true
+  attr :scrape_status, :any, required: true
+
+  defp series_card(assigns) do
+    ~H"""
+    <div
+      class="rounded-lg"
+      style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+    >
+      <%!-- Card row — click to toggle --%>
+      <button
+        class="flex items-center gap-4 w-full p-4 text-left"
+        phx-click="toggle_series"
+        phx-value-slug={@series.slug}
+        aria-expanded={to_string(@expanded_series_slug == @series.slug)}
+      >
+        <%!-- Cover thumbnail --%>
+        <%= if @series.cover_filename do %>
+          <img
+            src={~p"/covers/#{@series.slug}"}
+            alt={@series.title}
+            class="shrink-0 rounded object-cover"
+            style="width: 3rem; height: 4rem"
+          />
+        <% else %>
+          <div
+            class="shrink-0 rounded flex items-center justify-center text-xs"
+            style="width: 3rem; height: 4rem; background-color: var(--reader-border); color: var(--reader-fg-muted)"
+          >
+            –
+          </div>
+        <% end %>
+
+        <%!-- Info --%>
+        <div class="flex-1 min-w-0">
+          <span class="font-semibold" style="color: var(--reader-fg)">{@series.title}</span>
+          <p class="text-sm mt-0.5" style="color: var(--reader-fg-muted)">
+            {@series.chapter_count} chapter{if @series.chapter_count != 1, do: "s", else: ""}
+            <%= if @series.last_chapter do %>
+              · last ch. {@series.last_chapter}
+            <% end %>
+          </p>
+          <%!-- Raw data health indicator --%>
+          <%= if @series.missing_raw_count > 0 do %>
+            <p class="text-xs mt-0.5" style="color: #b45309">
+              {@series.missing_raw_count} chapter{if @series.missing_raw_count != 1,
+                do: "s",
+                else: ""} without raw data
+            </p>
+          <% end %>
+          <%!-- Genre tags --%>
+          <%= if @series.genres != [] do %>
+            <div class="flex flex-wrap gap-1 mt-1">
+              <%= for g <- @series.genres do %>
+                <span
+                  class="text-xs px-1.5 py-0.5 rounded"
+                  style="background-color: var(--reader-border); color: var(--reader-fg-muted)"
+                >
+                  {g.name}
+                </span>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+
+        <span class="text-xs" style="color: var(--reader-fg-muted)">
+          {if @expanded_series_slug == @series.slug, do: "▲", else: "▼"}
+        </span>
+      </button>
+
+      <%!-- Fetch missing raw — always visible when chapters lack raw data --%>
+      <%= if @series.missing_raw_count > 0 do %>
+        <div class="border-t px-4 py-2" style="border-color: var(--reader-border)">
+          <button
+            phx-click="fetch_missing_raw"
+            phx-value-series-id={@series.id}
+            disabled={@scrape_status == :running}
+            class="text-xs px-3 py-1.5 rounded disabled:opacity-50"
+            style="background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a"
+          >
+            ↓ Fetch missing raw ({@series.missing_raw_count})
+          </button>
+        </div>
+      <% end %>
+
+      <%!-- Inline controls — visible when expanded --%>
+      <%= if @expanded_series_slug == @series.slug do %>
+        <div
+          class="border-t px-4 pb-4 pt-3 flex flex-col gap-3"
+          style="border-color: var(--reader-border)"
+        >
+          <%!-- Rescrape buttons — one per saved URL --%>
+          <%= for src <- @series.source_urls do %>
+            <button
+              phx-click="rescrape"
+              phx-value-url={src.url}
+              phx-value-slug={@series.slug}
+              disabled={@scrape_status == :running}
+              class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50"
+              style="background-color: var(--reader-border); color: var(--reader-fg)"
+            >
+              ↺ {URI.parse(src.url).host}
+            </button>
+          <% end %>
+
+          <%!-- Re-parse button — disabled when no raw data --%>
+          <% re_parse_enabled =
+            @series.chapter_count > 0 and @series.missing_raw_count < @series.chapter_count %>
+          <button
+            disabled={not re_parse_enabled or @scrape_status == :running}
+            title={
+              if not re_parse_enabled,
+                do: "No raw data — re-fetch required",
+                else: "Re-parse chapters from raw data"
+            }
+            class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50 disabled:cursor-not-allowed"
+            style="background-color: var(--reader-border); color: var(--reader-fg)"
+          >
+            ⟳ Re-parse from raw data
+          </button>
+
+          <%!-- New URL input --%>
+          <div class="flex gap-2">
+            <input
+              id={"new-url-#{@series.slug}"}
+              type="url"
+              placeholder="https://…"
+              disabled={@scrape_status == :running}
+              class="flex-1 rounded px-2 py-1.5 text-sm border"
+              style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+            />
+            <button
+              phx-click="scrape_with_new_url"
+              phx-value-slug={@series.slug}
+              disabled={@scrape_status == :running}
+              class="text-sm px-3 py-1.5 rounded disabled:opacity-50"
+              style="background-color: var(--reader-accent); color: #fff"
+              onclick={"this.setAttribute('phx-value-url', document.getElementById('new-url-#{@series.slug}').value)"}
+            >
+              Scrape
+            </button>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    """
+  end
+
+  # ── Private helpers ────────────────────────────────────────────────────────
 
   @spec extract_slug(String.t()) :: String.t()
   defp extract_slug(url) do
