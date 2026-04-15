@@ -857,6 +857,23 @@ defmodule RpdReader.CatalogTest do
     end
   end
 
+  # ── get_series!/1 ─────────────────────────────────────────────────────────
+
+  describe "get_series!/1" do
+    test "returns the series when id exists" do
+      series = series_fixture(%{slug: "get-series-exists"})
+      result = Catalog.get_series!(series.id)
+      assert result.id == series.id
+      assert result.slug == "get-series-exists"
+    end
+
+    test "raises Ecto.NoResultsError when id does not exist" do
+      assert_raise Ecto.NoResultsError, fn ->
+        Catalog.get_series!(0)
+      end
+    end
+  end
+
   # ── list_source_urls/1 ────────────────────────────────────────────────────
 
   describe "list_source_urls/1" do

@@ -91,6 +91,12 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
+  Fetch a series by primary key, raising if not found.
+  """
+  @spec get_series!(integer()) :: Series.t()
+  def get_series!(id), do: Repo.get!(Series, id)
+
+  @doc """
   Return enriched metadata for a single series.
 
   Returns a `series_info` map for the given slug, or `nil` if not found.
