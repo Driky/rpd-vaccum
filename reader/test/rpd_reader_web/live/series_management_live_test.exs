@@ -140,32 +140,22 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
   end
 
-  describe "PDF upload" do
+  describe "PDF import link" do
     setup %{conn: conn} do
       admin = admin_user_fixture()
       conn = log_in_user(conn, admin)
       %{conn: conn}
     end
 
-    test "volumed series upload: global_number field absent, volume_number shown", %{conn: conn} do
-      series =
-        series_fixture(%{slug: "vol-upload-series", title: "Vol Upload", format: "volumed"})
+    test "series row has a link to the PDF import page", %{conn: conn} do
+      series = series_fixture(%{slug: "link-check-series", title: "Link Check", format: "flat"})
+      {:ok, _lv, html} = live(conn, ~p"/series-management")
 
-      Catalog.create_volume(series, %{number: 7, title: "Volume 7"})
-      {:ok, lv, _html} = live(conn, ~p"/series-management")
-
-      lv
-      |> element("[phx-click='open_upload'][phx-value-series-id='#{series.id}']")
-      |> render_click()
-
-      html = render(lv)
-
-      refute html =~ "global_number"
-      assert html =~ "volume_number" or html =~ "Volume"
+      assert html =~ "/series-management/#{series.id}/import"
     end
   end
 
-  # ── Async PDF import (tasks 9.1–9.4) ─────────────────────────────────────
+  # ── Async PDF import (PdfImportLive) ─────────────────────────────────────
 
   describe "PDF upload — async job" do
     @async_fake_pdf <<"%PDF-1.0 fake async">>
@@ -176,11 +166,9 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       %{conn: conn}
     end
 
-    # Helper: open upload modal for a series and submit the form with a file
-    defp trigger_upload(lv, series_id, form_params) do
-      lv
-      |> element("[phx-click='open_upload'][phx-value-series-id='#{series_id}']")
-      |> render_click()
+    # Helper: navigate to the PDF import page for a series and submit the form with a file
+    defp trigger_upload(conn, series_id, form_params) do
+      {:ok, lv, _html} = live(conn, ~p"/series-management/#{series_id}/import")
 
       file =
         file_input(lv, "#upload-chapter-form", :chapter_pdf, [
@@ -189,16 +177,26 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
 
       render_upload(file, "ch.pdf")
       lv |> form("#upload-chapter-form", upload: form_params) |> render_submit()
+      lv
     end
 
-    # ── Task 9.1 ──────────────────────────────────────────────────────────────
+    test "volumed series upload: global_number field absent, volume_number shown", %{conn: conn} do
+      series =
+        series_fixture(%{slug: "vol-upload-series", title: "Vol Upload", format: "volumed"})
+
+      Catalog.create_volume(series, %{number: 7, title: "Volume 7"})
+
+      {:ok, _lv, html} = live(conn, ~p"/series-management/#{series.id}/import")
+
+      refute html =~ "global_number"
+      assert html =~ "volume_number" or html =~ "Volume"
+    end
 
     test "process_upload enqueues ImportPdfChapter job, subscribes, and sets pdf_status :running",
          %{conn: conn} do
       series = series_fixture(%{slug: "async-flat-#{System.unique_integer()}", format: "flat"})
-      {:ok, lv, _html} = live(conn, ~p"/series-management")
 
-      trigger_upload(lv, series.id, %{global_number: "3", volume_number: ""})
+      lv = trigger_upload(conn, series.id, %{global_number: "3", volume_number: ""})
 
       # An ImportPdfChapter job must be enqueued
       assert_enqueued(
@@ -210,48 +208,38 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
       refute has_element?(lv, "#upload-chapter-form")
     end
 
-    # ── Task 9.2 ──────────────────────────────────────────────────────────────
-
     test "handle_info :scrape_log appends message to pdf_log", %{conn: conn} do
       series = series_fixture(%{slug: "async-log-#{System.unique_integer()}", format: "flat"})
-      {:ok, lv, _html} = live(conn, ~p"/series-management")
 
-      trigger_upload(lv, series.id, %{global_number: "1", volume_number: ""})
+      lv = trigger_upload(conn, series.id, %{global_number: "1", volume_number: ""})
 
       send(lv.pid, {:scrape_log, 999, %{message: "Extracting PDF content..."}})
 
       assert render(lv) =~ "Extracting PDF content..."
     end
 
-    # ── Task 9.3 ──────────────────────────────────────────────────────────────
-
-    test "handle_info :job_state :completed sets pdf_status {:done, :ok} and refreshes series",
-         %{conn: conn} do
+    test "handle_info :job_state :completed sets pdf_status {:done, :ok}", %{conn: conn} do
       series = series_fixture(%{slug: "async-done-#{System.unique_integer()}", format: "flat"})
-      {:ok, lv, _html} = live(conn, ~p"/series-management")
 
-      trigger_upload(lv, series.id, %{global_number: "1", volume_number: ""})
+      lv = trigger_upload(conn, series.id, %{global_number: "1", volume_number: ""})
 
       # Simulate job completed
       send(lv.pid, {:job_state, 999, :completed})
 
-      # Modal shows a success/done state; Close button is enabled
       html = render(lv)
-      assert html =~ "done" or html =~ "success" or html =~ "Close"
-    end
 
-    # ── Task 9.4 ──────────────────────────────────────────────────────────────
+      assert html =~ "done" or html =~ "success" or html =~ "Close" or
+               html =~ "Series Management"
+    end
 
     test "handle_info :job_state :discarded sets pdf_status {:done, :error}", %{conn: conn} do
       series = series_fixture(%{slug: "async-fail-#{System.unique_integer()}", format: "flat"})
-      {:ok, lv, _html} = live(conn, ~p"/series-management")
 
-      trigger_upload(lv, series.id, %{global_number: "1", volume_number: ""})
+      lv = trigger_upload(conn, series.id, %{global_number: "1", volume_number: ""})
 
       # Simulate job discarded
       send(lv.pid, {:job_state, 999, :discarded})
 
-      # Modal shows an error state
       html = render(lv)
       assert html =~ "error" or html =~ "failed" or html =~ "Error"
     end

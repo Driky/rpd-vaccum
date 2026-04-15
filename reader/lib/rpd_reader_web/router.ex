@@ -77,6 +77,7 @@ defmodule RpdReaderWeb.Router do
       on_mount: [{RpdReaderWeb.UserAuth, :require_admin_user}] do
       live "/invite-codes", InviteCodesLive, :index
       live "/series-management", SeriesManagementLive, :index
+      live "/series-management/:series_id/import", PdfImportLive, :index
     end
   end
 end
