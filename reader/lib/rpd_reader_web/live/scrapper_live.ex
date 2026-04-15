@@ -14,11 +14,8 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   use RpdReaderWeb, :live_view
 
-  import Ecto.Query, warn: false
-
   alias RpdReader.Catalog
-  alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.JobQueries
   alias RpdReader.Scrapper.Workers.{FetchChapterContent, ScrapeSeriesPage}
 
   @impl Phoenix.LiveView
@@ -42,8 +39,8 @@ defmodule RpdReaderWeb.ScrapperLive do
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_job_id}")
     end
 
-    logs = load_job_logs(coordinator_job_id)
-    status = if pipeline_active?(coordinator_job_id), do: :running, else: :idle
+    logs = JobQueries.load_job_logs(coordinator_job_id)
+    status = if JobQueries.pipeline_active?(coordinator_job_id), do: :running, else: :idle
 
     {:noreply,
      socket
@@ -138,7 +135,7 @@ defmodule RpdReaderWeb.ScrapperLive do
     series_id = String.to_integer(series_id_str)
 
     socket =
-      case find_missing_raw_chapters(series_id) do
+      case JobQueries.find_missing_raw_chapters(series_id) do
         {:nothing_missing} ->
           put_flash(socket, :info, "No chapters missing raw data")
 
@@ -172,10 +169,10 @@ defmodule RpdReaderWeb.ScrapperLive do
     coordinator_job_id = socket.assigns.coordinator_job_id
 
     new_status =
-      if pipeline_active?(coordinator_job_id) do
+      if JobQueries.pipeline_active?(coordinator_job_id) do
         :running
       else
-        case pipeline_final_state(coordinator_job_id) do
+        case JobQueries.pipeline_final_state(coordinator_job_id) do
           :ok ->
             {:done, :ok, "Scraping completed."}
 
@@ -511,7 +508,7 @@ defmodule RpdReaderWeb.ScrapperLive do
     """
   end
 
-  # ── Private ───────────────────────────────────────────────────────────────
+  # ── Private helpers ───────────────────────────────────────────────────────
 
   @spec extract_slug(String.t()) :: String.t()
   defp extract_slug(url) do
@@ -528,154 +525,5 @@ defmodule RpdReaderWeb.ScrapperLive do
   defp append_log(socket, line) do
     lines = Enum.take(socket.assigns.scrape_log ++ [line], -300)
     assign(socket, :scrape_log, lines)
-  end
-
-  @spec load_job_logs(integer()) :: [String.t()]
-  defp load_job_logs(job_id) do
-    sql = """
-    WITH RECURSIVE all_jobs AS (
-      SELECT $1::bigint AS job_id
-      UNION ALL
-      SELECT l.child_job_id
-      FROM scrape_job_lineage l
-      JOIN all_jobs a ON l.parent_job_id = a.job_id
-    )
-    SELECT message
-    FROM scrape_job_logs
-    WHERE oban_job_id IN (SELECT job_id FROM all_jobs)
-    ORDER BY logged_at ASC
-    """
-
-    {:ok, %{rows: rows}} = Repo.query(sql, [job_id])
-    Enum.map(rows, fn [message] -> message end)
-  end
-
-  # Returns true if the coordinator job or any of its descendants (at any depth)
-  # are still in an active Oban state. Uses a recursive CTE to traverse the
-  # full lineage tree, matching the same approach as `load_job_logs/1`.
-  @spec pipeline_active?(integer()) :: boolean()
-  defp pipeline_active?(coordinator_job_id) do
-    sql = """
-    WITH RECURSIVE all_jobs AS (
-      SELECT $1::bigint AS job_id
-      UNION ALL
-      SELECT l.child_job_id
-      FROM scrape_job_lineage l
-      JOIN all_jobs a ON l.parent_job_id = a.job_id
-    )
-    SELECT EXISTS (
-      SELECT 1
-      FROM oban_jobs j
-      WHERE j.id IN (SELECT job_id FROM all_jobs)
-        AND j.state IN ('available', 'scheduled', 'executing', 'retryable')
-    )
-    """
-
-    {:ok, %{rows: [[result]]}} = Repo.query(sql, [coordinator_job_id])
-    result
-  end
-
-  # Returns the final state of a completed pipeline by inspecting descendant job states.
-  # - :ok      — coordinator completed and all descendants in terminal non-discarded states
-  # - :partial — coordinator completed but some descendants were discarded
-  # - :error   — coordinator itself was discarded
-  @spec pipeline_final_state(integer()) :: :ok | :partial | :error
-  defp pipeline_final_state(coordinator_job_id) do
-    coordinator_state =
-      Repo.one(
-        from(j in "oban_jobs",
-          where: j.id == ^coordinator_job_id,
-          select: j.state
-        )
-      )
-
-    if coordinator_state == "discarded" do
-      :error
-    else
-      sql = """
-      WITH RECURSIVE all_jobs AS (
-        SELECT $1::bigint AS job_id
-        UNION ALL
-        SELECT l.child_job_id
-        FROM scrape_job_lineage l
-        JOIN all_jobs a ON l.parent_job_id = a.job_id
-      )
-      SELECT EXISTS (
-        SELECT 1
-        FROM oban_jobs j
-        WHERE j.id IN (SELECT job_id FROM all_jobs)
-          AND j.state = 'discarded'
-      )
-      """
-
-      {:ok, %{rows: [[any_discarded]]}} = Repo.query(sql, [coordinator_job_id])
-      if any_discarded, do: :partial, else: :ok
-    end
-  end
-
-  @spec find_missing_raw_chapters(integer()) ::
-          {:nothing_missing} | {:no_chapter_list, pos_integer()} | {:ok, [map()]}
-  defp find_missing_raw_chapters(series_id) do
-    all_chapter_numbers =
-      Repo.all(
-        from(c in "chapters",
-          where: c.series_id == ^series_id,
-          select: c.global_number
-        )
-      )
-
-    existing_raw_numbers =
-      Repo.all(
-        from(r in "scrape_raw_results",
-          where:
-            r.series_id == ^series_id and r.artifact_type == "chapter_content" and
-              not is_nil(r.chapter_number),
-          select: r.chapter_number
-        )
-      )
-
-    missing_numbers = all_chapter_numbers -- existing_raw_numbers
-
-    if missing_numbers == [] do
-      {:nothing_missing}
-    else
-      case chapters_from_parsed_list(series_id, missing_numbers) do
-        [] -> {:no_chapter_list, length(missing_numbers)}
-        job_args -> {:ok, job_args}
-      end
-    end
-  end
-
-  @spec chapters_from_parsed_list(integer(), [integer()]) :: [map()]
-  defp chapters_from_parsed_list(series_id, missing_numbers) do
-    latest =
-      Repo.one(
-        from(p in ScrapeParsedResult,
-          join: r in ScrapeRawResult,
-          on: p.raw_result_id == r.id,
-          where: r.series_id == ^series_id and r.artifact_type == "chapter_list",
-          order_by: [desc: p.parsed_at],
-          limit: 1,
-          select: %{parsed_data: p.parsed_data, adapter_module: r.adapter_module}
-        )
-      )
-
-    case latest do
-      nil ->
-        []
-
-      %{parsed_data: parsed_data, adapter_module: adapter_module} ->
-        (parsed_data["chapters"] || [])
-        |> Enum.filter(fn c -> c["chapter_number"] in missing_numbers end)
-        |> Enum.map(fn c ->
-          %{
-            "series_id" => series_id,
-            "chapter_number" => c["chapter_number"],
-            "chapter_url" => c["url"],
-            "chapter_title" => c["title"],
-            "adapter_module" => adapter_module
-          }
-        end)
-    end
   end
 end

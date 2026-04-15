@@ -10,12 +10,7 @@ defmodule RpdReaderWeb.JobsLive do
 
   use RpdReaderWeb, :live_view
 
-  import Ecto.Query, warn: false
-
-  alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.ScrapeJobLog
-
-  @scrape_worker_prefix "RpdReader.Scrapper.Workers."
+  alias RpdReader.Scrapper.JobQueries
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -32,14 +27,14 @@ defmodule RpdReaderWeb.JobsLive do
   @impl Phoenix.LiveView
   def handle_params(%{"id" => id_str}, _uri, socket) do
     job_id = String.to_integer(id_str)
-    job = load_job(job_id)
+    job = JobQueries.load_job(job_id)
 
     if connected?(socket) do
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job_id}")
     end
 
-    logs = load_logs(job_id)
-    children = load_children(job_id)
+    logs = JobQueries.load_logs(job_id)
+    children = JobQueries.load_children(job_id)
 
     {:noreply,
      socket
@@ -51,7 +46,7 @@ defmodule RpdReaderWeb.JobsLive do
   end
 
   def handle_params(_params, _uri, socket) do
-    jobs = list_jobs()
+    jobs = JobQueries.list_jobs()
     {:noreply, socket |> assign(:live_action, :index) |> assign(:jobs, jobs)}
   end
 
@@ -294,82 +289,12 @@ defmodule RpdReaderWeb.JobsLive do
     """
   end
 
-  # ── Private data helpers ──────────────────────────────────────────────────
-
-  @spec list_jobs() :: [map()]
-  defp list_jobs do
-    Repo.all(
-      from(j in "oban_jobs",
-        where: like(j.worker, ^"#{@scrape_worker_prefix}%"),
-        order_by: [desc: j.inserted_at],
-        limit: 200,
-        select: %{
-          id: j.id,
-          worker: j.worker,
-          queue: j.queue,
-          state: j.state,
-          attempt: j.attempt,
-          max_attempts: j.max_attempts,
-          inserted_at: j.inserted_at,
-          scheduled_at: j.scheduled_at,
-          args: j.args
-        }
-      )
-    )
-  end
-
-  @spec load_job(integer()) :: map() | nil
-  defp load_job(job_id) do
-    Repo.one(
-      from(j in "oban_jobs",
-        where: j.id == ^job_id,
-        select: %{
-          id: j.id,
-          worker: j.worker,
-          queue: j.queue,
-          state: j.state,
-          attempt: j.attempt,
-          max_attempts: j.max_attempts,
-          inserted_at: j.inserted_at,
-          scheduled_at: j.scheduled_at,
-          args: j.args,
-          errors: j.errors
-        }
-      )
-    )
-  end
-
-  @spec load_logs(integer()) :: [String.t()]
-  defp load_logs(job_id) do
-    Repo.all(
-      from(l in ScrapeJobLog,
-        where: l.oban_job_id == ^job_id,
-        order_by: [asc: l.logged_at],
-        select: l.message
-      )
-    )
-  end
-
-  @spec load_children(integer()) :: [map()]
-  defp load_children(job_id) do
-    Repo.all(
-      from(j in "oban_jobs",
-        join: lin in "scrape_job_lineage",
-        on: lin.child_job_id == j.id,
-        where: lin.parent_job_id == ^job_id,
-        select: %{
-          id: j.id,
-          worker: j.worker,
-          state: j.state
-        }
-      )
-    )
-  end
+  # ── Private UI helpers ────────────────────────────────────────────────────
 
   @spec worker_short_name(String.t()) :: String.t()
   defp worker_short_name(worker) do
     worker
-    |> String.replace_prefix(@scrape_worker_prefix, "")
+    |> String.replace_prefix("RpdReader.Scrapper.Workers.", "")
     |> String.replace_prefix("Elixir.", "")
   end
 
