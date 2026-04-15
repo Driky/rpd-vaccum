@@ -5,7 +5,7 @@
 - [x] 1.3 Implement `format_datetime/1` (superset from JobsLive: handles DateTime + NaiveDateTime)
 - [x] 1.4 Add `format_date/1` tests (DateTime, nil)
 - [x] 1.5 Implement `format_date/1` (date-only format from InviteCodesLive)
-- [ ] 1.6 Add `log_viewer/1` component tests (running cursor shown, cursor absent when done, log lines rendered)
+- [x] 1.6 Add `log_viewer/1` component tests (running cursor shown, cursor absent when done, log lines rendered)
 - [ ] 1.7 Implement `log_viewer/1` component with generic `log`, `status`, `id` attrs and scroll hook
 
 ## 2. Update call-sites — log_viewer
