@@ -37,7 +37,7 @@ The series management page SHALL provide an "Add Series" action that accepts: `s
 - **THEN** an inline validation error is shown
 
 ### Requirement: Admin can create a volume for a volumed series
-For series with `format = "volumed"`, the series management page SHALL provide an "Add Volume" action accepting: `number` (required, integer, unique within series), `title` (optional).
+For series with `format = "volumed"`, the series management page SHALL provide an "Add Volume" action accepting: `number` (required, integer, unique within series), `title` (optional). The LiveView SHALL load the series via `Catalog.get_series!/1` rather than accessing `Repo` directly.
 
 #### Scenario: Create volume
 - **WHEN** an admin submits a valid volume number for a volumed series

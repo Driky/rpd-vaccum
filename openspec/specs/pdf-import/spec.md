@@ -128,7 +128,7 @@ queue. Its `perform/1` callback SHALL accept job args containing:
 - `"pdf_path"` — string path to a temp file (required)
 
 The worker SHALL:
-1. Load the series and (if volumed) the volume from the DB
+1. Load the series via `Catalog.get_series!/1` and (if volumed) the volume via `Catalog.get_volume_by!/2`
 2. Call `PdfImporter.import/2` with the series and pdf_path
 3. If the chapter already exists (same `global_number` or `volume_id`+`volume_number`),
    call `Catalog.update_chapter/2`; otherwise call `Catalog.create_chapter/3`
