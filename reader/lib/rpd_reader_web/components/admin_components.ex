@@ -11,6 +11,44 @@ defmodule RpdReaderWeb.AdminComponents do
   use RpdReaderWeb, :html
 
   @doc """
+  Renders a scrollable monospace log panel.
+
+  Accepts:
+  - `log` — list of strings, one per line
+  - `status` — `:running` or `{:done, :ok | :error}`; shows a blinking cursor while `:running`
+  - `id` — HTML element id (required for the auto-scroll hook)
+
+  Includes a colocated `.ScrollBottom` hook that auto-scrolls to the bottom on update.
+  """
+  attr :id, :string, required: true
+  attr :log, :list, required: true
+  attr :status, :any, required: true
+
+  def log_viewer(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      class="mb-4 rounded-lg p-3 overflow-y-auto text-xs font-mono"
+      style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 16rem"
+      phx-hook=".ScrollBottom"
+      phx-update="replace"
+    >
+      <%= for line <- @log do %>
+        <div>{line}</div>
+      <% end %>
+      <%= if @status == :running do %>
+        <div class="animate-pulse" style="color: var(--reader-accent)">▌</div>
+      <% end %>
+    </div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".ScrollBottom">
+      export default {
+        updated() { this.el.scrollTop = this.el.scrollHeight; }
+      }
+    </script>
+    """
+  end
+
+  @doc """
   Formats a `DateTime`, `NaiveDateTime`, or `nil` as `"YYYY-MM-DD HH:MM:SS"`.
 
   Returns `"—"` for `nil`.
