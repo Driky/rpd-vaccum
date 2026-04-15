@@ -63,8 +63,8 @@ defmodule RpdReaderWeb.Router do
 
     live_session :require_authenticated_user,
       on_mount: [{RpdReaderWeb.UserAuth, :require_authenticated_user}] do
-      live "/", SeriesLive, :index
-      live "/serie/:series", SeriesLive, :show
+      live "/", SeriesIndexLive, :index
+      live "/serie/:series", SeriesShowLive, :show
       live "/serie/:series/:chapter", ChapterLive, :show
       live "/serie/:series/volume/:vol/chapter/:ch", ChapterLive, :show
       live "/settings", SettingsLive, :index
