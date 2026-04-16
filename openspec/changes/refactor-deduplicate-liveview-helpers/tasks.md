@@ -17,8 +17,8 @@
 
 ## 3. Update call-sites — format_datetime
 
-- [ ] 3.1 Add `import RpdReaderWeb.AdminComponents` to `JobsLive`
-- [ ] 3.2 Replace private `format_datetime/1` in `JobsLive` with call to `AdminComponents.format_datetime/1`
+- [x] 3.1 Add `import RpdReaderWeb.AdminComponents` to `JobsLive`
+- [x] 3.2 Replace private `format_datetime/1` in `JobsLive` with call to `AdminComponents.format_datetime/1`
 - [ ] 3.3 Add `import RpdReaderWeb.AdminComponents` to `InviteCodesLive`
 - [ ] 3.4 Replace private `format_datetime/1` in `InviteCodesLive` with call to `AdminComponents.format_date/1`
 

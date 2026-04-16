@@ -10,6 +10,8 @@ defmodule RpdReaderWeb.JobsLive do
 
   use RpdReaderWeb, :live_view
 
+  import RpdReaderWeb.AdminComponents
+
   alias RpdReader.Scrapper.JobQueries
 
   @impl Phoenix.LiveView
@@ -314,14 +316,4 @@ defmodule RpdReaderWeb.JobsLive do
     "#{base}\" style=\"#{colour}"
   end
 
-  @spec format_datetime(DateTime.t() | NaiveDateTime.t() | nil) :: String.t()
-  defp format_datetime(nil), do: "—"
-
-  defp format_datetime(%DateTime{} = dt) do
-    Calendar.strftime(dt, "%Y-%m-%d %H:%M:%S")
-  end
-
-  defp format_datetime(%NaiveDateTime{} = ndt) do
-    Calendar.strftime(ndt, "%Y-%m-%d %H:%M:%S")
-  end
 end
