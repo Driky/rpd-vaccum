@@ -14,6 +14,8 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   use RpdReaderWeb, :live_view
 
+  import RpdReaderWeb.AdminComponents
+
   alias RpdReader.Catalog
   alias RpdReader.Scrapper.JobQueries
   alias RpdReader.Scrapper.Workers.{FetchChapterContent, ScrapeSeriesPage}
@@ -264,7 +266,9 @@ defmodule RpdReaderWeb.ScrapperLive do
             Add or update a series
           </h2>
           <.scrape_form form={@form} scrape_status={@scrape_status} />
-          <.log_viewer scrape_log={@scrape_log} scrape_status={@scrape_status} />
+          <%= if @scrape_log != [] or @scrape_status == :running do %>
+            <.log_viewer log={@scrape_log} status={@scrape_status} id="scrape-log" />
+          <% end %>
           <.status_banner scrape_status={@scrape_status} />
         </div>
 
@@ -330,35 +334,6 @@ defmodule RpdReaderWeb.ScrapperLive do
         </button>
       </div>
     </.form>
-    """
-  end
-
-  attr :scrape_log, :list, required: true
-  attr :scrape_status, :any, required: true
-
-  defp log_viewer(assigns) do
-    ~H"""
-    <%= if @scrape_log != [] or @scrape_status == :running do %>
-      <div
-        id="scrape-log"
-        class="mt-4 rounded-lg p-3 overflow-y-auto text-xs font-mono"
-        style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 16rem"
-        phx-hook=".ScrollBottom"
-        phx-update="replace"
-      >
-        <%= for line <- @scrape_log do %>
-          <div>{line}</div>
-        <% end %>
-        <%= if @scrape_status == :running do %>
-          <div class="animate-pulse" style="color: var(--reader-accent)">▌</div>
-        <% end %>
-      </div>
-      <script :type={Phoenix.LiveView.ColocatedHook} name=".ScrollBottom">
-        export default {
-          updated() { this.el.scrollTop = this.el.scrollHeight; }
-        }
-      </script>
-    <% end %>
     """
   end
 

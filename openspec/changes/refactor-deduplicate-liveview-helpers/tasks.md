@@ -12,8 +12,8 @@
 
 - [x] 2.1 Add `import RpdReaderWeb.AdminComponents` (or alias) to `PdfImportLive`
 - [x] 2.2 Replace private `log_viewer/1` in `PdfImportLive` with call to `AdminComponents.log_viewer/1`; update attr names (`pdf_log` → `log`, `pdf_status` → `status`)
-- [ ] 2.3 Add `import RpdReaderWeb.AdminComponents` to `ScrapperLive`
-- [ ] 2.4 Replace private `log_viewer/1` in `ScrapperLive` with call to `AdminComponents.log_viewer/1`; update attr names (`scrape_log` → `log`, `scrape_status` → `status`)
+- [x] 2.3 Add `import RpdReaderWeb.AdminComponents` to `ScrapperLive`
+- [x] 2.4 Replace private `log_viewer/1` in `ScrapperLive` with call to `AdminComponents.log_viewer/1`; update attr names (`scrape_log` → `log`, `scrape_status` → `status`)
 
 ## 3. Update call-sites — format_datetime
 
