@@ -10,6 +10,8 @@ defmodule RpdReaderWeb.InviteCodesLive do
 
   use RpdReaderWeb, :live_view
 
+  import RpdReaderWeb.AdminComponents
+
   alias RpdReader.Invites
   alias RpdReader.Invites.InviteCode
 
@@ -88,12 +90,6 @@ defmodule RpdReaderWeb.InviteCodesLive do
   defp status_label(:used), do: "Used"
   defp status_label(:expired), do: "Expired"
   defp status_label(:invalidated), do: "Invalidated"
-
-  defp format_datetime(nil), do: "—"
-
-  defp format_datetime(%DateTime{} = dt) do
-    Calendar.strftime(dt, "%Y-%m-%d")
-  end
 
   @impl Phoenix.LiveView
   def render(assigns) do
@@ -214,7 +210,7 @@ defmodule RpdReaderWeb.InviteCodesLive do
                       {(code.used_by && code.used_by.email) || "—"}
                     </td>
                     <td class="px-4 py-3" style="color: var(--reader-fg-muted)">
-                      {format_datetime(code.expires_at)}
+                      {format_date(code.expires_at)}
                     </td>
                     <td class="px-4 py-3">
                       <%= case InviteCode.status(code) do %>
