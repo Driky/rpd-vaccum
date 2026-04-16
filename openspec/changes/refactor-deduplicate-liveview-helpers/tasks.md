@@ -24,4 +24,4 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run `mix precommit` and confirm all tests pass with no duplicate helper definitions remaining
+- [x] 4.1 Run `mix precommit` and confirm all tests pass with no duplicate helper definitions remaining

@@ -315,5 +315,4 @@ defmodule RpdReaderWeb.JobsLive do
 
     "#{base}\" style=\"#{colour}"
   end
-
 end
