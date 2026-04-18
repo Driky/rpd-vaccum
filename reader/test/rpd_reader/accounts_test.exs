@@ -389,6 +389,29 @@ defmodule RpdReader.AccountsTest do
     end
   end
 
+  describe "users_tokens composite primary key" do
+    setup do
+      %{user: user_fixture()}
+    end
+
+    test "session token insert succeeds without sequence error", %{user: user} do
+      assert is_binary(Accounts.generate_user_session_token(user))
+    end
+
+    test "duplicate (token, context) raises Ecto.ConstraintError", %{user: user} do
+      token = Accounts.generate_user_session_token(user)
+      user_token = Repo.get_by(UserToken, token: token)
+
+      assert_raise Ecto.ConstraintError, fn ->
+        Repo.insert!(%UserToken{
+          token: user_token.token,
+          context: user_token.context,
+          user_id: user.id
+        })
+      end
+    end
+  end
+
   describe "inspect/2 for the User module" do
     test "does not include password" do
       refute inspect(%User{password: "123456"}) =~ "password: \"123456\""

@@ -12,9 +12,10 @@ defmodule RpdReader.Accounts.UserToken do
   @change_email_validity_in_days 7
   @session_validity_in_days 14
 
+  @primary_key false
   schema "users_tokens" do
-    field(:token, :binary)
-    field(:context, :string)
+    field(:token, :binary, primary_key: true)
+    field(:context, :string, primary_key: true)
     field(:sent_to, :string)
     field(:authenticated_at, :utc_datetime)
     belongs_to(:user, RpdReader.Accounts.User)
