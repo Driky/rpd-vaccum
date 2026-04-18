@@ -1,8 +1,8 @@
 ## 1. Bug fix — coordinator chain propagation
 
-- [ ] 1.1 In `FetchChapterContent.perform/1`: pass `coordinator_job_id` in `ParseChapterContent.new/1` args and call `WorkerHelper.record_lineage/2` after enqueue
-- [ ] 1.2 In `ParseChapterContent.perform/1`: read `coordinator_job_id` from args; pass it in `StoreChapterContent.new/1` args and call `WorkerHelper.record_lineage/2` after enqueue
-- [ ] 1.3 Write tests: verify `ParseChapterContent` job args include `coordinator_job_id`, verify `StoreChapterContent` job args include `coordinator_job_id`, verify lineage rows exist at both handoffs
+- [x] 1.1 In `FetchChapterContent.perform/1`: pass `coordinator_job_id` in `ParseChapterContent.new/1` args and call `WorkerHelper.record_lineage/2` after enqueue
+- [x] 1.2 In `ParseChapterContent.perform/1`: read `coordinator_job_id` from args; pass it in `StoreChapterContent.new/1` args and call `WorkerHelper.record_lineage/2` after enqueue
+- [x] 1.3 Write tests: verify `ParseChapterContent` job args include `coordinator_job_id`, verify `StoreChapterContent` job args include `coordinator_job_id`, verify lineage rows exist at both handoffs
 
 ## 2. Level threading — data layer
 
@@ -44,10 +44,10 @@
 
 ## 8. Logging — chapter fetch/parse/store chain
 
-- [ ] 8.1 Update `FetchChapterContent`: change log messages to `[Chapter #{chapter_number}]` format
-- [ ] 8.2 `ParseChapterContent`: add `WorkerHelper.log(job_id, "success", "[Chapter #{chapter_number}] Parsed (#{word_count} words)", coordinator_job_id)` after parse; compute word_count from content
-- [ ] 8.3 `StoreChapterContent`: add `WorkerHelper.log(job_id, "success", "[Chapter #{chapter_number}] Saved to catalog", coordinator_job_id)` before broadcast
-- [ ] 8.4 Write tests for new log entries in ParseChapterContent and StoreChapterContent
+- [x] 8.1 Update `FetchChapterContent`: change log messages to `[Chapter #{chapter_number}]` format
+- [x] 8.2 `ParseChapterContent`: add `WorkerHelper.log(job_id, "success", "[Chapter #{chapter_number}] Parsed (#{word_count} words)", coordinator_job_id)` after parse; compute word_count from content
+- [x] 8.3 `StoreChapterContent`: add `WorkerHelper.log(job_id, "success", "[Chapter #{chapter_number}] Saved to catalog", coordinator_job_id)` before broadcast
+- [x] 8.4 Write tests for new log entries in ParseChapterContent and StoreChapterContent
 
 ## 9. Full integration check
 
