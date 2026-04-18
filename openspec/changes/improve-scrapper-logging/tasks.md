@@ -18,22 +18,22 @@
 
 ## 4. Logging — series meta chain
 
-- [ ] 4.1 `ParseSeriesMeta`: add `WorkerHelper.log(job_id, "success", "[Series meta] Parsed — \"#{title}\"", coordinator_job_id)`
-- [ ] 4.2 `StoreSeriesMeta`: add `WorkerHelper.log(job_id, "success", "[Series meta] Stored to catalog", coordinator_job_id)` before broadcast
-- [ ] 4.3 Update `FetchSeriesMeta` log messages to `[Series meta]` format
-- [ ] 4.4 Write tests for new log entries in ParseSeriesMeta and StoreSeriesMeta
+- [x] 4.1 `ParseSeriesMeta`: add `WorkerHelper.log(job_id, "success", "[Series meta] Parsed — \"#{title}\"", coordinator_job_id)`
+- [x] 4.2 `StoreSeriesMeta`: add `WorkerHelper.log(job_id, "success", "[Series meta] Stored to catalog", coordinator_job_id)` before broadcast
+- [x] 4.3 Update `FetchSeriesMeta` log messages to `[Series meta]` format
+- [x] 4.4 Write tests for new log entries in ParseSeriesMeta and StoreSeriesMeta
 
 ## 5. Logging — cover chain
 
-- [ ] 5.1 Update `FetchCover`: change log messages to `[Cover]` format; include size in KB in "stored" message (`div(byte_size(bytes), 1024)` KB)
-- [ ] 5.2 `StoreCover`: add `WorkerHelper.log(job_id, "success", "[Cover] Written to #{cover_path}", coordinator_job_id)` before broadcast
-- [ ] 5.3 Write tests for new log entries
+- [x] 5.1 Update `FetchCover`: change log messages to `[Cover]` format; include size in KB in "stored" message (`div(byte_size(bytes), 1024)` KB)
+- [x] 5.2 `StoreCover`: add `WorkerHelper.log(job_id, "success", "[Cover] Written to #{cover_path}", coordinator_job_id)` before broadcast
+- [x] 5.3 Write tests for new log entries
 
 ## 6. Logging — chapter list chain
 
-- [ ] 6.1 Update `FetchChapterList`: change log messages to `[Chapter list]` format
-- [ ] 6.2 `ParseChapterList`: add `WorkerHelper.log(job_id, "success", "[Chapter list] Parsed #{length(chapter_list)} chapters", coordinator_job_id)` after parsing
-- [ ] 6.3 Write tests for new log entries
+- [x] 6.1 Update `FetchChapterList`: change log messages to `[Chapter list]` format
+- [x] 6.2 `ParseChapterList`: add `WorkerHelper.log(job_id, "success", "[Chapter list] Parsed #{length(chapter_list)} chapters", coordinator_job_id)` after parsing
+- [x] 6.3 Write tests for new log entries
 
 ## 7. Logging — chapter spawn + inline store
 
