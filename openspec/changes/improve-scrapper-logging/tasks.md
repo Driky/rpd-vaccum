@@ -51,6 +51,6 @@
 
 ## 9. Full integration check
 
-- [ ] 9.1 Run `mix precommit` (compile + format + credo + test) and fix any failures
+- [x] 9.1 Run `mix precommit` (compile + format + credo + test) and fix any failures
 - [ ] 9.2 Manual smoke test: scrape a RAPID series, verify log viewer shows coloured entries with `›` markers and all pipeline steps
 - [ ] 9.3 Manual smoke test: scrape a Madara series, verify UI stays `:running` until StoreChapterContent jobs complete (not just FetchChapterContent)

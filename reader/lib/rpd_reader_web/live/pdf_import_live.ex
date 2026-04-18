@@ -100,8 +100,8 @@ defmodule RpdReaderWeb.PdfImportLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_info({:scrape_log, _job_id, %{message: msg}}, socket) do
-    {:noreply, update(socket, :pdf_log, &(&1 ++ [msg]))}
+  def handle_info({:scrape_log, _job_id, %{level: level, message: msg}}, socket) do
+    {:noreply, update(socket, :pdf_log, &(&1 ++ [%{level: level, message: msg}]))}
   end
 
   def handle_info({:job_state, _job_id, :completed}, socket) do

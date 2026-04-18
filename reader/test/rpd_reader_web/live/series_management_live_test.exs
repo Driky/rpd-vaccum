@@ -213,7 +213,7 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
 
       lv = trigger_upload(conn, series.id, %{global_number: "1", volume_number: ""})
 
-      send(lv.pid, {:scrape_log, 999, %{message: "Extracting PDF content..."}})
+      send(lv.pid, {:scrape_log, 999, %{level: "info", message: "Extracting PDF content..."}})
 
       assert render(lv) =~ "Extracting PDF content..."
     end
