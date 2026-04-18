@@ -48,16 +48,74 @@ defmodule RpdReaderWeb.AdminComponentsTest do
       refute html =~ "animate-pulse"
     end
 
-    test "renders all log lines" do
+    test "renders all log entry messages" do
       html =
         render_component(&log_viewer/1,
-          log: ["Line 1", "Line 2"],
+          log: [
+            %{level: "info", message: "Line 1"},
+            %{level: "success", message: "Line 2"}
+          ],
           status: {:done, :ok},
           id: "test-log"
         )
 
       assert html =~ "Line 1"
       assert html =~ "Line 2"
+    end
+
+    test "renders › prefix for each entry" do
+      html =
+        render_component(&log_viewer/1,
+          log: [%{level: "info", message: "Some message"}],
+          status: :idle,
+          id: "test-log"
+        )
+
+      assert html =~ "›"
+    end
+
+    test "info entries rendered with blue color" do
+      html =
+        render_component(&log_viewer/1,
+          log: [%{level: "info", message: "info msg"}],
+          status: :idle,
+          id: "test-log"
+        )
+
+      assert html =~ "#3b82f6"
+    end
+
+    test "success entries rendered with green color" do
+      html =
+        render_component(&log_viewer/1,
+          log: [%{level: "success", message: "success msg"}],
+          status: :idle,
+          id: "test-log"
+        )
+
+      assert html =~ "#22c55e"
+    end
+
+    test "warn entries rendered with amber color" do
+      html =
+        render_component(&log_viewer/1,
+          log: [%{level: "warn", message: "warn msg"}],
+          status: :idle,
+          id: "test-log"
+        )
+
+      assert html =~ "#f59e0b"
+    end
+
+    test "error entries rendered with red color" do
+      html =
+        render_component(&log_viewer/1,
+          log: [%{level: "error", message: "error msg"}],
+          status: :idle,
+          id: "test-log"
+        )
+
+      assert html =~ "#ef4444"
     end
   end
 end

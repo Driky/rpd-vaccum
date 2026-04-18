@@ -159,8 +159,8 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   # PubSub: log event from a scrape worker (coordinator or any child)
   @impl Phoenix.LiveView
-  def handle_info({:scrape_log, _job_id, %{message: message}}, socket) do
-    {:noreply, append_log(socket, message)}
+  def handle_info({:scrape_log, _job_id, %{level: level, message: message}}, socket) do
+    {:noreply, append_log(socket, %{level: level, message: message})}
   end
 
   # PubSub: job state change (coordinator or any child).
@@ -558,9 +558,9 @@ defmodule RpdReaderWeb.ScrapperLive do
     |> String.trim()
   end
 
-  @spec append_log(Phoenix.LiveView.Socket.t(), String.t()) :: Phoenix.LiveView.Socket.t()
-  defp append_log(socket, line) do
-    lines = Enum.take(socket.assigns.scrape_log ++ [line], -300)
-    assign(socket, :scrape_log, lines)
+  @spec append_log(Phoenix.LiveView.Socket.t(), map()) :: Phoenix.LiveView.Socket.t()
+  defp append_log(socket, entry) do
+    entries = Enum.take(socket.assigns.scrape_log ++ [entry], -300)
+    assign(socket, :scrape_log, entries)
   end
 end

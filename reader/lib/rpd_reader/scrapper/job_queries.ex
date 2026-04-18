@@ -14,10 +14,10 @@ defmodule RpdReader.Scrapper.JobQueries do
   @scrape_worker_prefix "RpdReader.Scrapper.Workers."
 
   @doc """
-  Returns all log messages for a coordinator job and its full descendant tree,
+  Returns all log entries for a coordinator job and its full descendant tree,
   ordered by log time ascending.
   """
-  @spec load_job_logs(integer()) :: [String.t()]
+  @spec load_job_logs(integer()) :: [%{level: String.t(), message: String.t()}]
   def load_job_logs(job_id) do
     sql = """
     WITH RECURSIVE all_jobs AS (
@@ -27,14 +27,14 @@ defmodule RpdReader.Scrapper.JobQueries do
       FROM scrape_job_lineage l
       JOIN all_jobs a ON l.parent_job_id = a.job_id
     )
-    SELECT message
+    SELECT level, message
     FROM scrape_job_logs
     WHERE oban_job_id IN (SELECT job_id FROM all_jobs)
     ORDER BY logged_at ASC
     """
 
     {:ok, %{rows: rows}} = Repo.query(sql, [job_id])
-    Enum.map(rows, fn [message] -> message end)
+    Enum.map(rows, fn [level, message] -> %{level: level, message: message} end)
   end
 
   @doc """
@@ -236,17 +236,17 @@ defmodule RpdReader.Scrapper.JobQueries do
   end
 
   @doc """
-  Loads log lines for a single Oban job ordered by log time ascending.
+  Loads log entries for a single Oban job ordered by log time ascending.
 
   For the full recursive pipeline log, use `load_job_logs/1` instead.
   """
-  @spec load_logs(integer()) :: [String.t()]
+  @spec load_logs(integer()) :: [%{level: String.t(), message: String.t()}]
   def load_logs(job_id) do
     Repo.all(
       from(l in ScrapeJobLog,
         where: l.oban_job_id == ^job_id,
         order_by: [asc: l.logged_at],
-        select: l.message
+        select: %{level: l.level, message: l.message}
       )
     )
   end

@@ -70,10 +70,10 @@ defmodule RpdReaderWeb.JobsLive do
 
   @impl Phoenix.LiveView
   def handle_info(
-        {:scrape_log, job_id, %{message: message}},
+        {:scrape_log, job_id, %{level: level, message: message}},
         %{assigns: %{job: %{id: job_id}}} = socket
       ) do
-    logs = socket.assigns.job_logs ++ [message]
+    logs = socket.assigns.job_logs ++ [%{level: level, message: message}]
     {:noreply, assign(socket, :job_logs, logs)}
   end
 
@@ -245,19 +245,13 @@ defmodule RpdReaderWeb.JobsLive do
         style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
       >
         <h3 class="text-sm font-semibold mb-3" style="color: var(--reader-fg)">Log</h3>
-        <div
-          id="job-log"
-          class="overflow-y-auto font-mono text-xs rounded p-3"
-          style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 20rem"
-        >
-          <%= if @job_logs == [] do %>
-            <span style="color: var(--reader-fg-muted)">No log entries.</span>
-          <% else %>
-            <%= for line <- @job_logs do %>
-              <div>{line}</div>
-            <% end %>
-          <% end %>
-        </div>
+        <%= if @job_logs == [] do %>
+          <span class="text-xs font-mono" style="color: var(--reader-fg-muted)">
+            No log entries.
+          </span>
+        <% else %>
+          <.log_viewer log={@job_logs} status={:idle} id="job-log" />
+        <% end %>
       </div>
 
       <%!-- Oban errors --%>

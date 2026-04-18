@@ -14,7 +14,9 @@ defmodule RpdReaderWeb.AdminComponents do
   Renders a scrollable monospace log panel.
 
   Accepts:
-  - `log` — list of strings, one per line
+  - `log` — list of maps `%{level: String.t(), message: String.t()}`, one entry per line.
+    Each entry is rendered with a `›` prefix and a level-appropriate colour:
+    blue for `info`, green for `success`, amber for `warn`, red for `error`.
   - `status` — `:running` or `{:done, :ok | :error}`; shows a blinking cursor while `:running`
   - `id` — HTML element id (required for the auto-scroll hook)
 
@@ -29,12 +31,14 @@ defmodule RpdReaderWeb.AdminComponents do
     <div
       id={@id}
       class="mb-4 rounded-lg p-3 overflow-y-auto text-xs font-mono"
-      style="background-color: var(--reader-bg); color: var(--reader-fg-muted); max-height: 16rem"
+      style="background-color: var(--reader-bg); max-height: 16rem"
       phx-hook=".ScrollBottom"
       phx-update="replace"
     >
-      <%= for line <- @log do %>
-        <div>{line}</div>
+      <%= for entry <- @log do %>
+        <div style={"color: #{level_color(entry.level)}"}>
+          <span aria-hidden="true">›</span>{" "}{entry.message}
+        </div>
       <% end %>
       <%= if @status == :running do %>
         <div class="animate-pulse" style="color: var(--reader-accent)">▌</div>
@@ -47,6 +51,12 @@ defmodule RpdReaderWeb.AdminComponents do
     </script>
     """
   end
+
+  @spec level_color(String.t()) :: String.t()
+  defp level_color("success"), do: "#22c55e"
+  defp level_color("warn"), do: "#f59e0b"
+  defp level_color("error"), do: "#ef4444"
+  defp level_color(_), do: "#3b82f6"
 
   @doc """
   Formats a `DateTime`, `NaiveDateTime`, or `nil` as `"YYYY-MM-DD HH:MM:SS"`.
