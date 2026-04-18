@@ -37,10 +37,10 @@
 
 ## 7. Logging — chapter spawn + inline store
 
-- [ ] 7.1 `SpawnChapterFetch.perform/1`: add summary log `"[Chapters] #{length(missing)} new, #{length(existing_numbers)} already exist — spawning #{length(missing)} jobs"` at `info` level
-- [ ] 7.2 `store_chapter_inline/5`: pass `coordinator_job_id` as a parameter (add to function signature); add log `"[Chapter #{chapter_number}] Stored inline (#{word_count} words)"` at `success` level after raw+parsed inserts; compute `word_count` from `chapter["content"]`
-- [ ] 7.3 Update `SpawnChapterFetch.perform/1` call to `store_chapter_inline` to pass `coordinator_job_id`
-- [ ] 7.4 Write tests for summary log and per-chapter inline log
+- [x] 7.1 `SpawnChapterFetch.perform/1`: add summary log `"[Chapters] #{length(missing)} new, #{length(existing_numbers)} already exist — spawning #{length(missing)} jobs"` at `info` level
+- [x] 7.2 `store_chapter_inline/5`: pass `coordinator_job_id` as a parameter (add to function signature); add log `"[Chapter #{chapter_number}] Stored inline (#{word_count} words)"` at `success` level after raw+parsed inserts; compute `word_count` from `chapter["content"]`
+- [x] 7.3 Update `SpawnChapterFetch.perform/1` call to `store_chapter_inline` to pass `coordinator_job_id`
+- [x] 7.4 Write tests for summary log and per-chapter inline log
 
 ## 8. Logging — chapter fetch/parse/store chain
 
