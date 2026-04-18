@@ -5,6 +5,7 @@ defmodule RpdReader.AccountsTest do
 
   import RpdReader.AccountsFixtures
   alias RpdReader.Accounts.{User, UserToken}
+  alias RpdReader.Auth.UserPasskey
 
   describe "get_user_by_email/1" do
     test "does not return the user if the email does not exist" do
@@ -386,6 +387,39 @@ defmodule RpdReader.AccountsTest do
       assert user_token.user_id == user.id
       assert user_token.sent_to == user.email
       assert user_token.context == "login"
+    end
+  end
+
+  describe "delete_passkey/2" do
+    setup do
+      user = user_fixture()
+      credential_id = :crypto.strong_rand_bytes(32)
+
+      Repo.insert!(%UserPasskey{
+        credential_id: credential_id,
+        public_key: :crypto.strong_rand_bytes(64),
+        user_id: user.id
+      })
+
+      %{user: user, credential_id: credential_id}
+    end
+
+    test "deletes and returns :ok for valid binary credential_id", %{
+      user: user,
+      credential_id: cid
+    } do
+      assert :ok = Accounts.delete_passkey(user, cid)
+      refute Repo.get_by(UserPasskey, credential_id: cid)
+    end
+
+    test "returns :ok for unknown credential_id", %{user: user} do
+      assert :ok = Accounts.delete_passkey(user, :crypto.strong_rand_bytes(32))
+    end
+
+    test "returns :ok without deleting for wrong user", %{credential_id: cid} do
+      other_user = user_fixture()
+      assert :ok = Accounts.delete_passkey(other_user, cid)
+      assert Repo.get_by(UserPasskey, credential_id: cid)
     end
   end
 

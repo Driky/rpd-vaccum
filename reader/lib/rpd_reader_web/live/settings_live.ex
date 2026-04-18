@@ -112,9 +112,16 @@ defmodule RpdReaderWeb.SettingsLive do
 
   def handle_event("delete_passkey", %{"id" => id}, socket) do
     user = socket.assigns.current_scope.user
-    Accounts.delete_passkey(user, String.to_integer(id))
-    passkeys = Accounts.list_passkeys(user)
-    {:noreply, assign(socket, :passkeys, passkeys)}
+
+    case Base.url_decode64(id, padding: false) do
+      {:ok, credential_id} ->
+        Accounts.delete_passkey(user, credential_id)
+        passkeys = Accounts.list_passkeys(user)
+        {:noreply, assign(socket, :passkeys, passkeys)}
+
+      :error ->
+        {:noreply, put_flash(socket, :error, "Invalid passkey identifier.")}
+    end
   end
 
   def handle_event("disconnect_gdrive", _params, socket) do
@@ -280,7 +287,7 @@ defmodule RpdReaderWeb.SettingsLive do
               </div>
               <button
                 phx-click="delete_passkey"
-                phx-value-id={pk.id}
+                phx-value-id={Base.url_encode64(pk.credential_id, padding: false)}
                 class="text-sm hover:underline"
                 style="color: var(--reader-fg-muted)"
                 data-confirm="Remove this passkey?"

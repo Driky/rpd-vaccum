@@ -388,10 +388,12 @@ defmodule RpdReader.Accounts do
   end
 
   @doc """
-  Deletes a passkey by its database id, scoped to the given user.
+  Deletes a passkey by its binary credential_id, scoped to the given user.
+
+  Returns `:ok` whether or not the passkey exists or belongs to the user.
   """
-  def delete_passkey(user, passkey_id) do
-    case Repo.get_by(UserPasskey, id: passkey_id, user_id: user.id) do
+  def delete_passkey(user, credential_id) do
+    case Repo.get_by(UserPasskey, credential_id: credential_id, user_id: user.id) do
       nil -> :ok
       passkey -> Repo.delete!(passkey) && :ok
     end
