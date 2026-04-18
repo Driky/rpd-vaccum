@@ -6,15 +6,15 @@
 
 ## 2. Level threading — data layer
 
-- [ ] 2.1 Update `JobQueries.load_job_logs/1`: change SQL to `SELECT level, message` and return `[%{level: String.t(), message: String.t()}]`
-- [ ] 2.2 Update `JobQueries.load_logs/1` (used by `JobsLive`): same change — select and return level+message maps
-- [ ] 2.3 Write tests for updated query return shapes
+- [x] 2.1 Update `JobQueries.load_job_logs/1`: change SQL to `SELECT level, message` and return `[%{level: String.t(), message: String.t()}]`
+- [x] 2.2 Update `JobQueries.load_logs/1` (used by `JobsLive`): same change — select and return level+message maps
+- [x] 2.3 Write tests for updated query return shapes
 
 ## 3. Level threading — LiveView layer
 
-- [ ] 3.1 Update `ScrapperLive`: change `scrape_log` assign to `[map()]`; update `handle_info {:scrape_log, …}` to store `%{level: l, message: m}`; update `append_log/2` accordingly
-- [ ] 3.2 Update `JobsLive`: change `job_logs` assign to `[map()]`; update `handle_info {:scrape_log, …}` similarly
-- [ ] 3.3 Update `AdminComponents.log_viewer/1`: change `log` attr type to list of maps; render `›` prefix + colour per entry; update `JobsLive.job_detail/1` to pass maps
+- [x] 3.1 Update `ScrapperLive`: change `scrape_log` assign to `[map()]`; update `handle_info {:scrape_log, …}` to store `%{level: l, message: m}`; update `append_log/2` accordingly
+- [x] 3.2 Update `JobsLive`: change `job_logs` assign to `[map()]`; update `handle_info {:scrape_log, …}` similarly
+- [x] 3.3 Update `AdminComponents.log_viewer/1`: change `log` attr type to list of maps; render `›` prefix + colour per entry; update `JobsLive.job_detail/1` to pass maps
 
 ## 4. Logging — series meta chain
 
