@@ -19,6 +19,6 @@ defmodule RpdReader.Scrapper.Schemas.ScrapeJobLog do
     log
     |> cast(attrs, [:oban_job_id, :level, :message, :logged_at])
     |> validate_required([:oban_job_id, :level, :message, :logged_at])
-    |> validate_inclusion(:level, ["info", "warn", "error"])
+    |> validate_inclusion(:level, ["info", "success", "warn", "error"])
   end
 end

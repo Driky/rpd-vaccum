@@ -36,6 +36,13 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContent do
         word_count: word_count
       })
 
+    WorkerHelper.log(
+      job_id,
+      "success",
+      "[Chapter #{chapter_number}] Saved to catalog",
+      coordinator_job_id
+    )
+
     WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok

@@ -2,11 +2,12 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContentTest do
   use RpdReader.DataCase, async: false
   use Oban.Testing, repo: RpdReader.Repo
 
+  import Ecto.Query
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Catalog
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.StoreChapterContent
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -62,6 +63,33 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContentTest do
 
     test "is configured with max_attempts: 1" do
       assert StoreChapterContent.__opts__()[:max_attempts] == 1
+    end
+
+    test "logs saved message at success level" do
+      series = series_fixture(%{slug: "store-chapter-content-log"})
+      parsed = insert_pipeline_rows(series, "Three words here.")
+
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "chapter_number" => 1,
+          "parsed_result_id" => parsed.id
+        }
+      }
+
+      :ok = StoreChapterContent.perform(job)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert log.message == "[Chapter 1] Saved to catalog"
     end
 
     test "broadcasts :completed to coordinator topic on success (15.6)" do

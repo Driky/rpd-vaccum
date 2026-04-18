@@ -82,5 +82,44 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContentTest do
 
       assert_received {:scrape_log, ^job_id, %{message: _}}
     end
+
+    test "ParseChapterContent job includes coordinator_job_id", %{series: series} do
+      coordinator_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: Map.put(job_args(series), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = FetchChapterContent.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.ParseChapterContent,
+        args: %{"coordinator_job_id" => coordinator_id}
+      )
+    end
+
+    test "records lineage FetchChapterContent → ParseChapterContent", %{series: series} do
+      parent_job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: parent_job_id,
+        args: job_args(series)
+      }
+
+      :ok = FetchChapterContent.perform(job)
+
+      [child_job] = all_enqueued(worker: RpdReader.Scrapper.Workers.ParseChapterContent)
+
+      lineage_count =
+        Repo.one(
+          from(l in "scrape_job_lineage",
+            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job.id,
+            select: count()
+          )
+        )
+
+      assert lineage_count == 1
+    end
   end
 end

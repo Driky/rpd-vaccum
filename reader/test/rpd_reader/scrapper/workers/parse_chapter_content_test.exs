@@ -6,7 +6,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterContentTest do
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.ParseChapterContent
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -64,6 +64,58 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterContentTest do
 
     test "is configured with max_attempts: 1" do
       assert ParseChapterContent.__opts__()[:max_attempts] == 1
+    end
+
+    test "StoreChapterContent job includes coordinator_job_id", %{series: series, raw: raw} do
+      coordinator_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: Map.put(job_args(series, raw), "coordinator_job_id", coordinator_id)
+      }
+
+      :ok = ParseChapterContent.perform(job)
+
+      assert_enqueued(
+        worker: RpdReader.Scrapper.Workers.StoreChapterContent,
+        args: %{"coordinator_job_id" => coordinator_id}
+      )
+    end
+
+    test "records lineage ParseChapterContent → StoreChapterContent", %{series: series, raw: raw} do
+      parent_job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: parent_job_id, args: job_args(series, raw)}
+
+      :ok = ParseChapterContent.perform(job)
+
+      [child_job] = all_enqueued(worker: RpdReader.Scrapper.Workers.StoreChapterContent)
+
+      lineage_count =
+        Repo.one(
+          from(l in "scrape_job_lineage",
+            where: l.parent_job_id == ^parent_job_id and l.child_job_id == ^child_job.id,
+            select: count()
+          )
+        )
+
+      assert lineage_count == 1
+    end
+
+    test "logs parsed message at success level", %{series: series, raw: raw} do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      :ok = ParseChapterContent.perform(job)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert log.message =~ "[Chapter 1] Parsed"
+      assert log.message =~ "words"
     end
   end
 end

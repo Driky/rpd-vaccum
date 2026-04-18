@@ -25,7 +25,7 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContent do
     WorkerHelper.log(
       job_id,
       "info",
-      "Fetching chapter #{chapter_number} from #{chapter_url}",
+      "[Chapter #{chapter_number}] Fetching from #{chapter_url}",
       coordinator_job_id
     )
 
@@ -48,23 +48,32 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContent do
         WorkerHelper.log(
           job_id,
           "info",
-          "Raw chapter content stored (id=#{raw.id})",
+          "[Chapter #{chapter_number}] Raw stored (id=#{raw.id})",
           coordinator_job_id
         )
 
-        {:ok, _} =
+        {:ok, parse_job} =
           RpdReader.Scrapper.Workers.ParseChapterContent.new(%{
             "series_id" => series_id,
             "chapter_number" => chapter_number,
             "chapter_title" => chapter_title,
-            "raw_result_id" => raw.id
+            "raw_result_id" => raw.id,
+            "coordinator_job_id" => coordinator_job_id
           })
           |> Oban.insert()
+
+        WorkerHelper.record_lineage(job_id, parse_job.id)
 
         :ok
 
       {:error, reason} ->
-        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}", coordinator_job_id)
+        WorkerHelper.log(
+          job_id,
+          "error",
+          "[Chapter #{chapter_number}] Fetch failed: #{inspect(reason)}",
+          coordinator_job_id
+        )
+
         {:error, reason}
     end
   end

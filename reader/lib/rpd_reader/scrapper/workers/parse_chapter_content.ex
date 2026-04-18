@@ -11,6 +11,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterContent do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.WorkerHelper
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
@@ -18,11 +19,14 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterContent do
     chapter_number = args["chapter_number"]
     chapter_title = args["chapter_title"]
     raw_result_id = args["raw_result_id"]
+    coordinator_job_id = args["coordinator_job_id"]
 
     raw = Repo.get!(ScrapeRawResult, raw_result_id)
     adapter_module = raw.adapter_module |> String.to_existing_atom()
 
     {:ok, content} = adapter_module.parse_chapter_content(raw.raw_data)
+
+    word_count = content |> String.split() |> length()
 
     {:ok, parsed} =
       %ScrapeParsedResult{}
@@ -34,14 +38,24 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterContent do
       })
       |> Repo.insert()
 
-    {:ok, _} =
+    WorkerHelper.log(
+      job_id,
+      "success",
+      "[Chapter #{chapter_number}] Parsed (#{word_count} words)",
+      coordinator_job_id
+    )
+
+    {:ok, store_job} =
       RpdReader.Scrapper.Workers.StoreChapterContent.new(%{
         "series_id" => series_id,
         "chapter_number" => chapter_number,
         "chapter_title" => chapter_title,
-        "parsed_result_id" => parsed.id
+        "parsed_result_id" => parsed.id,
+        "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
+
+    WorkerHelper.record_lineage(job_id, store_job.id)
 
     :ok
   end
