@@ -37,6 +37,13 @@ defmodule RpdReader.Scrapper.Workers.StoreCover do
     {:ok, _} =
       Catalog.upsert_series(%{slug: series.slug, title: series.title, synopsis: series.synopsis})
 
+    WorkerHelper.log(
+      job_id,
+      "success",
+      "[Cover] Written to #{cover_path}",
+      coordinator_job_id
+    )
+
     WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
     :ok

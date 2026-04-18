@@ -24,6 +24,15 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMeta do
 
     {:ok, parsed_data} = adapter_module.parse_series_meta(raw.raw_data)
 
+    title = parsed_data[:title] || "(unknown)"
+
+    WorkerHelper.log(
+      job_id,
+      "success",
+      "[Series meta] Parsed — \"#{title}\"",
+      coordinator_job_id
+    )
+
     {:ok, parsed} =
       %ScrapeParsedResult{}
       |> ScrapeParsedResult.changeset(%{

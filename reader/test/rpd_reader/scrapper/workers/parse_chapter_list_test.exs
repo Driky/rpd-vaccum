@@ -6,7 +6,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterListTest do
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.ParseChapterList
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -92,6 +92,23 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterListTest do
       :ok = ParseChapterList.perform(job)
 
       assert_receive {:job_state, ^job_id, :completed}
+    end
+
+    test "logs parsed chapter count at success level", %{series: series, raw: raw} do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      :ok = ParseChapterList.perform(job)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert log.message =~ "[Chapter list] Parsed"
+      assert log.message =~ "chapters"
     end
 
     test "records lineage edge ParseChapterList → SpawnChapterFetch", %{series: series, raw: raw} do

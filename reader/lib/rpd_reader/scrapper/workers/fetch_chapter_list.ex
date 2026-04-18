@@ -23,7 +23,7 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
     WorkerHelper.log(
       job_id,
       "info",
-      "Fetching chapter list from #{series_url}",
+      "[Chapter list] Fetching from #{series_url}",
       coordinator_job_id
     )
 
@@ -45,7 +45,7 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
         WorkerHelper.log(
           job_id,
           "info",
-          "Raw chapter list stored (id=#{raw.id})",
+          "[Chapter list] Raw stored (id=#{raw.id})",
           coordinator_job_id
         )
 
@@ -63,7 +63,13 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
         :ok
 
       {:error, reason} ->
-        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}", coordinator_job_id)
+        WorkerHelper.log(
+          job_id,
+          "error",
+          "[Chapter list] Fetch failed: #{inspect(reason)}",
+          coordinator_job_id
+        )
+
         WorkerHelper.broadcast_state(job_id, :discarded, coordinator_job_id)
         {:error, reason}
     end

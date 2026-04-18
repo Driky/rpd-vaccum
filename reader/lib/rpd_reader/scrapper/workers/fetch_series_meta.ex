@@ -23,7 +23,7 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMeta do
     WorkerHelper.log(
       job_id,
       "info",
-      "Fetching series meta from #{series_url}",
+      "[Series meta] Fetching from #{series_url}",
       coordinator_job_id
     )
 
@@ -42,7 +42,12 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMeta do
           })
           |> Repo.insert()
 
-        WorkerHelper.log(job_id, "info", "Raw result stored (id=#{raw.id})", coordinator_job_id)
+        WorkerHelper.log(
+          job_id,
+          "info",
+          "[Series meta] Raw stored (id=#{raw.id})",
+          coordinator_job_id
+        )
 
         {:ok, parse_job} =
           RpdReader.Scrapper.Workers.ParseSeriesMeta.new(%{
@@ -58,7 +63,13 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMeta do
         :ok
 
       {:error, reason} ->
-        WorkerHelper.log(job_id, "error", "Fetch failed: #{inspect(reason)}", coordinator_job_id)
+        WorkerHelper.log(
+          job_id,
+          "error",
+          "[Series meta] Fetch failed: #{inspect(reason)}",
+          coordinator_job_id
+        )
+
         WorkerHelper.broadcast_state(job_id, :discarded, coordinator_job_id)
         {:error, reason}
     end

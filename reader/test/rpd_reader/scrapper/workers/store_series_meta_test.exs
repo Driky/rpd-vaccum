@@ -7,7 +7,7 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMetaTest do
 
   alias RpdReader.Catalog.{Genre, Series}
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.StoreSeriesMeta
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -309,6 +309,29 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMetaTest do
         )
 
       assert genre_names_2 == ["Action"]
+    end
+
+    test "logs stored message at success level" do
+      series = series_fixture(%{slug: "store-series-meta-log"})
+      parsed = insert_pipeline_rows(series, %{"title" => "Log Test Series"})
+
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{"series_id" => series.id, "parsed_result_id" => parsed.id}
+      }
+
+      :ok = StoreSeriesMeta.perform(job)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert log.message == "[Series meta] Stored to catalog"
     end
 
     test "broadcasts :completed to coordinator topic on success (15.6)" do

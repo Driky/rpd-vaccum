@@ -20,7 +20,7 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
     adapter_module = args["adapter_module"] |> String.to_existing_atom()
     coordinator_job_id = args["coordinator_job_id"]
 
-    WorkerHelper.log(job_id, "info", "Fetching cover from #{cover_url}", coordinator_job_id)
+    WorkerHelper.log(job_id, "info", "[Cover] Fetching from #{cover_url}", coordinator_job_id)
 
     case adapter_module.fetch_cover(cover_url) do
       {:ok, bytes, ext} ->
@@ -37,10 +37,12 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
           })
           |> Repo.insert()
 
+        kb = div(byte_size(bytes), 1024)
+
         WorkerHelper.log(
           job_id,
           "info",
-          "Cover bytes stored (id=#{raw.id}, ext=#{ext})",
+          "[Cover] Stored (id=#{raw.id}, ext=#{ext}, #{kb} KB)",
           coordinator_job_id
         )
 
@@ -61,7 +63,7 @@ defmodule RpdReader.Scrapper.Workers.FetchCover do
         WorkerHelper.log(
           job_id,
           "error",
-          "Cover fetch failed: #{inspect(reason)}",
+          "[Cover] Fetch failed: #{inspect(reason)}",
           coordinator_job_id
         )
 

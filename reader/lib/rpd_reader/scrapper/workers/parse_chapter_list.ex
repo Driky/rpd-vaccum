@@ -24,6 +24,13 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterList do
 
     {:ok, chapter_list} = adapter_module.parse_chapter_list(raw.raw_data)
 
+    WorkerHelper.log(
+      job_id,
+      "success",
+      "[Chapter list] Parsed #{length(chapter_list)} chapters",
+      coordinator_job_id
+    )
+
     # Wrap list in a map (Ecto :map type doesn't accept plain lists)
     parsed_list = Enum.map(chapter_list, &stringify_keys/1)
 

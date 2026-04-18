@@ -2,10 +2,11 @@ defmodule RpdReader.Scrapper.Workers.StoreCoverTest do
   use RpdReader.DataCase, async: false
   use Oban.Testing, repo: RpdReader.Repo
 
+  import Ecto.Query
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.ScrapeRawResult
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.StoreCover
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -61,6 +62,26 @@ defmodule RpdReader.Scrapper.Workers.StoreCoverTest do
 
       series_dir = Path.join(@chapters_dir, series.slug)
       on_exit(fn -> File.rm_rf(series_dir) end)
+    end
+
+    test "logs written path at success level", %{series: series, raw: raw} do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      :ok = StoreCover.perform(job)
+
+      series_dir = Path.join(@chapters_dir, series.slug)
+      on_exit(fn -> File.rm_rf(series_dir) end)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert log.message =~ "[Cover] Written to"
+      assert log.message =~ "cover.jpg"
     end
 
     test "broadcasts :completed to coordinator topic on success (15.6)", %{

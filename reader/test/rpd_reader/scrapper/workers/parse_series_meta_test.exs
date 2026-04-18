@@ -6,7 +6,7 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMetaTest do
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.ParseSeriesMeta
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -105,6 +105,22 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMetaTest do
       :ok = ParseSeriesMeta.perform(job)
 
       assert_receive {:job_state, ^job_id, :completed}
+    end
+
+    test "logs parsed title at success level", %{series: series, raw: raw} do
+      job_id = System.unique_integer([:positive])
+      job = %Oban.Job{id: job_id, args: job_args(series, raw)}
+
+      :ok = ParseSeriesMeta.perform(job)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert log.message =~ "[Series meta] Parsed"
     end
 
     test "records lineage edge ParseSeriesMeta → StoreSeriesMeta", %{series: series, raw: raw} do
