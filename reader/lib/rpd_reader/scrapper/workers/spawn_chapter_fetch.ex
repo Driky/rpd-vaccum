@@ -43,6 +43,13 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
 
     missing = chapters |> Enum.reject(fn c -> c["chapter_number"] in existing_numbers end)
 
+    WorkerHelper.log(
+      job_id,
+      "info",
+      "[Chapters] #{length(missing)} new, #{length(existing_numbers)} already exist — spawning #{length(missing)} jobs",
+      coordinator_job_id
+    )
+
     Enum.each(missing, fn chapter ->
       {:ok, oban_job} =
         if Map.has_key?(chapter, "content") do
@@ -84,23 +91,26 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
           integer() | nil
         ) :: {:ok, Oban.Job.t()}
   defp store_chapter_inline(
-         _parent_job_id,
+         parent_job_id,
          series_id,
          chapter,
          adapter_module,
          coordinator_job_id
        ) do
     now = DateTime.utc_now()
+    chapter_number = chapter["chapter_number"]
+    content = chapter["content"]
+    word_count = content |> String.split() |> length()
 
     {:ok, raw} =
       %ScrapeRawResult{}
       |> ScrapeRawResult.changeset(%{
         artifact_type: "chapter_content",
         series_id: series_id,
-        chapter_number: chapter["chapter_number"],
+        chapter_number: chapter_number,
         adapter_module: adapter_module,
         url: chapter["url"],
-        raw_data: chapter["content"],
+        raw_data: content,
         fetched_at: now
       })
       |> Repo.insert()
@@ -109,14 +119,21 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
       %ScrapeParsedResult{}
       |> ScrapeParsedResult.changeset(%{
         raw_result_id: raw.id,
-        parsed_data: %{"content" => chapter["content"]},
+        parsed_data: %{"content" => content},
         parsed_at: now
       })
       |> Repo.insert()
 
+    WorkerHelper.log(
+      parent_job_id,
+      "success",
+      "[Chapter #{chapter_number}] Stored inline (#{word_count} words)",
+      coordinator_job_id
+    )
+
     StoreChapterContent.new(%{
       "series_id" => series_id,
-      "chapter_number" => chapter["chapter_number"],
+      "chapter_number" => chapter_number,
       "chapter_title" => chapter["title"],
       "parsed_result_id" => parsed.id,
       "coordinator_job_id" => coordinator_job_id

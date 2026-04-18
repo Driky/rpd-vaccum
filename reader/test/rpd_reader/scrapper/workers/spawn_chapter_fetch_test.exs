@@ -6,7 +6,7 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.{FetchChapterContent, SpawnChapterFetch, StoreChapterContent}
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
@@ -238,6 +238,79 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
         worker: FetchChapterContent,
         args: %{"coordinator_job_id" => coordinator_id}
       )
+    end
+
+    test "logs summary of new vs existing chapters at info level" do
+      series = series_fixture(%{slug: "spawn-summary-log"})
+      chapters = Enum.map(1..3, &chapter_list_entry/1)
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      # Pre-insert raw for chapter 1 (so it's "existing")
+      Repo.insert!(%ScrapeRawResult{
+        oban_job_id: System.unique_integer([:positive]),
+        artifact_type: "chapter_content",
+        series_id: series.id,
+        chapter_number: 1,
+        adapter_module: @test_adapter,
+        url: "https://example.com/chapter-1",
+        raw_data: "content",
+        fetched_at: DateTime.utc_now()
+      })
+
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      log =
+        Repo.one!(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "info"
+          )
+        )
+
+      assert log.message =~ "[Chapters]"
+      assert log.message =~ "2 new"
+      assert log.message =~ "1 already exist"
+    end
+
+    test "logs per-chapter inline store at success level" do
+      series = series_fixture(%{slug: "spawn-inline-log"})
+      content = "Once upon a time there was a story."
+      chapters = [chapter_list_entry_with_content(1, content)]
+      parsed = insert_parsed_chapter_list(series, chapters)
+
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "parsed_result_id" => parsed.id,
+          "adapter_module" => @test_adapter
+        }
+      }
+
+      :ok = SpawnChapterFetch.perform(job)
+
+      logs =
+        Repo.all(
+          from(l in ScrapeJobLog,
+            where: l.oban_job_id == ^job_id and l.level == "success"
+          )
+        )
+
+      assert Enum.any?(logs, fn l ->
+               l.message =~ "[Chapter 1] Stored inline" and l.message =~ "words"
+             end)
     end
 
     test "broadcasts :completed to coordinator topic on success (15.6)" do
