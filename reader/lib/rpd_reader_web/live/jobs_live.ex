@@ -117,18 +117,25 @@ defmodule RpdReaderWeb.JobsLive do
         </div>
 
         <%= if @live_action == :index do %>
-          {render_list(assigns)}
+          <.job_list jobs={@jobs} />
         <% else %>
-          {render_detail(assigns)}
+          <.job_detail
+            job={@job}
+            job_state={@job_state}
+            job_logs={@job_logs}
+            child_jobs={@child_jobs}
+          />
         <% end %>
       </div>
     </div>
     """
   end
 
-  # ── Private rendering helpers ─────────────────────────────────────────────
+  # ── Function components ───────────────────────────────────────────────────
 
-  defp render_list(assigns) do
+  attr :jobs, :list, required: true
+
+  defp job_list(assigns) do
     ~H"""
     <%= if @jobs == [] do %>
       <div
@@ -184,7 +191,12 @@ defmodule RpdReaderWeb.JobsLive do
     """
   end
 
-  defp render_detail(assigns) do
+  attr :job, :any
+  attr :job_state, :any
+  attr :job_logs, :list, required: true
+  attr :child_jobs, :list, required: true
+
+  defp job_detail(assigns) do
     ~H"""
     <%= if is_nil(@job) do %>
       <div class="text-center" style="color: var(--reader-fg-muted)">Job not found.</div>
