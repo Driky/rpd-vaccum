@@ -1,6 +1,6 @@
 ## 1. Production Hotfix (Phase 1)
 
-- [ ] 1.1 Run `setval` on production to reset `users_tokens_id_seq` and `users_id_seq` — unblocks passkey login immediately
+- [x] 1.1 Run `setval` on production to reset `users_tokens_id_seq` and `users_id_seq` — unblocks passkey login immediately
 
 ## 2. Migration: users_tokens composite PK
 
