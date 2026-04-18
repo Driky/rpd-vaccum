@@ -22,6 +22,6 @@
 
 ## 4. Full regression check
 
-- [ ] 4.1 Run full test suite (`mix precommit`) and fix any regressions
-- [ ] 4.2 Run `mix ecto.migrate` locally — verify both migrations apply cleanly
-- [ ] 4.3 Commit `tasks.md` with final checkbox state
+- [x] 4.1 Run full test suite (`mix precommit`) and fix any regressions
+- [x] 4.2 Run `mix ecto.migrate` locally — verify both migrations apply cleanly
+- [x] 4.3 Commit `tasks.md` with final checkbox state
