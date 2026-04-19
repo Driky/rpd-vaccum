@@ -2,9 +2,11 @@ defmodule RpdReader.Scrapper.HttpClient do
   @moduledoc """
   HTTP client abstraction for the scrapper.
 
-  Supports two backends:
+  Supports three backends:
   - `:direct` — uses `Req` with a Chrome User-Agent header directly
   - `:flaresolverr` — routes through a FlareSolverr instance to bypass Cloudflare protection
+  - `:auto` — tries `:direct` first; falls back to `:flaresolverr` on 403, 503, or
+    connection-level errors; returns the error immediately for other HTTP errors (e.g. 404, 500)
   """
 
   @chrome_user_agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -55,6 +57,9 @@ defmodule RpdReader.Scrapper.HttpClient do
 
   - `:direct` — direct HTTP GET with Chrome User-Agent header
   - `:flaresolverr` — POST to FlareSolverr proxy (requires `FLARESOLVERR_URL` env var)
+  - `:auto` — tries `:direct` first; falls back to `:flaresolverr` on HTTP 403/503 or
+    connection-level errors; returns the error immediately for any other HTTP error (e.g.
+    404, 500) since FlareSolverr would not change the outcome
 
   ## Options
 
@@ -66,6 +71,22 @@ defmodule RpdReader.Scrapper.HttpClient do
   """
   @spec get(atom(), String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
   def get(backend, url, opts \\ [])
+
+  def get(:auto, url, opts) do
+    case get(:direct, url, opts) do
+      {:ok, body} ->
+        {:ok, body}
+
+      {:error, {:http_error, status}} when status in [403, 503] ->
+        get(:flaresolverr, url, opts)
+
+      {:error, {:http_error, _}} = error ->
+        error
+
+      {:error, _} ->
+        get(:flaresolverr, url, opts)
+    end
+  end
 
   def get(:direct, url, opts) do
     req_options = Keyword.get(opts, :req_options, [])
