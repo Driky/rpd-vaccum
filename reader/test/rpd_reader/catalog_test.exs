@@ -399,6 +399,66 @@ defmodule RpdReader.CatalogTest do
     end
   end
 
+  # ── list_chapters_with_gaps/1 ─────────────────────────────────────────────
+
+  describe "list_chapters_with_gaps/1" do
+    test "returns empty list for series with no chapters" do
+      series_fixture(%{slug: "gaps-empty", format: "flat"})
+      assert Catalog.list_chapters_with_gaps("gaps-empty") == []
+    end
+
+    test "returns empty list for unknown series" do
+      assert Catalog.list_chapters_with_gaps("nonexistent-gaps") == []
+    end
+
+    test "flat series with no gap matches list_chapters/1" do
+      series = series_fixture(%{slug: "gaps-no-gap", format: "flat"})
+      chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
+      chapter_fixture(series, %{global_number: 3, title: "Ch 3"})
+
+      assert Catalog.list_chapters_with_gaps("gaps-no-gap") == Catalog.list_chapters("gaps-no-gap")
+    end
+
+    test "flat series with gap returns placeholder at correct position" do
+      series = series_fixture(%{slug: "gaps-with-gap", format: "flat"})
+      chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
+      chapter_fixture(series, %{global_number: 4, title: "Ch 4"})
+
+      result = Catalog.list_chapters_with_gaps("gaps-with-gap")
+      numbers = Enum.map(result, & &1.number)
+      assert numbers == [1, 2, 3, 4]
+
+      placeholder = Enum.at(result, 2)
+      assert placeholder == %{missing: true, number: 3}
+    end
+
+    test "placeholder is non-interactable: has missing: true and number only" do
+      series = series_fixture(%{slug: "gaps-placeholder", format: "flat"})
+      chapter_fixture(series, %{global_number: 1, title: "Ch 1"})
+      chapter_fixture(series, %{global_number: 3, title: "Ch 3"})
+
+      result = Catalog.list_chapters_with_gaps("gaps-placeholder")
+      [_ch1, placeholder, _ch3] = result
+
+      assert placeholder.missing == true
+      assert placeholder.number == 2
+      refute Map.has_key?(placeholder, :id)
+      refute Map.has_key?(placeholder, :title)
+    end
+
+    test "volumed series returns same as list_chapters/1" do
+      series = series_fixture(%{slug: "gaps-volumed", format: "volumed"})
+      {:ok, vol} = Catalog.create_volume(series, %{number: 1, title: "Vol 1"})
+      chapter_fixture(series, %{volume_id: vol.id, volume_number: 1, title: "V1C1"})
+      chapter_fixture(series, %{volume_id: vol.id, volume_number: 3, title: "V1C3"})
+
+      assert Catalog.list_chapters_with_gaps("gaps-volumed") ==
+               Catalog.list_chapters("gaps-volumed")
+    end
+  end
+
   # ── get_chapter/2 and get_chapter/3 ─────────────────────────────────────────────────────────
 
   describe "get_chapter/2 (flat series)" do
