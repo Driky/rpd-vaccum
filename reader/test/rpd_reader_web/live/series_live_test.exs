@@ -455,4 +455,66 @@ defmodule RpdReaderWeb.SeriesLiveTest do
       assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == nil
     end
   end
+
+  # ── Missing chapter placeholders ───────────────────────────────────────────
+
+  describe "SeriesLive :show — missing chapter placeholders" do
+    setup %{conn: conn} do
+      user = user_fixture()
+      conn = log_in_user(conn, user)
+      series = flat_series_fixture("placeholder-#{System.unique_integer([:positive])}")
+      %{conn: conn, user: user, series: series}
+    end
+
+    test "placeholder row is rendered at gap position", %{conn: conn, series: series} do
+      flat_chapter_fixture(series, 1)
+      flat_chapter_fixture(series, 2)
+      flat_chapter_fixture(series, 4)
+
+      {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert html =~ "Missing"
+    end
+
+    test "placeholder row has no navigation link", %{conn: conn, series: series} do
+      flat_chapter_fixture(series, 1)
+      flat_chapter_fixture(series, 3)
+
+      {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert html =~ "Missing"
+      refute html =~ ~r|href="[^"]*#{series.slug}/2"|
+    end
+
+    test "real chapters before and after gap remain navigable", %{conn: conn, series: series} do
+      flat_chapter_fixture(series, 1)
+      flat_chapter_fixture(series, 3)
+
+      {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert html =~ ~r|href="[^"]*#{series.slug}/1"|
+      assert html =~ ~r|href="[^"]*#{series.slug}/3"|
+    end
+
+    test "placeholder has no read toggle button", %{conn: conn, series: series} do
+      flat_chapter_fixture(series, 1)
+      flat_chapter_fixture(series, 3)
+
+      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert has_element?(lv, "[phx-click='toggle_read']")
+
+      toggle_buttons = lv |> render() |> Floki.parse_document!() |> Floki.find("[phx-click='toggle_read']")
+      assert length(toggle_buttons) == 2
+    end
+
+    test "placeholder is visible to non-admin users", %{conn: conn, series: series} do
+      flat_chapter_fixture(series, 1)
+      flat_chapter_fixture(series, 3)
+
+      {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
+
+      assert html =~ "Missing"
+    end
+  end
 end
