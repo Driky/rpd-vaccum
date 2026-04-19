@@ -17,6 +17,8 @@ SHALL be retained indefinitely until the job is retried or manually dismissed.
 - **THEN** `scrape_job_logs` rows older than 7 days for `completed` jobs are deleted; rows
   for `discarded` jobs are untouched
 
+## ADDED Requirements
+
 ### Requirement: FetchChapterContent propagates coordinator_job_id to the parse/store chain
 `FetchChapterContent` SHALL include `coordinator_job_id` in the args of the
 `ParseChapterContent` job it enqueues, and SHALL call `WorkerHelper.record_lineage/2` to
