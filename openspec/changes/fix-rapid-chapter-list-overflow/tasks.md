@@ -7,13 +7,13 @@
 
 ## 2. Chapter list: strip content from query and parse output
 
-- [ ] 2.1 Write test: `fetch_chapter_list` second call `select` does not contain `content`
-- [ ] 2.2 Change `fetch_chapter_list` chapters URL from `select=*` to `select=title,slug,chapter_number,free_at`
-- [ ] 2.3 Write test: `parse_chapter_list` output maps do NOT contain `content` key
-- [ ] 2.4 Remove `content: ch["content"]` from `parse_chapter_list` output map
-- [ ] 2.5 Update existing test `"includes content field in returned map"` → `"does not include content field in returned map"`
-- [ ] 2.6 Update existing test `"each chapter has required fields"` — remove `content` assertion
-- [ ] 2.7 Run `mix precommit` — green
+- [x] 2.1 Write test: `fetch_chapter_list` second call `select` does not contain `content`
+- [x] 2.2 Change `fetch_chapter_list` chapters URL from `select=*` to `select=title,slug,chapter_number,free_at`
+- [x] 2.3 Write test: `parse_chapter_list` output maps do NOT contain `content` key
+- [x] 2.4 Remove `content: ch["content"]` from `parse_chapter_list` output map
+- [x] 2.5 Update existing test `"includes content field in returned map"` → `"does not include content field in returned map"`
+- [x] 2.6 Update existing test `"each chapter has required fields"` — remove `content` assertion
+- [x] 2.7 Run `mix precommit` — green
 
 ## 3. Chapter content: per-chapter PostgREST fetch
 
