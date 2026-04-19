@@ -4,7 +4,7 @@ defmodule RpdReader.Scrapper.JobQueriesTest do
   alias RpdReader.Catalog.{Chapter, Series}
   alias RpdReader.Repo
   alias RpdReader.Scrapper.JobQueries
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeParsedResult, ScrapeRawResult}
 
   defp insert_series do
     slug = "test-series-#{System.unique_integer([:positive])}"
@@ -24,7 +24,11 @@ defmodule RpdReader.Scrapper.JobQueriesTest do
     )
   end
 
-  defp insert_raw_result(series_id, chapter_number, adapter \\ "RpdReader.Scrapper.Adapters.Rapid") do
+  defp insert_raw_result(
+         series_id,
+         chapter_number,
+         adapter \\ "RpdReader.Scrapper.Adapters.Rapid"
+       ) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     Repo.insert!(

@@ -18,7 +18,7 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   alias RpdReader.Catalog
   alias RpdReader.Scrapper.JobQueries
-  alias RpdReader.Scrapper.Workers.{FetchChapterContent, ScrapeSeriesPage}
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, ParseChapterContent, ScrapeSeriesPage}
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
@@ -152,6 +152,31 @@ defmodule RpdReaderWeb.ScrapperLive do
         {:ok, job_args} ->
           Enum.each(job_args, fn args -> FetchChapterContent.new(args) |> Oban.insert() end)
           put_flash(socket, :info, "Enqueued #{length(job_args)} fetch job(s)")
+      end
+
+    {:noreply, socket}
+  end
+
+  @impl Phoenix.LiveView
+  def handle_event("reparse_from_raw", %{"series-id" => series_id_str}, socket) do
+    series_id = String.to_integer(series_id_str)
+    chapters = JobQueries.find_chapters_needing_reparse(series_id)
+
+    socket =
+      if chapters == [] do
+        put_flash(socket, :info, "No chapters to re-parse")
+      else
+        Enum.each(chapters, fn ch ->
+          ParseChapterContent.new(%{
+            "raw_result_id" => ch.raw_result_id,
+            "series_id" => ch.series_id,
+            "chapter_number" => ch.chapter_number,
+            "chapter_title" => ch.chapter_title
+          })
+          |> Oban.insert()
+        end)
+
+        put_flash(socket, :info, "Enqueued #{length(chapters)} re-parse job(s)")
       end
 
     {:noreply, socket}
@@ -479,15 +504,16 @@ defmodule RpdReaderWeb.ScrapperLive do
           </button>
         <% end %>
 
-        <%!-- Re-parse button — disabled when no raw data --%>
-        <% re_parse_enabled =
-          @series.chapter_count > 0 and @series.missing_raw_count < @series.chapter_count %>
+        <%!-- Re-parse button — enabled when there are raw chapters without catalog entries --%>
+        <% re_parse_enabled = @series.reparse_count > 0 %>
         <button
+          phx-click="reparse_from_raw"
+          phx-value-series-id={@series.id}
           disabled={not re_parse_enabled or @scrape_status == :running}
           title={
             if not re_parse_enabled,
-              do: "No raw data — re-fetch required",
-              else: "Re-parse chapters from raw data"
+              do: "No chapters to re-parse",
+              else: "Re-parse #{@series.reparse_count} chapter(s) from raw data"
           }
           class="text-sm px-3 py-1.5 rounded text-left disabled:opacity-50 disabled:cursor-not-allowed"
           style="background-color: var(--reader-border); color: var(--reader-fg)"

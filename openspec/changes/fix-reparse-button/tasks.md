@@ -15,7 +15,7 @@
 
 ## 3. ScrapperLive — wire up the button
 
-- [ ] 3.1 Add `phx-click="reparse_from_raw"` and `phx-value-series-id={@series.id}` to the Re-parse button in `series_card_controls`
-- [ ] 3.2 Update the `re_parse_enabled` condition to `@series.reparse_count > 0`
-- [ ] 3.3 Add `handle_event("reparse_from_raw", %{"series-id" => series_id_str}, socket)` — parse id, call `JobQueries.find_chapters_needing_reparse/1`, enqueue one `ParseChapterContent` job per result, show flash info with count
-- [ ] 3.4 Handle empty result: show flash info "No chapters to re-parse" instead of enqueueing
+- [x] 3.1 Add `phx-click="reparse_from_raw"` and `phx-value-series-id={@series.id}` to the Re-parse button in `series_card_controls`
+- [x] 3.2 Update the `re_parse_enabled` condition to `@series.reparse_count > 0`
+- [x] 3.3 Add `handle_event("reparse_from_raw", %{"series-id" => series_id_str}, socket)` — parse id, call `JobQueries.find_chapters_needing_reparse/1`, enqueue one `ParseChapterContent` job per result, show flash info with count
+- [x] 3.4 Handle empty result: show flash info "No chapters to re-parse" instead of enqueueing
