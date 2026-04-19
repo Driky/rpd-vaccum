@@ -15,10 +15,10 @@
 
 ## 3. Series show page — placeholder rows and redesign
 
-- [ ] 3.1 Replace `Catalog.list_chapters/1` with `Catalog.list_chapters_with_gaps/1` in `assign_chapter_list/2` in `SeriesShowLive`
-- [ ] 3.2 Update the chapter list template to pattern-match on `Map.get(chapter, :missing)` — render non-interactable placeholder row (grayed label, chapter number, "Missing" indicator, no link, no read toggle, no delete button) for placeholders
+- [x] 3.1 Replace `Catalog.list_chapters/1` with `Catalog.list_chapters_with_gaps/1` in `assign_chapter_list/2` in `SeriesShowLive`
+- [x] 3.2 Update the chapter list template to pattern-match on `Map.get(chapter, :missing)` — render non-interactable placeholder row (grayed label, chapter number, "Missing" indicator, no link, no read toggle, no delete button) for placeholders
 - [ ] 3.3 Apply chapter list page visual redesign using the `frontend-design` skill — improve typography, read-state differentiation, spacing, and placeholder styling; preserve all existing interactivity
-- [ ] 3.4 Write tests: series with gap renders placeholder row at correct position; placeholder has no link; real chapters before and after gap remain interactive
+- [x] 3.4 Write tests: series with gap renders placeholder row at correct position; placeholder has no link; real chapters before and after gap remain interactive
 
 ## 4. Series management page — red badge
 
