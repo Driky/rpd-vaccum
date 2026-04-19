@@ -476,6 +476,93 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
     end
   end
 
+  # ── fetch_chapter_content/1 ────────────────────────────────────────────────
+
+  describe "fetch_chapter_content/1" do
+    setup do
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+      on_exit(fn -> System.delete_env("FLARESOLVERR_URL") end)
+      :ok
+    end
+
+    test "calls PostgREST chapters endpoint with slug from URL path" do
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:request, conn.method, conn.request_path, conn.query_string})
+        Plug.Conn.send_resp(conn, 200, ~s([{"content":"chapter text"}]))
+      end
+
+      Rapid.fetch_chapter_content("https://example.com/series/my-series/ptdsek5",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:request, "GET", path, query_string}
+      assert path =~ "/api/db/rest/v1/chapters"
+      assert query_string =~ "slug=eq.ptdsek5"
+      assert query_string =~ "select=content"
+    end
+
+    test "includes apikey header in direct request" do
+      test_pid = self()
+
+      plug = fn conn ->
+        send(test_pid, {:headers, conn.req_headers})
+        Plug.Conn.send_resp(conn, 200, ~s([{"content":"text"}]))
+      end
+
+      Rapid.fetch_chapter_content("https://example.com/series/my-series/ptdsek5",
+        req_options: [plug: plug]
+      )
+
+      assert_received {:headers, headers}
+      assert Enum.any?(headers, fn {k, v} -> k == "apikey" && v == "anon_placeholder" end)
+    end
+
+    test "falls back to FlareSolverr via :auto backend when direct returns 403" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+        send(test_pid, {:call, n, conn.method})
+
+        if n == 1 do
+          Plug.Conn.send_resp(conn, 403, "Forbidden")
+        else
+          response =
+            Jason.encode!(%{
+              "solution" => %{"response" => ~s([{"content":"via flaresolverr"}])}
+            })
+
+          Plug.Conn.send_resp(conn, 200, response)
+        end
+      end
+
+      assert {:ok, _body} =
+               Rapid.fetch_chapter_content("https://example.com/series/my-series/ptdsek5",
+                 req_options: [plug: plug]
+               )
+
+      assert_received {:call, 1, "GET"}
+      assert_received {:call, 2, "POST"}
+    end
+
+    test "returns raw JSON binary from response" do
+      plug = fn conn ->
+        Plug.Conn.send_resp(conn, 200, ~s([{"content":"chapter text here"}]))
+      end
+
+      assert {:ok, body} =
+               Rapid.fetch_chapter_content("https://example.com/series/my-series/ptdsek5",
+                 req_options: [plug: plug]
+               )
+
+      assert body == ~s([{"content":"chapter text here"}])
+    end
+  end
+
   # ── fetch_cover/1 (task 4.5) ───────────────────────────────────────────────
 
   describe "fetch_cover/1" do
