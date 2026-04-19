@@ -6,7 +6,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterContentTest do
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeParsedResult, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.ParseChapterContent
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"

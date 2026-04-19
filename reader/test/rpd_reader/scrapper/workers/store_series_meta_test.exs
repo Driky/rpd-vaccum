@@ -7,7 +7,7 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMetaTest do
 
   alias RpdReader.Catalog.{Genre, Series}
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeParsedResult, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.StoreSeriesMeta
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
