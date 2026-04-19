@@ -334,56 +334,30 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   defp add_series_modal(assigns) do
     ~H"""
-    <div
-      class="fixed inset-0 z-40 flex items-center justify-center p-4"
-      style="background-color: rgba(0,0,0,0.5)"
-    >
-      <div
-        class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-        phx-click-away="close_add_series"
-        style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
-      >
-        <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Series</h2>
-        <.form for={@add_series_form} id="add-series-form" phx-submit="create_series">
-          <div class="mb-4">
-            <.input
-              field={@add_series_form[:slug]}
-              type="text"
-              label="Slug"
-              placeholder="my-series-name"
-            />
-          </div>
-          <div class="mb-4">
-            <.input field={@add_series_form[:title]} type="text" label="Title" />
-          </div>
-          <div class="mb-6">
-            <.input
-              field={@add_series_form[:format]}
-              type="select"
-              label="Format"
-              options={[{"Flat (no volumes)", "flat"}, {"Volumed", "volumed"}]}
-            />
-          </div>
-          <div class="flex justify-end gap-3">
-            <button
-              type="button"
-              phx-click="close_add_series"
-              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
-              style="background-color: var(--reader-border); color: var(--reader-fg)"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
-              style="background-color: var(--reader-accent); color: #fff"
-            >
-              Create
-            </button>
-          </div>
-        </.form>
-      </div>
-    </div>
+    <.modal_shell title="Add Series" on_cancel="close_add_series">
+      <.form for={@add_series_form} id="add-series-form" phx-submit="create_series">
+        <div class="mb-4">
+          <.input
+            field={@add_series_form[:slug]}
+            type="text"
+            label="Slug"
+            placeholder="my-series-name"
+          />
+        </div>
+        <div class="mb-4">
+          <.input field={@add_series_form[:title]} type="text" label="Title" />
+        </div>
+        <div class="mb-6">
+          <.input
+            field={@add_series_form[:format]}
+            type="select"
+            label="Format"
+            options={[{"Flat (no volumes)", "flat"}, {"Volumed", "volumed"}]}
+          />
+        </div>
+        <.modal_footer on_cancel="close_add_series" submit_label="Create" />
+      </.form>
+    </.modal_shell>
     """
   end
 
@@ -391,48 +365,22 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   defp add_volume_modal(assigns) do
     ~H"""
-    <div
-      class="fixed inset-0 z-40 flex items-center justify-center p-4"
-      style="background-color: rgba(0,0,0,0.5)"
-    >
-      <div
-        class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-        phx-click-away="close_add_volume"
-        style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
-      >
-        <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Add Volume</h2>
-        <.form for={@add_volume_form} id="add-volume-form" phx-submit="create_volume">
-          <div class="mb-4">
-            <.input field={@add_volume_form[:number]} type="number" label="Volume Number" min="1" />
-          </div>
-          <div class="mb-6">
-            <.input
-              field={@add_volume_form[:title]}
-              type="text"
-              label="Title (optional)"
-              placeholder="Volume 1"
-            />
-          </div>
-          <div class="flex justify-end gap-3">
-            <button
-              type="button"
-              phx-click="close_add_volume"
-              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
-              style="background-color: var(--reader-border); color: var(--reader-fg)"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
-              style="background-color: var(--reader-accent); color: #fff"
-            >
-              Create
-            </button>
-          </div>
-        </.form>
-      </div>
-    </div>
+    <.modal_shell title="Add Volume" on_cancel="close_add_volume">
+      <.form for={@add_volume_form} id="add-volume-form" phx-submit="create_volume">
+        <div class="mb-4">
+          <.input field={@add_volume_form[:number]} type="number" label="Volume Number" min="1" />
+        </div>
+        <div class="mb-6">
+          <.input
+            field={@add_volume_form[:title]}
+            type="text"
+            label="Title (optional)"
+            placeholder="Volume 1"
+          />
+        </div>
+        <.modal_footer on_cancel="close_add_volume" submit_label="Create" />
+      </.form>
+    </.modal_shell>
     """
   end
 
@@ -441,43 +389,69 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   defp edit_series_modal(assigns) do
     ~H"""
+    <.modal_shell title="Edit Series" on_cancel="close_modal">
+      <.form for={@edit_form} phx-submit="save_edit" phx-change="edit_changed">
+        <div class="mb-4">
+          <.input field={@edit_form[:title]} type="text" label="Title" />
+        </div>
+        <div class="mb-6">
+          <.input field={@edit_form[:synopsis]} type="textarea" label="Synopsis" rows="5" />
+        </div>
+        <.modal_footer
+          on_cancel="close_modal"
+          submit_label="Save"
+          cancel_confirm={if @modal_dirty, do: "Discard unsaved changes?"}
+        />
+      </.form>
+    </.modal_shell>
+    """
+  end
+
+  slot :inner_block, required: true
+  attr :title, :string, required: true
+  attr :on_cancel, :string, required: true
+
+  defp modal_shell(assigns) do
+    ~H"""
     <div
       class="fixed inset-0 z-40 flex items-center justify-center p-4"
       style="background-color: rgba(0,0,0,0.5)"
     >
       <div
         class="w-full max-w-md rounded-xl p-6 shadow-2xl"
-        phx-click-away="close_modal"
+        phx-click-away={@on_cancel}
         style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
       >
-        <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">Edit Series</h2>
-        <.form for={@edit_form} phx-submit="save_edit" phx-change="edit_changed">
-          <div class="mb-4">
-            <.input field={@edit_form[:title]} type="text" label="Title" />
-          </div>
-          <div class="mb-6">
-            <.input field={@edit_form[:synopsis]} type="textarea" label="Synopsis" rows="5" />
-          </div>
-          <div class="flex justify-end gap-3">
-            <button
-              type="button"
-              phx-click="close_modal"
-              data-confirm={if @modal_dirty, do: "Discard unsaved changes?"}
-              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
-              style="background-color: var(--reader-border); color: var(--reader-fg)"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
-              style="background-color: var(--reader-accent); color: #fff"
-            >
-              Save
-            </button>
-          </div>
-        </.form>
+        <h2 class="text-lg font-semibold mb-5" style="color: var(--reader-fg)">{@title}</h2>
+        {render_slot(@inner_block)}
       </div>
+    </div>
+    """
+  end
+
+  attr :on_cancel, :string, required: true
+  attr :submit_label, :string, required: true
+  attr :cancel_confirm, :string, default: nil
+
+  defp modal_footer(assigns) do
+    ~H"""
+    <div class="flex justify-end gap-3">
+      <button
+        type="button"
+        phx-click={@on_cancel}
+        data-confirm={@cancel_confirm}
+        class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
+        style="background-color: var(--reader-border); color: var(--reader-fg)"
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80"
+        style="background-color: var(--reader-accent); color: #fff"
+      >
+        {@submit_label}
+      </button>
     </div>
     """
   end

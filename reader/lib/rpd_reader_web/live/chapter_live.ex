@@ -43,31 +43,8 @@ defmodule RpdReaderWeb.ChapterLive do
   @impl Phoenix.LiveView
   def handle_params(%{"series" => series_slug, "chapter" => chapter_str}, _uri, socket) do
     number = parse_number(chapter_str)
-    user = socket.assigns.current_scope.user
-
-    series_meta = Catalog.get_series_meta(series_slug)
-    series_id = if series_meta, do: series_meta.id, else: nil
-
     chapter = Catalog.get_chapter(series_slug, number)
-
-    is_read =
-      if chapter && series_id do
-        MapSet.member?(Reading.list_read_chapter_ids(user.id, series_id), chapter.id)
-      else
-        false
-      end
-
-    socket =
-      socket
-      |> assign(:series, series_slug)
-      |> assign(:series_id, series_id)
-      |> assign(:series_title, (series_meta && series_meta.title) || humanize(series_slug))
-      |> assign(:chapter, chapter)
-      |> assign(:is_read, is_read)
-      |> assign(:page_title, chapter_title(chapter, number))
-      |> preload_adjacent(series_slug, chapter && chapter.id)
-
-    {:noreply, socket}
+    {:noreply, assign_chapter(socket, series_slug, chapter, number)}
   end
 
   # ── handle_params: volumed series (/serie/:series/volume/:vol/chapter/:ch) ─
@@ -79,31 +56,8 @@ defmodule RpdReaderWeb.ChapterLive do
       ) do
     vol = parse_number(vol_str)
     ch = parse_number(ch_str)
-    user = socket.assigns.current_scope.user
-
-    series_meta = Catalog.get_series_meta(series_slug)
-    series_id = if series_meta, do: series_meta.id, else: nil
-
     chapter = Catalog.get_chapter(series_slug, vol, ch)
-
-    is_read =
-      if chapter && series_id do
-        MapSet.member?(Reading.list_read_chapter_ids(user.id, series_id), chapter.id)
-      else
-        false
-      end
-
-    socket =
-      socket
-      |> assign(:series, series_slug)
-      |> assign(:series_id, series_id)
-      |> assign(:series_title, (series_meta && series_meta.title) || humanize(series_slug))
-      |> assign(:chapter, chapter)
-      |> assign(:is_read, is_read)
-      |> assign(:page_title, chapter_title(chapter, ch))
-      |> preload_adjacent(series_slug, chapter && chapter.id)
-
-    {:noreply, socket}
+    {:noreply, assign_chapter(socket, series_slug, chapter, ch)}
   end
 
   # ── Events ────────────────────────────────────────────────────────────────
@@ -226,6 +180,28 @@ defmodule RpdReaderWeb.ChapterLive do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────────
+
+  defp assign_chapter(socket, series_slug, chapter, number) do
+    user = socket.assigns.current_scope.user
+    series_meta = Catalog.get_series_meta(series_slug)
+    series_id = if series_meta, do: series_meta.id, else: nil
+
+    is_read =
+      if chapter && series_id do
+        MapSet.member?(Reading.list_read_chapter_ids(user.id, series_id), chapter.id)
+      else
+        false
+      end
+
+    socket
+    |> assign(:series, series_slug)
+    |> assign(:series_id, series_id)
+    |> assign(:series_title, (series_meta && series_meta.title) || humanize(series_slug))
+    |> assign(:chapter, chapter)
+    |> assign(:is_read, is_read)
+    |> assign(:page_title, chapter_title(chapter, number))
+    |> preload_adjacent(series_slug, chapter && chapter.id)
+  end
 
   @spec preload_adjacent(Phoenix.LiveView.Socket.t(), String.t(), pos_integer() | nil) ::
           Phoenix.LiveView.Socket.t()

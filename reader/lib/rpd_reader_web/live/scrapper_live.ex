@@ -62,23 +62,10 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "Please enter a series URL")}
     else
-      slug = extract_slug(url)
-
-      {:ok, job} =
-        ScrapeSeriesPage.new(%{
-          "series_url" => url,
-          "slug_override" => slug
-        })
-        |> Oban.insert()
-
-      # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
       {:noreply,
        socket
-       |> assign(:scrape_status, :running)
-       |> assign(:scrape_log, [])
-       |> assign(:coordinator_job_id, job.id)
        |> assign(:form, to_form(%{"url" => url}, as: :scrape))
-       |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")}
+       |> start_scrape(url, extract_slug(url))}
     end
   end
 
@@ -92,20 +79,7 @@ defmodule RpdReaderWeb.ScrapperLive do
 
   @impl Phoenix.LiveView
   def handle_event("rescrape", %{"url" => url, "slug" => slug}, socket) do
-    {:ok, job} =
-      ScrapeSeriesPage.new(%{
-        "series_url" => url,
-        "slug_override" => slug
-      })
-      |> Oban.insert()
-
-    # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
-    {:noreply,
-     socket
-     |> assign(:scrape_status, :running)
-     |> assign(:scrape_log, [])
-     |> assign(:coordinator_job_id, job.id)
-     |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")}
+    {:noreply, start_scrape(socket, url, slug)}
   end
 
   @impl Phoenix.LiveView
@@ -115,20 +89,7 @@ defmodule RpdReaderWeb.ScrapperLive do
     if url == "" do
       {:noreply, put_flash(socket, :error, "URL cannot be empty")}
     else
-      {:ok, job} =
-        ScrapeSeriesPage.new(%{
-          "series_url" => url,
-          "slug_override" => slug
-        })
-        |> Oban.insert()
-
-      # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
-      {:noreply,
-       socket
-       |> assign(:scrape_status, :running)
-       |> assign(:scrape_log, [])
-       |> assign(:coordinator_job_id, job.id)
-       |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")}
+      {:noreply, start_scrape(socket, url, slug)}
     end
   end
 
@@ -231,25 +192,8 @@ defmodule RpdReaderWeb.ScrapperLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-3xl mx-auto px-4 py-12">
-        <%!-- Flash messages --%>
-        <%= if Phoenix.Flash.get(@flash, :error) do %>
-          <div
-            class="mb-4 rounded-lg px-4 py-3 text-sm"
-            style="background-color: #fee2e2; color: #991b1b"
-            role="alert"
-          >
-            {Phoenix.Flash.get(@flash, :error)}
-          </div>
-        <% end %>
-        <%= if Phoenix.Flash.get(@flash, :info) do %>
-          <div
-            class="mb-4 rounded-lg px-4 py-3 text-sm"
-            style="background-color: #dcfce7; color: #166534"
-            role="alert"
-          >
-            {Phoenix.Flash.get(@flash, :info)}
-          </div>
-        <% end %>
+        <.flash kind={:info} flash={@flash} />
+        <.flash kind={:error} flash={@flash} />
 
         <%!-- Header --%>
         <div class="flex items-center justify-between mb-8">
@@ -572,6 +516,19 @@ defmodule RpdReaderWeb.ScrapperLive do
   end
 
   # ── Private helpers ────────────────────────────────────────────────────────
+
+  # Do NOT subscribe here — push_patch triggers handle_params which subscribes exactly once
+  defp start_scrape(socket, url, slug) do
+    {:ok, job} =
+      ScrapeSeriesPage.new(%{"series_url" => url, "slug_override" => slug})
+      |> Oban.insert()
+
+    socket
+    |> assign(:scrape_status, :running)
+    |> assign(:scrape_log, [])
+    |> assign(:coordinator_job_id, job.id)
+    |> push_patch(to: ~p"/scrapper?job_id=#{job.id}")
+  end
 
   @spec extract_slug(String.t()) :: String.t()
   defp extract_slug(url) do

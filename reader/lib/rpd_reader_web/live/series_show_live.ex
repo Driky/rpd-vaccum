@@ -79,7 +79,6 @@ defmodule RpdReaderWeb.SeriesShowLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-2xl mx-auto px-4 py-10">
-        <%!-- Back nav --%>
         <div class="mb-10">
           <.link
             navigate={~p"/"}
@@ -90,68 +89,18 @@ defmodule RpdReaderWeb.SeriesShowLive do
           </.link>
         </div>
 
-        <%!-- Cover + title header --%>
-        <div
-          class="flex items-end gap-5 mb-8 pb-7"
-          style="border-bottom: 1px solid var(--reader-border)"
-        >
-          <%= if @cover_filename do %>
-            <img
-              src={~p"/covers/#{@series_slug}"}
-              alt={@series_title}
-              class="shrink-0 rounded object-cover"
-              style="width: 4.5rem; height: 6.125rem; box-shadow: 0 4px 20px rgba(0,0,0,0.18)"
-            />
-          <% end %>
-          <div class="flex-1 min-w-0">
-            <p
-              class="text-xs font-semibold uppercase tracking-widest mb-1.5"
-              style="color: var(--reader-fg-muted)"
-            >
-              Series
-            </p>
-            <h1
-              class="font-bold leading-tight"
-              style="color: var(--reader-fg); font-size: 1.625rem; letter-spacing: -0.025em"
-            >
-              {@series_title}
-            </h1>
-          </div>
-        </div>
+        <.series_header
+          cover_filename={@cover_filename}
+          series_slug={@series_slug}
+          series_title={@series_title}
+        />
+        <.series_synopsis :if={@synopsis} synopsis={@synopsis} />
+        <.continue_reading_cta
+          :if={@chapters != []}
+          series_slug={@series_slug}
+          next_chapter={@next_chapter}
+        />
 
-        <%!-- Synopsis --%>
-        <%= if @synopsis do %>
-          <details class="mb-7">
-            <summary
-              class="cursor-pointer text-xs font-semibold uppercase tracking-widest select-none transition-opacity hover:opacity-70"
-              style="color: var(--reader-fg-muted)"
-            >
-              Synopsis
-            </summary>
-            <p
-              class="mt-3 text-sm leading-relaxed"
-              style="color: var(--reader-fg-muted); border-left: 2px solid var(--reader-border); padding-left: 0.875rem; margin-left: 0.125rem"
-            >
-              {@synopsis}
-            </p>
-          </details>
-        <% end %>
-
-        <%!-- Continue reading --%>
-        <%= if @chapters != [] do %>
-          <.link
-            navigate={chapter_url(@series_slug, @next_chapter)}
-            class="flex items-center justify-between mb-8 px-5 py-4 rounded-xl font-semibold text-white transition-opacity hover:opacity-90"
-            style="background-color: var(--reader-accent)"
-          >
-            <span style="font-size: 0.9375rem">Continue reading</span>
-            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: rgba(0,0,0,0.2); padding: 0.25rem 0.75rem; border-radius: 0.375rem; letter-spacing: 0.02em">
-              {chapter_pill_label(@next_chapter)}
-            </span>
-          </.link>
-        <% end %>
-
-        <%!-- Chapter list --%>
         <%= if @chapters == [] do %>
           <p class="text-sm" style="color: var(--reader-fg-muted)">
             No chapters found for this series.
@@ -159,116 +108,209 @@ defmodule RpdReaderWeb.SeriesShowLive do
         <% else %>
           <div>
             <%= for chapter <- @chapters do %>
-              <%= if Map.get(chapter, :missing) do %>
-                <%!-- Missing chapter placeholder --%>
-                <div
-                  class="flex items-center gap-3 px-1 py-3"
-                  style="border-bottom: 1px dashed var(--reader-border)"
-                  aria-label={"Missing chapter #{chapter.number}"}
-                >
-                  <span class="shrink-0 w-5 h-5" aria-hidden="true" />
-                  <span
-                    class="shrink-0 tabular-nums"
-                    style="font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; min-width: 2.75rem; text-align: right; color: var(--reader-fg-muted); opacity: 0.35"
-                  >
-                    {chapter.number}
-                  </span>
-                  <span
-                    class="text-xs font-semibold uppercase tracking-widest"
-                    style="color: var(--reader-fg-muted); opacity: 0.4; letter-spacing: 0.12em"
-                  >
-                    · · · Missing · · ·
-                  </span>
-                </div>
-              <% else %>
-                <%!-- Inline delete confirmation --%>
-                <%= if @is_admin && @confirm_delete_id == chapter.id do %>
-                  <div
-                    class="flex items-center gap-3 px-1 py-3"
-                    style="border-bottom: 1px solid var(--reader-border)"
-                  >
-                    <span class="flex-1 text-sm" style="color: var(--reader-fg)">
-                      Delete <strong>{chapter.title}</strong>? This cannot be undone.
-                    </span>
-                    <button
-                      phx-click="delete_chapter_cancel"
-                      class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
-                      style="background-color: var(--reader-surface); color: var(--reader-fg); border: 1px solid var(--reader-border)"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      phx-click="delete_chapter_confirm"
-                      phx-value-chapter-id={chapter.id}
-                      class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
-                      style="background-color: #fca5a5; color: #7f1d1d"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                <% else %>
-                  <%!-- Normal chapter row --%>
-                  <div
-                    class="flex items-center gap-3 px-1 py-3.5"
-                    style="border-bottom: 1px solid var(--reader-border)"
-                  >
-                    <%!-- Read toggle --%>
-                    <button
-                      phx-click="toggle_read"
-                      phx-value-chapter-id={chapter.id}
-                      class="shrink-0 w-5 h-5 rounded-full border flex items-center justify-center transition-all duration-150 hover:scale-110"
-                      style={"flex-shrink: 0; #{if MapSet.member?(@read_ids, chapter.id), do: "background-color: var(--reader-accent); border-color: var(--reader-accent); color: #fff", else: "background-color: transparent; border-color: var(--reader-border); color: transparent"}"}
-                      title={
-                        if MapSet.member?(@read_ids, chapter.id),
-                          do: "Mark unread",
-                          else: "Mark read"
-                      }
-                      aria-label={
-                        if MapSet.member?(@read_ids, chapter.id),
-                          do: "Mark unread",
-                          else: "Mark read"
-                      }
-                    >
-                      <span style="font-size: 0.625rem; font-weight: 800; line-height: 1">✓</span>
-                    </button>
-
-                    <%!-- Chapter number --%>
-                    <span
-                      class="shrink-0 tabular-nums"
-                      style={"font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; min-width: 2.75rem; text-align: right; #{if MapSet.member?(@read_ids, chapter.id), do: "color: var(--reader-accent); opacity: 0.5", else: "color: var(--reader-fg-muted)"}"}
-                    >
-                      {chapter_label(chapter)}
-                    </span>
-
-                    <%!-- Title link --%>
-                    <.link
-                      navigate={chapter_url(@series_slug, chapter)}
-                      class="flex-1 min-w-0 transition-opacity hover:opacity-70"
-                    >
-                      <span style={"font-size: 0.9375rem; #{if MapSet.member?(@read_ids, chapter.id), do: "color: var(--reader-fg); opacity: 0.38", else: "color: var(--reader-fg)"}"}>
-                        {chapter.title}
-                      </span>
-                    </.link>
-
-                    <%!-- Admin delete --%>
-                    <%= if @is_admin do %>
-                      <button
-                        phx-click="delete_chapter"
-                        phx-value-chapter-id={chapter.id}
-                        class="shrink-0 w-7 h-7 flex items-center justify-center rounded transition-opacity hover:opacity-70"
-                        style="color: var(--reader-fg-muted); opacity: 0.45"
-                        aria-label={"Delete chapter #{chapter_label(chapter)}"}
-                      >
-                        <.icon name="hero-trash" class="w-4 h-4" />
-                      </button>
-                    <% end %>
-                  </div>
-                <% end %>
+              <%= cond do %>
+                <% Map.get(chapter, :missing) -> %>
+                  <.missing_chapter_row chapter={chapter} />
+                <% @is_admin && @confirm_delete_id == chapter.id -> %>
+                  <.chapter_delete_confirm_row chapter={chapter} />
+                <% true -> %>
+                  <.chapter_row
+                    chapter={chapter}
+                    is_read={MapSet.member?(@read_ids, chapter.id)}
+                    is_admin={@is_admin}
+                    series_slug={@series_slug}
+                  />
               <% end %>
             <% end %>
           </div>
         <% end %>
       </div>
+    </div>
+    """
+  end
+
+  # ── Function components ────────────────────────────────────────────────────
+
+  attr :cover_filename, :string, default: nil
+  attr :series_slug, :string, required: true
+  attr :series_title, :string, required: true
+
+  defp series_header(assigns) do
+    ~H"""
+    <div
+      class="flex items-end gap-5 mb-8 pb-7"
+      style="border-bottom: 1px solid var(--reader-border)"
+    >
+      <%= if @cover_filename do %>
+        <img
+          src={~p"/covers/#{@series_slug}"}
+          alt={@series_title}
+          class="shrink-0 rounded object-cover"
+          style="width: 4.5rem; height: 6.125rem; box-shadow: 0 4px 20px rgba(0,0,0,0.18)"
+        />
+      <% end %>
+      <div class="flex-1 min-w-0">
+        <p
+          class="text-xs font-semibold uppercase tracking-widest mb-1.5"
+          style="color: var(--reader-fg-muted)"
+        >
+          Series
+        </p>
+        <h1
+          class="font-bold leading-tight"
+          style="color: var(--reader-fg); font-size: 1.625rem; letter-spacing: -0.025em"
+        >
+          {@series_title}
+        </h1>
+      </div>
+    </div>
+    """
+  end
+
+  attr :synopsis, :string, required: true
+
+  defp series_synopsis(assigns) do
+    ~H"""
+    <details class="mb-7">
+      <summary
+        class="cursor-pointer text-xs font-semibold uppercase tracking-widest select-none transition-opacity hover:opacity-70"
+        style="color: var(--reader-fg-muted)"
+      >
+        Synopsis
+      </summary>
+      <p
+        class="mt-3 text-sm leading-relaxed"
+        style="color: var(--reader-fg-muted); border-left: 2px solid var(--reader-border); padding-left: 0.875rem; margin-left: 0.125rem"
+      >
+        {@synopsis}
+      </p>
+    </details>
+    """
+  end
+
+  attr :series_slug, :string, required: true
+  attr :next_chapter, :map, required: true
+
+  defp continue_reading_cta(assigns) do
+    ~H"""
+    <.link
+      navigate={chapter_url(@series_slug, @next_chapter)}
+      class="flex items-center justify-between mb-8 px-5 py-4 rounded-xl font-semibold text-white transition-opacity hover:opacity-90"
+      style="background-color: var(--reader-accent)"
+    >
+      <span style="font-size: 0.9375rem">Continue reading</span>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: rgba(0,0,0,0.2); padding: 0.25rem 0.75rem; border-radius: 0.375rem; letter-spacing: 0.02em">
+        {chapter_pill_label(@next_chapter)}
+      </span>
+    </.link>
+    """
+  end
+
+  attr :chapter, :map, required: true
+
+  defp missing_chapter_row(assigns) do
+    ~H"""
+    <div
+      class="flex items-center gap-3 px-1 py-3"
+      style="border-bottom: 1px dashed var(--reader-border)"
+      aria-label={"Missing chapter #{@chapter.number}"}
+    >
+      <span class="shrink-0 w-5 h-5" aria-hidden="true" />
+      <span
+        class="shrink-0 tabular-nums"
+        style="font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; min-width: 2.75rem; text-align: right; color: var(--reader-fg-muted); opacity: 0.35"
+      >
+        {@chapter.number}
+      </span>
+      <span
+        class="text-xs font-semibold uppercase tracking-widest"
+        style="color: var(--reader-fg-muted); opacity: 0.4; letter-spacing: 0.12em"
+      >
+        · · · Missing · · ·
+      </span>
+    </div>
+    """
+  end
+
+  attr :chapter, :map, required: true
+
+  defp chapter_delete_confirm_row(assigns) do
+    ~H"""
+    <div
+      class="flex items-center gap-3 px-1 py-3"
+      style="border-bottom: 1px solid var(--reader-border)"
+    >
+      <span class="flex-1 text-sm" style="color: var(--reader-fg)">
+        Delete <strong>{@chapter.title}</strong>? This cannot be undone.
+      </span>
+      <button
+        phx-click="delete_chapter_cancel"
+        class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
+        style="background-color: var(--reader-surface); color: var(--reader-fg); border: 1px solid var(--reader-border)"
+      >
+        Cancel
+      </button>
+      <button
+        phx-click="delete_chapter_confirm"
+        phx-value-chapter-id={@chapter.id}
+        class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
+        style="background-color: #fca5a5; color: #7f1d1d"
+      >
+        Delete
+      </button>
+    </div>
+    """
+  end
+
+  attr :chapter, :map, required: true
+  attr :is_read, :boolean, required: true
+  attr :is_admin, :boolean, required: true
+  attr :series_slug, :string, required: true
+
+  defp chapter_row(assigns) do
+    ~H"""
+    <div
+      class="flex items-center gap-3 px-1 py-3.5"
+      style="border-bottom: 1px solid var(--reader-border)"
+    >
+      <button
+        phx-click="toggle_read"
+        phx-value-chapter-id={@chapter.id}
+        class="shrink-0 w-5 h-5 rounded-full border flex items-center justify-center transition-all duration-150 hover:scale-110"
+        style={"flex-shrink: 0; #{if @is_read, do: "background-color: var(--reader-accent); border-color: var(--reader-accent); color: #fff", else: "background-color: transparent; border-color: var(--reader-border); color: transparent"}"}
+        title={if @is_read, do: "Mark unread", else: "Mark read"}
+        aria-label={if @is_read, do: "Mark unread", else: "Mark read"}
+      >
+        <span style="font-size: 0.625rem; font-weight: 800; line-height: 1">✓</span>
+      </button>
+
+      <span
+        class="shrink-0 tabular-nums"
+        style={"font-family: 'JetBrains Mono', monospace; font-size: 0.6875rem; min-width: 2.75rem; text-align: right; #{if @is_read, do: "color: var(--reader-accent); opacity: 0.5", else: "color: var(--reader-fg-muted)"}"}
+      >
+        {chapter_label(@chapter)}
+      </span>
+
+      <.link
+        navigate={chapter_url(@series_slug, @chapter)}
+        class="flex-1 min-w-0 transition-opacity hover:opacity-70"
+      >
+        <span style={"font-size: 0.9375rem; #{if @is_read, do: "color: var(--reader-fg); opacity: 0.38", else: "color: var(--reader-fg)"}"}>
+          {@chapter.title}
+        </span>
+      </.link>
+
+      <%= if @is_admin do %>
+        <button
+          phx-click="delete_chapter"
+          phx-value-chapter-id={@chapter.id}
+          class="shrink-0 w-7 h-7 flex items-center justify-center rounded transition-opacity hover:opacity-70"
+          style="color: var(--reader-fg-muted); opacity: 0.45"
+          aria-label={"Delete chapter #{chapter_label(@chapter)}"}
+        >
+          <.icon name="hero-trash" class="w-4 h-4" />
+        </button>
+      <% end %>
     </div>
     """
   end
