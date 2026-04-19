@@ -218,6 +218,53 @@ defmodule RpdReader.CatalogTest do
       [info] = Catalog.list_series()
       assert info.reparse_count == 0
     end
+
+    test "missing_chapter_count is 0 for flat series with no chapters" do
+      series_fixture(%{slug: "miss-zero-0ch", format: "flat"})
+
+      [info] = Catalog.list_series()
+      assert info.missing_chapter_count == 0
+    end
+
+    test "missing_chapter_count is 0 for flat series with one chapter" do
+      series = series_fixture(%{slug: "miss-zero-1ch", format: "flat"})
+      chapter_fixture(series, %{global_number: 1})
+
+      [info] = Catalog.list_series()
+      assert info.missing_chapter_count == 0
+    end
+
+    test "missing_chapter_count is 0 for flat series with no gap" do
+      series = series_fixture(%{slug: "miss-no-gap", format: "flat"})
+      chapter_fixture(series, %{global_number: 1})
+      chapter_fixture(series, %{global_number: 2})
+      chapter_fixture(series, %{global_number: 3})
+
+      [info] = Catalog.list_series()
+      assert info.missing_chapter_count == 0
+    end
+
+    test "missing_chapter_count equals gap count for flat series with a gap" do
+      series = series_fixture(%{slug: "miss-gap", format: "flat"})
+      chapter_fixture(series, %{global_number: 1})
+      chapter_fixture(series, %{global_number: 2})
+      chapter_fixture(series, %{global_number: 3})
+      chapter_fixture(series, %{global_number: 5})
+      chapter_fixture(series, %{global_number: 6})
+
+      [info] = Catalog.list_series()
+      assert info.missing_chapter_count == 1
+    end
+
+    test "missing_chapter_count is 0 for volumed series" do
+      series = series_fixture(%{slug: "miss-volumed", format: "volumed"})
+      {:ok, vol} = Catalog.create_volume(series, %{number: 1, title: "Vol 1"})
+      chapter_fixture(series, %{volume_id: vol.id, volume_number: 1, title: "V1C1"})
+      chapter_fixture(series, %{volume_id: vol.id, volume_number: 3, title: "V1C3"})
+
+      [info] = Catalog.list_series()
+      assert info.missing_chapter_count == 0
+    end
   end
 
   # ── get_series_meta/1 ──────────────────────────────────────────────────────
@@ -257,6 +304,25 @@ defmodule RpdReader.CatalogTest do
 
       info = Catalog.get_series_meta("meta-gap-reparse")
       assert info.reparse_count == 2
+    end
+
+    test "missing_chapter_count is 0 for flat series with no gap via get_series_meta" do
+      series = series_fixture(%{slug: "meta-miss-zero", format: "flat"})
+      chapter_fixture(series, %{global_number: 1})
+      chapter_fixture(series, %{global_number: 2})
+
+      info = Catalog.get_series_meta("meta-miss-zero")
+      assert info.missing_chapter_count == 0
+    end
+
+    test "missing_chapter_count reflects gap for flat series via get_series_meta" do
+      series = series_fixture(%{slug: "meta-miss-gap", format: "flat"})
+      chapter_fixture(series, %{global_number: 1})
+      chapter_fixture(series, %{global_number: 2})
+      chapter_fixture(series, %{global_number: 4})
+
+      info = Catalog.get_series_meta("meta-miss-gap")
+      assert info.missing_chapter_count == 1
     end
   end
 
