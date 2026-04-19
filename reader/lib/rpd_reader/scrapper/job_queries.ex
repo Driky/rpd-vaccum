@@ -190,6 +190,68 @@ defmodule RpdReader.Scrapper.JobQueries do
     end
   end
 
+  @doc """
+  Finds chapters for the given series that have raw data but no catalog entry.
+
+  Returns a list of maps with: `raw_result_id`, `chapter_number`, `series_id`,
+  `adapter_module`, and `chapter_title` (from the latest chapter-list parse, or
+  `"Chapter N"` when no chapter list exists). Only `scrape_raw_results` rows
+  with `artifact_type = "chapter_content"` and no matching `chapters` row
+  (matched on `series_id` + `global_number = chapter_number`) are returned.
+  """
+  @spec find_chapters_needing_reparse(integer()) :: [map()]
+  def find_chapters_needing_reparse(series_id) do
+    raw_rows =
+      Repo.all(
+        from(r in ScrapeRawResult,
+          left_join: c in "chapters",
+          on: c.series_id == r.series_id and c.global_number == r.chapter_number,
+          where:
+            r.series_id == ^series_id and r.artifact_type == "chapter_content" and
+              not is_nil(r.chapter_number) and is_nil(c.id),
+          select: %{
+            raw_result_id: r.id,
+            chapter_number: r.chapter_number,
+            series_id: r.series_id,
+            adapter_module: r.adapter_module
+          }
+        )
+      )
+
+    titles_by_number = chapter_titles_from_parsed_list(series_id)
+
+    Enum.map(raw_rows, fn row ->
+      title = Map.get(titles_by_number, row.chapter_number, "Chapter #{row.chapter_number}")
+      Map.put(row, :chapter_title, title)
+    end)
+  end
+
+  @spec chapter_titles_from_parsed_list(integer()) :: %{integer() => String.t()}
+  defp chapter_titles_from_parsed_list(series_id) do
+    latest =
+      Repo.one(
+        from(p in ScrapeParsedResult,
+          join: r in ScrapeRawResult,
+          on: p.raw_result_id == r.id,
+          where: r.series_id == ^series_id and r.artifact_type == "chapter_list",
+          order_by: [desc: p.parsed_at],
+          limit: 1,
+          select: p.parsed_data
+        )
+      )
+
+    case latest do
+      nil ->
+        %{}
+
+      %{"chapters" => chapters} ->
+        Map.new(chapters, fn c -> {c["chapter_number"], c["title"]} end)
+
+      _ ->
+        %{}
+    end
+  end
+
   @doc "Lists the 200 most recent Oban scrape jobs, ordered by insertion time descending."
   @spec list_jobs() :: [map()]
   def list_jobs do

@@ -7,7 +7,6 @@ defmodule RpdReader.Scrapper.JobQueriesTest do
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeJobLog, ScrapeRawResult}
 
   defp insert_series do
-    now = DateTime.utc_now() |> DateTime.truncate(:second)
     slug = "test-series-#{System.unique_integer([:positive])}"
     Repo.insert!(Series.changeset(%Series{}, %{slug: slug, title: "Test", format: "flat"}))
   end

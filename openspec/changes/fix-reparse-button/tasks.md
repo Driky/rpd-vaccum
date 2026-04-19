@@ -9,9 +9,9 @@
 
 ## 2. JobQueries — find_chapters_needing_reparse/1
 
-- [ ] 2.1 Add `find_chapters_needing_reparse/1` to `JobQueries` — LEFT JOIN `scrape_raw_results` (chapter_content, series_id) against `chapters` (global_number = chapter_number, series_id), return maps with `raw_result_id`, `chapter_number`, `series_id`, `adapter_module`
-- [ ] 2.2 Resolve `chapter_title` per chapter from the latest `scrape_parsed_results` chapter-list parse; fall back to `"Chapter N"` when no chapter list exists
-- [ ] 2.3 Write tests: returns only unpersisted chapters; returns `[]` when all stored; handles series with no raw results
+- [x] 2.1 Add `find_chapters_needing_reparse/1` to `JobQueries` — LEFT JOIN `scrape_raw_results` (chapter_content, series_id) against `chapters` (global_number = chapter_number, series_id), return maps with `raw_result_id`, `chapter_number`, `series_id`, `adapter_module`
+- [x] 2.2 Resolve `chapter_title` per chapter from the latest `scrape_parsed_results` chapter-list parse; fall back to `"Chapter N"` when no chapter list exists
+- [x] 2.3 Write tests: returns only unpersisted chapters; returns `[]` when all stored; handles series with no raw results
 
 ## 3. ScrapperLive — wire up the button
 
