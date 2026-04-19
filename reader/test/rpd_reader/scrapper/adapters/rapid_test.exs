@@ -340,6 +340,23 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
       assert payload2["url"] =~ "order=chapter_number.asc"
     end
 
+    test "second call select parameter does not contain content" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      responses = [
+        chapter_list_solver_response([%{"id" => "test-uuid-5678"}]),
+        chapter_list_solver_response([])
+      ]
+
+      plug = chapter_list_test_plug(test_pid, call_count, responses)
+      Rapid.fetch_chapter_list("https://example.com/series/my-series", req_options: [plug: plug])
+
+      assert_received {:call, 2, payload2}
+      assert payload2["url"] =~ "select="
+      refute payload2["url"] =~ "content"
+    end
+
     test "returns {:ok, wrapped_json} on success" do
       call_count = :counters.new(1, [:atomics])
 
@@ -432,10 +449,10 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
       assert ch.url == "https://example.com/series/my-series/givs1y5"
     end
 
-    test "includes content field in returned map" do
+    test "does not include content field in returned map" do
       input = chapter_list_input([make_chapter(%{"content" => "Once upon a time..."})])
       assert {:ok, [ch]} = Rapid.parse_chapter_list(input)
-      assert ch.content == "Once upon a time..."
+      refute Map.has_key?(ch, :content)
     end
 
     test "result sorted ascending by chapter_number" do
@@ -456,7 +473,6 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
       assert is_integer(ch.chapter_number)
       assert is_binary(ch.title)
       assert is_binary(ch.url)
-      assert is_binary(ch.content)
     end
   end
 

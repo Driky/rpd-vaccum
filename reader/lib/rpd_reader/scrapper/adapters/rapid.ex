@@ -96,7 +96,7 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
     with {:ok, series_body} <- HttpClient.get(:flaresolverr, series_api_url, api_opts(opts)),
          {:ok, [%{"id" => uuid} | _]} <- Jason.decode(series_body),
          chapters_url =
-           "#{base_url}/api/db/rest/v1/chapters?series_id=eq.#{uuid}&order=chapter_number.asc&select=*",
+           "#{base_url}/api/db/rest/v1/chapters?series_id=eq.#{uuid}&order=chapter_number.asc&select=title,slug,chapter_number,free_at",
          {:ok, chapters_body} <- HttpClient.get(:flaresolverr, chapters_url, api_opts(opts)),
          {:ok, chapters} <- Jason.decode(chapters_body) do
       wrapped =
@@ -194,8 +194,10 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   Each returned chapter map includes:
   - `chapter_number` — integer
   - `title` — string
-  - `content` — plain-text string (no HTML parsing needed)
   - `url` — absolute URL constructed as `{base_url}/series/{series_slug}/{chapter_slug}`
+
+  The `content` field is NOT included — chapter content is fetched separately per-chapter
+  via `fetch_chapter_content/1`.
 
   Result is sorted ascending by `chapter_number`.
   """
@@ -205,7 +207,6 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
              %{
                chapter_number: integer(),
                title: String.t(),
-               content: String.t(),
                url: String.t()
              }
            ]}
@@ -226,7 +227,6 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
             %{
               chapter_number: ch["chapter_number"],
               title: ch["title"],
-              content: ch["content"],
               url: url
             }
           end)
