@@ -1,11 +1,11 @@
 ## 1. Catalog — add reparse_count to series_info
 
-- [ ] 1.1 Add `reparse_count: non_neg_integer()` to the `series_info` typespec in `catalog.ex`
-- [ ] 1.2 Add `count_reparse_by_series/0` private helper in `Catalog` — LEFT JOIN `scrape_raw_results` (chapter_content) against `chapters` on `(series_id, chapter_number = global_number)`, count rows where `chapters.id IS NULL`, group by series_id
-- [ ] 1.3 Wire `count_reparse_by_series/0` into `list_series/0` (alongside `count_missing_raw_by_series/0`) and pass result to `build_series_info/5`
-- [ ] 1.4 Add `reparse_count` to `build_series_info/5` signature and returned map
-- [ ] 1.5 Compute `reparse_count` inline in `get_series_meta/1` (single-series path)
-- [ ] 1.6 Write tests for `reparse_count` accuracy (series with gap, series fully stored, series with no raw)
+- [x] 1.1 Add `reparse_count: non_neg_integer()` to the `series_info` typespec in `catalog.ex`
+- [x] 1.2 Add `count_reparse_by_series/0` private helper in `Catalog` — LEFT JOIN `scrape_raw_results` (chapter_content) against `chapters` on `(series_id, chapter_number = global_number)`, count rows where `chapters.id IS NULL`, group by series_id
+- [x] 1.3 Wire `count_reparse_by_series/0` into `list_series/0` (alongside `count_missing_raw_by_series/0`) and pass result to `build_series_info/5`
+- [x] 1.4 Add `reparse_count` to `build_series_info/5` signature and returned map
+- [x] 1.5 Compute `reparse_count` inline in `get_series_meta/1` (single-series path)
+- [x] 1.6 Write tests for `reparse_count` accuracy (series with gap, series fully stored, series with no raw)
 
 ## 2. JobQueries — find_chapters_needing_reparse/1
 
