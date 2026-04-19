@@ -114,8 +114,27 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
   end
 
   @impl true
-  @spec fetch_chapter_content(String.t()) :: {:ok, binary()} | {:error, term()}
-  def fetch_chapter_content(chapter_url), do: HttpClient.get(:direct, chapter_url)
+  @doc """
+  Fetch chapter content from RAPID's Supabase PostgREST API.
+
+  Extracts the chapter slug from the last path segment of `chapter_url` and calls
+  `GET {base_url}/api/db/rest/v1/chapters?slug=eq.{slug}&select=content`
+  using the `:auto` backend (direct first, FlareSolverr fallback on 403/503).
+
+  Returns the raw PostgREST JSON binary (`[{"content":"..."}]`) for later parsing
+  by `parse_chapter_content/1`.
+
+  Accepts an optional keyword list forwarded to `HttpClient.get/3`.
+  """
+  @spec fetch_chapter_content(String.t(), keyword()) :: {:ok, binary()} | {:error, term()}
+  def fetch_chapter_content(chapter_url, opts \\ []) do
+    %URI{scheme: scheme, host: host, path: path} = URI.parse(chapter_url)
+    base_url = "#{scheme}://#{host}"
+    chapter_slug = path |> String.split("/") |> Enum.reject(&(&1 == "")) |> List.last()
+    api_url = "#{base_url}/api/db/rest/v1/chapters?slug=eq.#{chapter_slug}&select=content"
+
+    HttpClient.get(:auto, api_url, api_opts(opts))
+  end
 
   @impl true
   @doc """
