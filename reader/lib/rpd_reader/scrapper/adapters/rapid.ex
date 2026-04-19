@@ -260,22 +260,25 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
 
   @impl true
   @doc """
-  Parse chapter content from RAPID chapter HTML.
+  Parse chapter content with versioned format detection.
 
-  Converts HTML paragraphs to markdown. This callback is kept for
-  re-use if needed but is not invoked in the normal RAPID pipeline —
-  chapter content arrives inline with the chapter list.
+  Detects the raw format and dispatches to the appropriate parser:
+  - **v2 (PostgREST JSON)**: if the raw string (after trimming leading whitespace) starts
+    with `[`, parses a PostgREST JSON array `[{"content":"..."}]` and returns
+    `{:ok, content_string}`. Returns `{:error, :chapter_not_found}` for an empty array.
+    Returns `{:error, :invalid_input}` if the JSON is not a list with a `content` key.
+  - **v1 (legacy HTML)**: otherwise, parses `.chapter-content p` elements from the HTML,
+    converts `<em>` to `*italic*` and `<strong>` to `**bold**`, joins paragraphs with
+    `\\n\\n`, and returns `{:ok, markdown_string}`.
+
+  Legacy v1 rows stored in the DB (HTML page responses) remain parseable via the HTML path.
+  New rows fetched via `fetch_chapter_content/1` produce v2 JSON.
   """
   @spec parse_chapter_content(binary()) :: {:ok, String.t()} | {:error, term()}
-  def parse_chapter_content(html) do
-    with {:ok, document} <- Floki.parse_document(html) do
-      paragraphs =
-        document
-        |> Floki.find(".chapter-content p")
-        |> Enum.map(&paragraph_to_markdown/1)
-        |> Enum.reject(fn p -> String.trim(p) == "" end)
-
-      {:ok, Enum.join(paragraphs, "\n\n")}
+  def parse_chapter_content(raw) do
+    case detect_raw_format(raw) do
+      :json -> parse_json_content(raw)
+      :html -> parse_html_content(raw)
     end
   end
 
@@ -302,6 +305,44 @@ defmodule RpdReader.Scrapper.Adapters.Rapid do
           {:ok, free_at, _offset} -> DateTime.compare(free_at, now) != :gt
           _ -> false
         end
+    end
+  end
+
+  # Returns :json if the raw string (trimmed) starts with "[", :html otherwise.
+  @spec detect_raw_format(binary()) :: :json | :html
+  defp detect_raw_format(raw) do
+    if String.starts_with?(String.trim_leading(raw), "["), do: :json, else: :html
+  end
+
+  # v2 parser: PostgREST JSON array [{"content":"..."}]
+  @spec parse_json_content(binary()) :: {:ok, String.t()} | {:error, term()}
+  defp parse_json_content(raw) do
+    case Jason.decode(raw) do
+      {:ok, [%{"content" => content} | _]} when is_binary(content) ->
+        {:ok, content}
+
+      {:ok, []} ->
+        {:error, :chapter_not_found}
+
+      {:ok, _} ->
+        {:error, :invalid_input}
+
+      {:error, _} ->
+        {:error, :invalid_input}
+    end
+  end
+
+  # v1 parser (legacy): HTML page with .chapter-content p elements
+  @spec parse_html_content(binary()) :: {:ok, String.t()} | {:error, term()}
+  defp parse_html_content(html) do
+    with {:ok, document} <- Floki.parse_document(html) do
+      paragraphs =
+        document
+        |> Floki.find(".chapter-content p")
+        |> Enum.map(&paragraph_to_markdown/1)
+        |> Enum.reject(fn p -> String.trim(p) == "" end)
+
+      {:ok, Enum.join(paragraphs, "\n\n")}
     end
   end
 
