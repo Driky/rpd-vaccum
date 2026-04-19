@@ -22,6 +22,6 @@
 
 ## 4. Series management page — red badge
 
-- [ ] 4.1 Add `missing_chapter_count` to the `series_row` component attr list in `SeriesManagementLive`
-- [ ] 4.2 Add red-backed badge in `series_row` template (alongside yellow raw badge): `<%= if @series.missing_chapter_count > 0 do %> … <% end %>`; use `background-color: #fee2e2; color: #991b1b` to match existing delete button red palette
-- [ ] 4.3 Write test: series with missing_chapter_count > 0 renders red badge; series with 0 does not
+- [x] 4.1 Add `missing_chapter_count` to the `series_row` component attr list in `SeriesManagementLive`
+- [x] 4.2 Add red-backed badge in `series_row` template (alongside yellow raw badge): `<%= if @series.missing_chapter_count > 0 do %> … <% end %>`; use `background-color: #fee2e2; color: #991b1b` to match existing delete button red palette
+- [x] 4.3 Write test: series with missing_chapter_count > 0 renders red badge; series with 0 does not

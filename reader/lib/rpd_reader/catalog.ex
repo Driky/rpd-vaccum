@@ -135,23 +135,7 @@ defmodule RpdReader.Catalog do
             )
           ) || 0
 
-        missing_chapter_count =
-          if series.format == "flat" do
-            case Repo.one(
-                   from(c in Chapter,
-                     where: c.series_id == ^series.id,
-                     select: {min(c.global_number), max(c.global_number), count(c.id)}
-                   )
-                 ) do
-              {min_n, max_n, cnt} when not is_nil(min_n) ->
-                max(0, max_n - min_n + 1 - cnt)
-
-              _ ->
-                0
-            end
-          else
-            0
-          end
+        missing_chapter_count = compute_missing_chapter_count(series)
 
         build_series_info(series, count, [], 0, [], reparse_count, missing_chapter_count)
     end
@@ -205,36 +189,16 @@ defmodule RpdReader.Catalog do
 
   For volumed series or unknown series: delegates to `list_chapters/1` (no placeholders).
   """
-  @spec list_chapters_with_gaps(String.t()) :: [chapter_summary() | %{missing: true, number: pos_integer()}]
+  @spec list_chapters_with_gaps(String.t()) :: [
+          chapter_summary() | %{missing: true, number: pos_integer()}
+        ]
   def list_chapters_with_gaps(series_slug) do
     case Repo.get_by(Series, slug: series_slug) do
       nil ->
         []
 
       %Series{format: "flat"} = series ->
-        real_chapters =
-          Repo.all(
-            from(c in Chapter,
-              where: c.series_id == ^series.id,
-              order_by: [asc: c.global_number],
-              select: %{id: c.id, number: c.global_number, title: c.title, volume_number: nil}
-            )
-          )
-
-        if real_chapters == [] do
-          []
-        else
-          present = MapSet.new(real_chapters, & &1.number)
-          min_n = List.first(real_chapters).number
-          max_n = List.last(real_chapters).number
-
-          placeholders =
-            for n <- min_n..max_n, not MapSet.member?(present, n) do
-              %{missing: true, number: n}
-            end
-
-          (real_chapters ++ placeholders) |> Enum.sort_by(& &1.number)
-        end
+        interleave_gap_placeholders(series)
 
       series ->
         list_chapters(series.slug)
@@ -699,6 +663,50 @@ defmodule RpdReader.Catalog do
       )
     )
     |> Map.new()
+  end
+
+  @spec compute_missing_chapter_count(Series.t()) :: non_neg_integer()
+  defp compute_missing_chapter_count(%Series{format: "flat", id: series_id}) do
+    case Repo.one(
+           from(c in Chapter,
+             where: c.series_id == ^series_id,
+             select: {min(c.global_number), max(c.global_number), count(c.id)}
+           )
+         ) do
+      {min_n, max_n, cnt} when not is_nil(min_n) -> max(0, max_n - min_n + 1 - cnt)
+      _ -> 0
+    end
+  end
+
+  defp compute_missing_chapter_count(_series), do: 0
+
+  @spec interleave_gap_placeholders(Series.t()) :: [
+          chapter_summary() | %{missing: true, number: pos_integer()}
+        ]
+  defp interleave_gap_placeholders(%Series{id: series_id}) do
+    real_chapters =
+      Repo.all(
+        from(c in Chapter,
+          where: c.series_id == ^series_id,
+          order_by: [asc: c.global_number],
+          select: %{id: c.id, number: c.global_number, title: c.title, volume_number: nil}
+        )
+      )
+
+    case real_chapters do
+      [] ->
+        []
+
+      chapters ->
+        present = MapSet.new(chapters, & &1.number)
+        min_n = List.first(chapters).number
+        max_n = List.last(chapters).number
+
+        placeholders =
+          for n <- min_n..max_n, not MapSet.member?(present, n), do: %{missing: true, number: n}
+
+        (chapters ++ placeholders) |> Enum.sort_by(& &1.number)
+    end
   end
 
   @spec count_missing_chapters_by_series() :: %{integer() => non_neg_integer()}

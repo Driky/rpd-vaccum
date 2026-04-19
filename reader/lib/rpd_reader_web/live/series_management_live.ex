@@ -266,6 +266,26 @@ defmodule RpdReaderWeb.SeriesManagementLive do
                                                                                  do: "s",
                                                                                  else: ""}
         </p>
+        <div class="flex flex-wrap gap-1.5 mt-1.5">
+          <%= if @series.missing_raw_count > 0 do %>
+            <span
+              class="text-xs px-2 py-0.5 rounded-full font-medium"
+              style="background-color: #fef9c3; color: #854d0e"
+            >
+              {@series.missing_raw_count} without raw
+            </span>
+          <% end %>
+          <%= if @series.missing_chapter_count > 0 do %>
+            <span
+              class="text-xs px-2 py-0.5 rounded-full font-medium"
+              style="background-color: #fee2e2; color: #991b1b"
+            >
+              {@series.missing_chapter_count} missing chapter{if @series.missing_chapter_count != 1,
+                do: "s",
+                else: ""}
+            </span>
+          <% end %>
+        </div>
       </div>
 
       <%!-- Actions --%>
