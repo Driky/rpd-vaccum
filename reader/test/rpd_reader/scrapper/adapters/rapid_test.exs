@@ -1,5 +1,5 @@
 defmodule RpdReader.Scrapper.Adapters.RapidTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias RpdReader.Scrapper.Adapters.Rapid
 
