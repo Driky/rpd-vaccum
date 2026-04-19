@@ -73,6 +73,101 @@ defmodule RpdReader.Scrapper.HttpClientTest do
     end
   end
 
+  describe "get(:auto, url)" do
+    setup do
+      System.put_env("FLARESOLVERR_URL", "http://localhost")
+      on_exit(fn -> System.delete_env("FLARESOLVERR_URL") end)
+      :ok
+    end
+
+    test "returns direct result without contacting FlareSolverr on 200" do
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        Plug.Conn.send_resp(conn, 200, "direct response")
+      end
+
+      assert {:ok, "direct response"} =
+               HttpClient.get(:auto, "http://localhost/page", req_options: [plug: plug])
+
+      assert :counters.get(call_count, 1) == 1
+    end
+
+    test "falls back to FlareSolverr and returns its result when direct returns 403" do
+      test_pid = self()
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+        send(test_pid, {:call, n, conn.method})
+
+        if n == 1 do
+          Plug.Conn.send_resp(conn, 403, "Forbidden")
+        else
+          response = Jason.encode!(%{"solution" => %{"response" => "flaresolverr body"}})
+          Plug.Conn.send_resp(conn, 200, response)
+        end
+      end
+
+      assert {:ok, "flaresolverr body"} =
+               HttpClient.get(:auto, "http://localhost/page", req_options: [plug: plug])
+
+      assert_received {:call, 1, "GET"}
+      assert_received {:call, 2, "POST"}
+    end
+
+    test "falls back to FlareSolverr when direct returns 503" do
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        n = :counters.get(call_count, 1)
+
+        if n == 1 do
+          Plug.Conn.send_resp(conn, 503, "Service Unavailable")
+        else
+          response = Jason.encode!(%{"solution" => %{"response" => "fallback body"}})
+          Plug.Conn.send_resp(conn, 200, response)
+        end
+      end
+
+      assert {:ok, "fallback body"} =
+               HttpClient.get(:auto, "http://localhost/page", req_options: [plug: plug])
+
+      assert :counters.get(call_count, 1) == 2
+    end
+
+    test "returns error without fallback when direct returns 404" do
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        Plug.Conn.send_resp(conn, 404, "Not Found")
+      end
+
+      assert {:error, {:http_error, 404}} =
+               HttpClient.get(:auto, "http://localhost/missing", req_options: [plug: plug])
+
+      assert :counters.get(call_count, 1) == 1
+    end
+
+    test "returns error without fallback when direct returns 500" do
+      call_count = :counters.new(1, [:atomics])
+
+      plug = fn conn ->
+        :counters.add(call_count, 1, 1)
+        Plug.Conn.send_resp(conn, 500, "Server Error")
+      end
+
+      assert {:error, {:http_error, 500}} =
+               HttpClient.get(:auto, "http://localhost/error", req_options: [plug: plug])
+
+      assert :counters.get(call_count, 1) == 1
+    end
+  end
+
   describe "get(:flaresolverr, url)" do
     test "POSTs to FLARESOLVERR_URL/v1 with correct body" do
       test_pid = self()
