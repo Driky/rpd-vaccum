@@ -17,10 +17,10 @@
 
 ## 3. Chapter content: per-chapter PostgREST fetch
 
-- [ ] 3.1 Write tests for `fetch_chapter_content/1`: calls `/api/db/rest/v1/chapters?slug=eq.{slug}&select=content`; includes apikey header; uses `:auto` backend (falls back on 403)
-- [ ] 3.2 Rewrite `fetch_chapter_content/1`: extract slug from last URL path segment; build PostgREST API URL; call `HttpClient.get(:auto, url, api_opts(opts))`; add `opts \\ []` second argument
-- [ ] 3.3 Update `@doc` and `@spec` for `fetch_chapter_content`
-- [ ] 3.4 Run `mix precommit` — green
+- [x] 3.1 Write tests for `fetch_chapter_content/1`: calls `/api/db/rest/v1/chapters?slug=eq.{slug}&select=content`; includes apikey header; uses `:auto` backend (falls back on 403)
+- [x] 3.2 Rewrite `fetch_chapter_content/1`: extract slug from last URL path segment; build PostgREST API URL; call `HttpClient.get(:auto, url, api_opts(opts))`; add `opts \\ []` second argument
+- [x] 3.3 Update `@doc` and `@spec` for `fetch_chapter_content`
+- [x] 3.4 Run `mix precommit` — green
 
 ## 4. Chapter content: versioned parse (v1 HTML + v2 JSON)
 
