@@ -1,11 +1,11 @@
 ## 1. Catalog — missing_chapter_count in series_info
 
-- [ ] 1.1 Add `missing_chapter_count: non_neg_integer()` to the `series_info` typespec in `catalog.ex`
-- [ ] 1.2 Add `count_missing_chapters_by_series/0` private helper — query MIN, MAX, COUNT of `global_number` grouped by `series_id` for flat series only; compute `max - min + 1 - count` per series, clamped to 0; return a `%{series_id => count}` map
-- [ ] 1.3 Wire `count_missing_chapters_by_series/0` into `list_series/0` alongside existing aggregates; pass result to `build_series_info/5`
-- [ ] 1.4 Add `missing_chapter_count` to `build_series_info/5` signature and returned map
-- [ ] 1.5 Compute `missing_chapter_count` inline in `get_series_meta/1` (single-series path, same MIN/MAX/COUNT logic)
-- [ ] 1.6 Write tests: flat series with gap returns correct count; flat series with no gap returns 0; volumed series returns 0; series with 0 or 1 chapter returns 0
+- [x] 1.1 Add `missing_chapter_count: non_neg_integer()` to the `series_info` typespec in `catalog.ex`
+- [x] 1.2 Add `count_missing_chapters_by_series/0` private helper — query MIN, MAX, COUNT of `global_number` grouped by `series_id` for flat series only; compute `max - min + 1 - count` per series, clamped to 0; return a `%{series_id => count}` map
+- [x] 1.3 Wire `count_missing_chapters_by_series/0` into `list_series/0` alongside existing aggregates; pass result to `build_series_info/5`
+- [x] 1.4 Add `missing_chapter_count` to `build_series_info/5` signature and returned map
+- [x] 1.5 Compute `missing_chapter_count` inline in `get_series_meta/1` (single-series path, same MIN/MAX/COUNT logic)
+- [x] 1.6 Write tests: flat series with gap returns correct count; flat series with no gap returns 0; volumed series returns 0; series with 0 or 1 chapter returns 0
 
 ## 2. Catalog — list_chapters_with_gaps/1
 
