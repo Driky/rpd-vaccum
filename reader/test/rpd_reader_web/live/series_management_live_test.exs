@@ -6,7 +6,7 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
   import RpdReader.AccountsFixtures
 
   alias RpdReader.Catalog
-  alias RpdReader.Catalog.Series
+  alias RpdReader.Catalog.{Chapter, Series}
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Workers.ImportPdfChapter
 
@@ -18,6 +18,18 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     }
 
     Repo.insert!(Series.changeset(%Series{}, Map.merge(defaults, attrs)))
+  end
+
+  defp chapter_fixture(series, global_number) do
+    Repo.insert!(
+      Chapter.changeset(%Chapter{}, %{
+        series_id: series.id,
+        global_number: global_number,
+        title: "Chapter #{global_number}",
+        content: "content",
+        content_html: "<p>content</p>"
+      })
+    )
   end
 
   describe "access control" do
@@ -242,6 +254,49 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
 
       html = render(lv)
       assert html =~ "error" or html =~ "failed" or html =~ "Error"
+    end
+  end
+
+  # ── Missing chapter count badge ────────────────────────────────────────────
+
+  describe "series_row — missing chapter count badge" do
+    setup %{conn: conn} do
+      admin = admin_user_fixture()
+      conn = log_in_user(conn, admin)
+      %{conn: conn}
+    end
+
+    test "red badge is shown when missing_chapter_count > 0", %{conn: conn} do
+      series = series_fixture(%{slug: "badge-gap-#{System.unique_integer([:positive])}", format: "flat"})
+      chapter_fixture(series, 1)
+      chapter_fixture(series, 2)
+      chapter_fixture(series, 4)
+
+      {:ok, _lv, html} = live(conn, ~p"/series-management")
+
+      assert html =~ "missing chapter"
+    end
+
+    test "red badge is not shown when missing_chapter_count is 0", %{conn: conn} do
+      series = series_fixture(%{slug: "badge-full-#{System.unique_integer([:positive])}", format: "flat"})
+      chapter_fixture(series, 1)
+      chapter_fixture(series, 2)
+      chapter_fixture(series, 3)
+
+      {:ok, _lv, html} = live(conn, ~p"/series-management")
+
+      refute html =~ "missing chapter"
+    end
+
+    test "both yellow raw badge and red missing badge shown together", %{conn: conn} do
+      series = series_fixture(%{slug: "badge-both-#{System.unique_integer([:positive])}", format: "flat"})
+      chapter_fixture(series, 1)
+      chapter_fixture(series, 3)
+
+      {:ok, _lv, html} = live(conn, ~p"/series-management")
+
+      assert html =~ "missing chapter"
+      assert html =~ "without raw"
     end
   end
 end
