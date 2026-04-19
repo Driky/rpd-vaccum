@@ -267,7 +267,9 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
 
     test "red badge is shown when missing_chapter_count > 0", %{conn: conn} do
-      series = series_fixture(%{slug: "badge-gap-#{System.unique_integer([:positive])}", format: "flat"})
+      series =
+        series_fixture(%{slug: "badge-gap-#{System.unique_integer([:positive])}", format: "flat"})
+
       chapter_fixture(series, 1)
       chapter_fixture(series, 2)
       chapter_fixture(series, 4)
@@ -278,7 +280,12 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
 
     test "red badge is not shown when missing_chapter_count is 0", %{conn: conn} do
-      series = series_fixture(%{slug: "badge-full-#{System.unique_integer([:positive])}", format: "flat"})
+      series =
+        series_fixture(%{
+          slug: "badge-full-#{System.unique_integer([:positive])}",
+          format: "flat"
+        })
+
       chapter_fixture(series, 1)
       chapter_fixture(series, 2)
       chapter_fixture(series, 3)
@@ -289,7 +296,12 @@ defmodule RpdReaderWeb.SeriesManagementLiveTest do
     end
 
     test "both yellow raw badge and red missing badge shown together", %{conn: conn} do
-      series = series_fixture(%{slug: "badge-both-#{System.unique_integer([:positive])}", format: "flat"})
+      series =
+        series_fixture(%{
+          slug: "badge-both-#{System.unique_integer([:positive])}",
+          format: "flat"
+        })
+
       chapter_fixture(series, 1)
       chapter_fixture(series, 3)
 

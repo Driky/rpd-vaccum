@@ -504,7 +504,9 @@ defmodule RpdReaderWeb.SeriesLiveTest do
 
       assert has_element?(lv, "[phx-click='toggle_read']")
 
-      toggle_buttons = lv |> render() |> Floki.parse_document!() |> Floki.find("[phx-click='toggle_read']")
+      toggle_buttons =
+        lv |> render() |> Floki.parse_document!() |> Floki.find("[phx-click='toggle_read']")
+
       assert length(toggle_buttons) == 2
     end
 

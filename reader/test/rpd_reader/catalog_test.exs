@@ -417,7 +417,8 @@ defmodule RpdReader.CatalogTest do
       chapter_fixture(series, %{global_number: 2, title: "Ch 2"})
       chapter_fixture(series, %{global_number: 3, title: "Ch 3"})
 
-      assert Catalog.list_chapters_with_gaps("gaps-no-gap") == Catalog.list_chapters("gaps-no-gap")
+      assert Catalog.list_chapters_with_gaps("gaps-no-gap") ==
+               Catalog.list_chapters("gaps-no-gap")
     end
 
     test "flat series with gap returns placeholder at correct position" do

@@ -79,7 +79,6 @@ defmodule RpdReaderWeb.SeriesShowLive do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
       <div class="max-w-2xl mx-auto px-4 py-10">
-
         <%!-- Back nav --%>
         <div class="mb-10">
           <.link
