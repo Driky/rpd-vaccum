@@ -24,13 +24,13 @@
 
 ## 4. Chapter content: versioned parse (v1 HTML + v2 JSON)
 
-- [ ] 4.1 Write tests for `parse_chapter_content/1` v2 (JSON): extracts content from `[{"content":"..."}]`; returns `{:error, :chapter_not_found}` for `[]`; returns `{:error, :invalid_input}` for bad JSON
-- [ ] 4.2 Write tests for `parse_chapter_content/1` v1 (HTML): existing HTML fixture tests — keep and label as legacy v1
-- [ ] 4.3 Write test: format detection — input starting with `[` routes to JSON parser; HTML input routes to HTML parser
-- [ ] 4.4 Add private `detect_raw_format/1` function: returns `:json` if trimmed input starts with `[`, `:html` otherwise
-- [ ] 4.5 Extract existing HTML parsing logic into private `parse_html_content/1`
-- [ ] 4.6 Add private `parse_json_content/1` that decodes PostgREST JSON array
-- [ ] 4.7 Update `parse_chapter_content/1` to dispatch via `detect_raw_format/1`
-- [ ] 4.8 Update `@doc` and `@spec` for `parse_chapter_content`
-- [ ] 4.9 Run full test suite (`mix test`) and fix any regressions
-- [ ] 4.10 Run `mix precommit` — green
+- [x] 4.1 Write tests for `parse_chapter_content/1` v2 (JSON): extracts content from `[{"content":"..."}]`; returns `{:error, :chapter_not_found}` for `[]`; returns `{:error, :invalid_input}` for bad JSON
+- [x] 4.2 Write tests for `parse_chapter_content/1` v1 (HTML): existing HTML fixture tests — keep and label as legacy v1
+- [x] 4.3 Write test: format detection — input starting with `[` routes to JSON parser; HTML input routes to HTML parser
+- [x] 4.4 Add private `detect_raw_format/1` function: returns `:json` if trimmed input starts with `[`, `:html` otherwise
+- [x] 4.5 Extract existing HTML parsing logic into private `parse_html_content/1`
+- [x] 4.6 Add private `parse_json_content/1` that decodes PostgREST JSON array
+- [x] 4.7 Update `parse_chapter_content/1` to dispatch via `detect_raw_format/1`
+- [x] 4.8 Update `@doc` and `@spec` for `parse_chapter_content`
+- [x] 4.9 Run full test suite (`mix test`) and fix any regressions
+- [x] 4.10 Run `mix precommit` — green
