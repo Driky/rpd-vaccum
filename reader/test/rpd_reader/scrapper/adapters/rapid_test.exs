@@ -599,7 +599,9 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
   end
 
   describe "parse_chapter_content/1" do
-    test "paragraphs joined by double newline" do
+    # legacy v1 — HTML page parsing
+
+    test "v1 HTML: paragraphs joined by double newline" do
       html = fixture("rapid_chapter_content.html")
 
       assert {:ok, content} = Rapid.parse_chapter_content(html)
@@ -608,21 +610,21 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
                "The world I woke up in was nothing like the one I had left.\n\nI was"
     end
 
-    test "em tags converted to markdown italic" do
+    test "v1 HTML: em tags converted to markdown italic" do
       html = fixture("rapid_chapter_content.html")
 
       assert {:ok, content} = Rapid.parse_chapter_content(html)
       assert content =~ "*confused*"
     end
 
-    test "strong tags converted to markdown bold" do
+    test "v1 HTML: strong tags converted to markdown bold" do
       html = fixture("rapid_chapter_content.html")
 
       assert {:ok, content} = Rapid.parse_chapter_content(html)
       assert content =~ "**reincarnated**"
     end
 
-    test "empty/whitespace-only paragraphs omitted" do
+    test "v1 HTML: empty/whitespace-only paragraphs omitted" do
       html = fixture("rapid_chapter_content.html")
 
       assert {:ok, content} = Rapid.parse_chapter_content(html)
@@ -631,6 +633,44 @@ defmodule RpdReader.Scrapper.Adapters.RapidTest do
 
       assert Enum.all?(paragraphs, fn p -> String.trim(p) != "" end),
              "Expected no blank paragraphs, got: #{inspect(paragraphs)}"
+    end
+
+    # v2 — PostgREST JSON parsing
+
+    test "v2 JSON: extracts content from PostgREST array" do
+      raw = ~s([{"content":"Once upon a time..."}])
+      assert {:ok, "Once upon a time..."} = Rapid.parse_chapter_content(raw)
+    end
+
+    test "v2 JSON: returns {:error, :chapter_not_found} for empty array" do
+      assert {:error, :chapter_not_found} = Rapid.parse_chapter_content("[]")
+    end
+
+    test "v2 JSON: returns {:error, :invalid_input} for invalid JSON" do
+      assert {:error, :invalid_input} = Rapid.parse_chapter_content("[not valid json")
+    end
+
+    test "v2 JSON: returns {:error, :invalid_input} when content key is missing" do
+      assert {:error, :invalid_input} = Rapid.parse_chapter_content(~s([{"other":"field"}]))
+    end
+
+    # format detection
+
+    test "format detection: input starting with [ uses JSON parser (v2)" do
+      raw = ~s([{"content":"json content"}])
+      assert {:ok, "json content"} = Rapid.parse_chapter_content(raw)
+    end
+
+    test "format detection: HTML input uses HTML parser (v1)" do
+      html = fixture("rapid_chapter_content.html")
+      assert {:ok, content} = Rapid.parse_chapter_content(html)
+      # HTML parser returns markdown, not raw JSON
+      refute content =~ ~s({"content":)
+    end
+
+    test "format detection: leading whitespace before [ still uses JSON parser" do
+      raw = "  \n" <> ~s([{"content":"trimmed json"}])
+      assert {:ok, "trimmed json"} = Rapid.parse_chapter_content(raw)
     end
   end
 
