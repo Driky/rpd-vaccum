@@ -1,9 +1,9 @@
 ## 1. HttpClient :auto backend
 
-- [ ] 1.1 Write tests for `get(:auto)`: returns direct result on 200; falls back to FlareSolverr on 403; falls back on 503; no fallback on 404; no fallback on 500
-- [ ] 1.2 Implement `HttpClient.get(:auto, url, opts)`: try `:direct`, fallback to `:flaresolverr` on `{:error, {:http_error, 403 | 503}}` or non-HTTP error
-- [ ] 1.3 Add `@doc` and `@spec` for `get(:auto)` in `HttpClient`
-- [ ] 1.4 Run `mix precommit` — green
+- [x] 1.1 Write tests for `get(:auto)`: returns direct result on 200; falls back to FlareSolverr on 403; falls back on 503; no fallback on 404; no fallback on 500
+- [x] 1.2 Implement `HttpClient.get(:auto, url, opts)`: try `:direct`, fallback to `:flaresolverr` on `{:error, {:http_error, 403 | 503}}` or non-HTTP error
+- [x] 1.3 Add `@doc` and `@spec` for `get(:auto)` in `HttpClient`
+- [x] 1.4 Run `mix precommit` — green
 
 ## 2. Chapter list: strip content from query and parse output
 
