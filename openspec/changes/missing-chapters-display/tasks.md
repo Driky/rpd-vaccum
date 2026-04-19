@@ -9,9 +9,9 @@
 
 ## 2. Catalog — list_chapters_with_gaps/1
 
-- [ ] 2.1 Add `@doc`, `@spec`, and `list_chapters_with_gaps/1` to `Catalog` — for flat series: fetch real chapters, compute the full integer range min..max, subtract present numbers, interleave `%{missing: true, number: N}` placeholders, sort by number asc
-- [ ] 2.2 For volumed series and missing/unknown series: delegate to `list_chapters/1` (no placeholders)
-- [ ] 2.3 Write tests: flat with gap returns placeholder at correct position; flat with no gap matches `list_chapters/1`; volumed matches `list_chapters/1`; empty series returns `[]`
+- [x] 2.1 Add `@doc`, `@spec`, and `list_chapters_with_gaps/1` to `Catalog` — for flat series: fetch real chapters, compute the full integer range min..max, subtract present numbers, interleave `%{missing: true, number: N}` placeholders, sort by number asc
+- [x] 2.2 For volumed series and missing/unknown series: delegate to `list_chapters/1` (no placeholders)
+- [x] 2.3 Write tests: flat with gap returns placeholder at correct position; flat with no gap matches `list_chapters/1`; volumed matches `list_chapters/1`; empty series returns `[]`
 
 ## 3. Series show page — placeholder rows and redesign
 

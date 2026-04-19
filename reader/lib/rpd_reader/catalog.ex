@@ -197,6 +197,51 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
+  List chapters for a series, interleaving gap placeholders for missing numbers.
+
+  For flat series: returns real chapter maps and `%{missing: true, number: N}` placeholders
+  for every integer in `[min_global_number, max_global_number]` with no stored chapter,
+  sorted by number ascending.
+
+  For volumed series or unknown series: delegates to `list_chapters/1` (no placeholders).
+  """
+  @spec list_chapters_with_gaps(String.t()) :: [chapter_summary() | %{missing: true, number: pos_integer()}]
+  def list_chapters_with_gaps(series_slug) do
+    case Repo.get_by(Series, slug: series_slug) do
+      nil ->
+        []
+
+      %Series{format: "flat"} = series ->
+        real_chapters =
+          Repo.all(
+            from(c in Chapter,
+              where: c.series_id == ^series.id,
+              order_by: [asc: c.global_number],
+              select: %{id: c.id, number: c.global_number, title: c.title, volume_number: nil}
+            )
+          )
+
+        if real_chapters == [] do
+          []
+        else
+          present = MapSet.new(real_chapters, & &1.number)
+          min_n = List.first(real_chapters).number
+          max_n = List.last(real_chapters).number
+
+          placeholders =
+            for n <- min_n..max_n, not MapSet.member?(present, n) do
+              %{missing: true, number: n}
+            end
+
+          (real_chapters ++ placeholders) |> Enum.sort_by(& &1.number)
+        end
+
+      series ->
+        list_chapters(series.slug)
+    end
+  end
+
+  @doc """
   Get the content of a single chapter by series slug and global number (flat series).
 
   Returns `nil` if the series or chapter does not exist.
