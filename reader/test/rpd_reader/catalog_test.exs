@@ -5,6 +5,7 @@ defmodule RpdReader.CatalogTest do
   alias RpdReader.Catalog.{Chapter, Series}
   alias RpdReader.Reading
   alias RpdReader.Repo
+  alias RpdReader.Scrapper.Schemas.ScrapeRawResult
 
   # ── Fixtures ──────────────────────────────────────────────────────────────
 
@@ -16,6 +17,21 @@ defmodule RpdReader.CatalogTest do
     }
 
     Repo.insert!(Series.changeset(%Series{}, Map.merge(defaults, attrs)))
+  end
+
+  defp raw_result_fixture(series_id, chapter_number) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    Repo.insert!(
+      ScrapeRawResult.changeset(%ScrapeRawResult{}, %{
+        artifact_type: "chapter_content",
+        series_id: series_id,
+        chapter_number: chapter_number,
+        adapter_module: "RpdReader.Scrapper.Adapters.Rapid",
+        url: "https://example.com/chapter/#{chapter_number}",
+        fetched_at: now
+      })
+    )
   end
 
   defp chapter_fixture(series, attrs) do
@@ -175,6 +191,33 @@ defmodule RpdReader.CatalogTest do
       assert info_b.slug == "series-b-genres"
       assert info_b.genres == []
     end
+
+    test "reparse_count is 0 for series with no raw results" do
+      series_fixture(%{slug: "no-raw-reparse"})
+
+      [info] = Catalog.list_series()
+      assert info.reparse_count == 0
+    end
+
+    test "reparse_count equals raw chapters with no catalog entry" do
+      series = series_fixture(%{slug: "gap-reparse"})
+      raw_result_fixture(series.id, 1)
+      raw_result_fixture(series.id, 2)
+
+      [info] = Catalog.list_series()
+      assert info.reparse_count == 2
+    end
+
+    test "reparse_count is 0 when all raw chapters are stored in catalog" do
+      series = series_fixture(%{slug: "full-reparse"})
+      chapter_fixture(series, %{global_number: 1})
+      chapter_fixture(series, %{global_number: 2})
+      raw_result_fixture(series.id, 1)
+      raw_result_fixture(series.id, 2)
+
+      [info] = Catalog.list_series()
+      assert info.reparse_count == 0
+    end
   end
 
   # ── get_series_meta/1 ──────────────────────────────────────────────────────
@@ -197,6 +240,23 @@ defmodule RpdReader.CatalogTest do
 
     test "returns nil when series does not exist" do
       assert Catalog.get_series_meta("no-such-series") == nil
+    end
+
+    test "includes reparse_count in returned map" do
+      series_fixture(%{slug: "meta-reparse-zero"})
+
+      info = Catalog.get_series_meta("meta-reparse-zero")
+      assert Map.has_key?(info, :reparse_count)
+      assert info.reparse_count == 0
+    end
+
+    test "reparse_count reflects gap for single-series path" do
+      series = series_fixture(%{slug: "meta-gap-reparse"})
+      raw_result_fixture(series.id, 1)
+      raw_result_fixture(series.id, 2)
+
+      info = Catalog.get_series_meta("meta-gap-reparse")
+      assert info.reparse_count == 2
     end
   end
 
