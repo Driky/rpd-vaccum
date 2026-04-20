@@ -22,9 +22,9 @@
 
 ## 4. Fix SpawnChapterFetch Three-Way Routing
 
-- [ ] 4.1 Update `SpawnChapterFetch` to check `chapters` table (not just `scrape_raw_results`) for "already done"
-- [ ] 4.2 Implement three-way check: in `chapters` → skip; has raw but no chapters row → enqueue `ParseChapterContent`; neither → enqueue `FetchChapterContent`
-- [ ] 4.3 Add log message for each routing decision
+- [x] 4.1 Update `SpawnChapterFetch` to check `chapters` table (not just `scrape_raw_results`) for "already done"
+- [x] 4.2 Implement three-way check: in `chapters` → skip; has raw but no chapters row → enqueue `ParseChapterContent`; neither → enqueue `FetchChapterContent`
+- [x] 4.3 Add log message for each routing decision
 
 ## 5. Tests
 
@@ -35,6 +35,6 @@
 - [ ] 5.5 Test `chapters + parse + missing` enqueues chapters with raw but no catalog row
 - [ ] 5.6 Test `chapters + parse + range` skips chapters without raw results
 - [ ] 5.7 Test `cover + parse` fails with error
-- [ ] 5.8 Test SpawnChapterFetch three-way routing: catalog row → skip
-- [ ] 5.9 Test SpawnChapterFetch three-way routing: raw but no catalog → ParseChapterContent
-- [ ] 5.10 Test SpawnChapterFetch three-way routing: neither → FetchChapterContent
+- [x] 5.8 Test SpawnChapterFetch three-way routing: catalog row → skip
+- [x] 5.9 Test SpawnChapterFetch three-way routing: raw but no catalog → ParseChapterContent
+- [x] 5.10 Test SpawnChapterFetch three-way routing: neither → FetchChapterContent
