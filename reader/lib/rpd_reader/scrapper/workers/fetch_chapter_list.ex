@@ -14,6 +14,13 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterList do
   alias RpdReader.Scrapper.WorkerHelper
 
   @impl Oban.Worker
+  def perform(%Oban.Job{id: job_id, args: %{"adapter_module" => nil} = args}) do
+    coordinator_job_id = args["coordinator_job_id"]
+    WorkerHelper.log(job_id, "error", "[Chapter list] Missing adapter_module — cannot fetch", coordinator_job_id)
+    WorkerHelper.broadcast_state(job_id, :discarded, coordinator_job_id)
+    {:error, "missing adapter_module"}
+  end
+
   def perform(%Oban.Job{id: job_id, args: args}) do
     series_id = args["series_id"]
     series_url = args["series_url"]
