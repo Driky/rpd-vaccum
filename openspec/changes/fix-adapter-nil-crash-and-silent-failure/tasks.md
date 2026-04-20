@@ -17,5 +17,5 @@
 ## 3. ObanJobNotifier — telemetry-driven discard broadcaster
 
 - [x] 3.1 RED: write tests for `ObanJobNotifier` — discard event broadcasts `:scrape_log` and `:job_state` to coordinator channel; non-discard and no-coordinator cases do nothing
-- [ ] 3.2 GREEN: implement `RpdReader.Scrapper.ObanJobNotifier` as a GenServer that attaches `[:oban, :job, :exception]` telemetry handler in `init/1`
+- [x] 3.2 GREEN: implement `RpdReader.Scrapper.ObanJobNotifier` as a GenServer that attaches `[:oban, :job, :exception]` telemetry handler in `init/1`
 - [ ] 3.3 Add `RpdReader.Scrapper.ObanJobNotifier` to the Application supervision tree after `{Oban, oban_config()}`
