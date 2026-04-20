@@ -48,33 +48,6 @@ defmodule RpdReaderWeb.SeriesShowLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_event("delete_chapter", %{"chapter-id" => chapter_id_str}, socket) do
-    chapter_id = String.to_integer(chapter_id_str)
-    {:noreply, assign(socket, :confirm_delete_id, chapter_id)}
-  end
-
-  def handle_event("delete_chapter_cancel", _, socket) do
-    {:noreply, assign(socket, :confirm_delete_id, nil)}
-  end
-
-  def handle_event("delete_chapter_confirm", %{"chapter-id" => chapter_id_str}, socket) do
-    if socket.assigns.is_admin do
-      chapter_id = String.to_integer(chapter_id_str)
-      Catalog.delete_chapter(chapter_id)
-      series_slug = socket.assigns.series_slug
-
-      socket =
-        socket
-        |> assign(:confirm_delete_id, nil)
-        |> assign_chapter_list(series_slug)
-
-      {:noreply, socket}
-    else
-      {:noreply, socket}
-    end
-  end
-
-  @impl Phoenix.LiveView
   def render(assigns) do
     ~H"""
     <div class="min-h-screen" style="background-color: var(--reader-bg)">
@@ -108,18 +81,14 @@ defmodule RpdReaderWeb.SeriesShowLive do
         <% else %>
           <div>
             <%= for chapter <- @chapters do %>
-              <%= cond do %>
-                <% Map.get(chapter, :missing) -> %>
-                  <.missing_chapter_row chapter={chapter} />
-                <% @is_admin && @confirm_delete_id == chapter.id -> %>
-                  <.chapter_delete_confirm_row chapter={chapter} />
-                <% true -> %>
-                  <.chapter_row
-                    chapter={chapter}
-                    is_read={MapSet.member?(@read_ids, chapter.id)}
-                    is_admin={@is_admin}
-                    series_slug={@series_slug}
-                  />
+              <%= if Map.get(chapter, :missing) do %>
+                <.missing_chapter_row chapter={chapter} />
+              <% else %>
+                <.chapter_row
+                  chapter={chapter}
+                  is_read={MapSet.member?(@read_ids, chapter.id)}
+                  series_slug={@series_slug}
+                />
               <% end %>
             <% end %>
           </div>
@@ -233,38 +202,7 @@ defmodule RpdReaderWeb.SeriesShowLive do
   end
 
   attr :chapter, :map, required: true
-
-  defp chapter_delete_confirm_row(assigns) do
-    ~H"""
-    <div
-      class="flex items-center gap-3 px-1 py-3"
-      style="border-bottom: 1px solid var(--reader-border)"
-    >
-      <span class="flex-1 text-sm" style="color: var(--reader-fg)">
-        Delete <strong>{@chapter.title}</strong>? This cannot be undone.
-      </span>
-      <button
-        phx-click="delete_chapter_cancel"
-        class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
-        style="background-color: var(--reader-surface); color: var(--reader-fg); border: 1px solid var(--reader-border)"
-      >
-        Cancel
-      </button>
-      <button
-        phx-click="delete_chapter_confirm"
-        phx-value-chapter-id={@chapter.id}
-        class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
-        style="background-color: #fca5a5; color: #7f1d1d"
-      >
-        Delete
-      </button>
-    </div>
-    """
-  end
-
-  attr :chapter, :map, required: true
   attr :is_read, :boolean, required: true
-  attr :is_admin, :boolean, required: true
   attr :series_slug, :string, required: true
 
   defp chapter_row(assigns) do
@@ -299,18 +237,6 @@ defmodule RpdReaderWeb.SeriesShowLive do
           {@chapter.title}
         </span>
       </.link>
-
-      <%= if @is_admin do %>
-        <button
-          phx-click="delete_chapter"
-          phx-value-chapter-id={@chapter.id}
-          class="shrink-0 w-7 h-7 flex items-center justify-center rounded transition-opacity hover:opacity-70"
-          style="color: var(--reader-fg-muted); opacity: 0.45"
-          aria-label={"Delete chapter #{chapter_label(@chapter)}"}
-        >
-          <.icon name="hero-trash" class="w-4 h-4" />
-        </button>
-      <% end %>
     </div>
     """
   end
@@ -334,8 +260,6 @@ defmodule RpdReaderWeb.SeriesShowLive do
     |> assign(:chapters, chapters)
     |> assign(:read_ids, read_ids)
     |> assign(:next_chapter, next_chapter)
-    |> assign(:is_admin, user.is_admin)
-    |> assign(:confirm_delete_id, nil)
   end
 
   defp fetch_reading_progress(_user, nil), do: {MapSet.new(), %{volume: nil, number: 1}}
