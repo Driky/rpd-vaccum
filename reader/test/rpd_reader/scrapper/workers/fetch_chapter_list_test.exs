@@ -141,5 +141,29 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterListTest do
 
       assert lineage_count == 1
     end
+
+    # task 2.1
+    test "nil adapter_module returns error, logs error, broadcasts :discarded", %{series: series} do
+      coordinator_id = System.unique_integer([:positive])
+      job_id = System.unique_integer([:positive])
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "series_url" => "https://example.com",
+          "adapter_module" => nil,
+          "coordinator_job_id" => coordinator_id
+        }
+      }
+
+      assert {:error, "missing adapter_module"} = FetchChapterList.perform(job)
+
+      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+      assert logs != []
+
+      assert_receive {:job_state, ^job_id, :discarded}
+    end
   end
 end

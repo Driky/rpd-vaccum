@@ -5,7 +5,7 @@
 
 ## 2. Fetch worker nil guards
 
-- [ ] 2.1 RED: write test `FetchChapterList nil adapter_module returns {:error, "missing adapter_module"}, logs error, broadcasts :discarded`
+- [x] 2.1 RED: write test `FetchChapterList nil adapter_module returns {:error, "missing adapter_module"}, logs error, broadcasts :discarded`
 - [ ] 2.2 GREEN: add nil guard at top of `FetchChapterList.perform/1`
 - [ ] 2.3 RED: write test `FetchSeriesMeta nil adapter_module returns {:error, …}, logs error`
 - [ ] 2.4 GREEN: add nil guard at top of `FetchSeriesMeta.perform/1`
