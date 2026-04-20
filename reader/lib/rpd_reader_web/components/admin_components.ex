@@ -59,6 +59,56 @@ defmodule RpdReaderWeb.AdminComponents do
   defp level_color(_), do: "#3b82f6"
 
   @doc """
+  Renders a job selector + log panel for multi-job tracking in admin LiveViews.
+
+  Expects the parent LiveView to handle a `"select_job"` event (the `<select>`
+  emits `phx-change="select_job"` with `name="job_id"`).
+
+  Accepts:
+  - `id` — HTML element id forwarded to the inner `log_viewer`
+  - `active_jobs` — list of `%{id, label, log, status}` maps
+  - `selected_job_id` — id of the currently selected job (may be `nil`)
+  """
+  attr :id, :string, required: true
+  attr :active_jobs, :list, required: true
+  attr :selected_job_id, :any, required: true
+
+  def job_log_viewer(assigns) do
+    selected = Enum.find(assigns.active_jobs, fn j -> j.id == assigns.selected_job_id end)
+
+    assigns =
+      assigns
+      |> assign(:selected_log, (selected && selected.log) || [])
+      |> assign(:selected_status, (selected && selected.status) || :idle)
+
+    ~H"""
+    <div
+      class="mb-6 rounded-lg p-4"
+      style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+    >
+      <div class="flex items-center gap-3 mb-3">
+        <label class="text-sm font-medium shrink-0" style="color: var(--reader-fg)">
+          Active job:
+        </label>
+        <select
+          phx-change="select_job"
+          name="job_id"
+          class="text-sm rounded px-2 py-1 border"
+          style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+        >
+          <%= for job <- @active_jobs do %>
+            <option value={job.id} selected={job.id == @selected_job_id}>
+              {job.label}
+            </option>
+          <% end %>
+        </select>
+      </div>
+      <.log_viewer id={@id} log={@selected_log} status={@selected_status} />
+    </div>
+    """
+  end
+
+  @doc """
   Formats a `DateTime`, `NaiveDateTime`, or `nil` as `"YYYY-MM-DD HH:MM:SS"`.
 
   Returns `"—"` for `nil`.

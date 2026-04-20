@@ -3,8 +3,8 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   Per-series admin detail page at `/admin/series/:slug`.
 
   Sections: health indicators, metadata editing (title/synopsis overrides),
-  volumes management, danger zone (delete), series-scoped job log viewer,
-  and an operations stub.
+  volumes management (via `SeriesVolumesComponent`), danger zone (delete),
+  series-scoped job log viewer, and an operations stub.
   """
 
   use RpdReaderWeb, :live_view
@@ -12,7 +12,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   import RpdReaderWeb.AdminComponents
 
   alias RpdReader.Catalog
-  alias RpdReader.Catalog.Volume
   alias RpdReader.Reading
   alias RpdReader.Scrapper.JobQueries
   alias RpdReader.Scrapper.Workers.ScrapeSeriesPage
@@ -24,11 +23,9 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     {:ok,
      socket
      |> assign(:series_info, nil)
-     |> assign(:volumes, [])
      |> assign(:active_jobs, [])
      |> assign(:selected_job_id, nil)
-     |> assign(:metadata_form, nil)
-     |> assign(:add_volume_form, nil)}
+     |> assign(:metadata_form, nil)}
   end
 
   @impl Phoenix.LiveView
@@ -42,27 +39,23 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
       series_info ->
         {active_jobs, selected_id} = load_active_jobs(socket, series_info.id)
 
-        volumes =
-          if series_info.format == "volumed", do: Catalog.list_volumes(series_info.id), else: []
-
-        meta = Catalog.read_meta(slug)
-        metadata_form = build_metadata_form(meta, series_info)
-
         {:noreply,
          socket
          |> assign(:page_title, "Admin — #{series_info.title}")
          |> assign(:series_info, series_info)
-         |> assign(:volumes, volumes)
          |> assign(:active_jobs, active_jobs)
          |> assign(:selected_job_id, selected_id)
-         |> assign(:metadata_form, metadata_form)
-         |> assign(:add_volume_form, nil)}
+         |> assign(:metadata_form, build_metadata_form(series_info))}
     end
   end
 
   @impl Phoenix.LiveView
   @spec handle_info(term(), Phoenix.LiveView.Socket.t()) ::
           {:noreply, Phoenix.LiveView.Socket.t()}
+  def handle_info({:put_flash, level, msg}, socket) do
+    {:noreply, put_flash(socket, level, msg)}
+  end
+
   def handle_info({:scrape_log, job_id, %{level: level, message: message}}, socket) do
     {:noreply, append_job_log(socket, job_id, %{level: level, message: message})}
   end
@@ -86,62 +79,15 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     case Catalog.update_series_overrides(slug, params["title"], params["synopsis"]) do
       :ok ->
         series_info = Catalog.get_series_meta(slug)
-        meta = Catalog.read_meta(slug)
-        form = build_metadata_form(meta, series_info)
 
         {:noreply,
          socket
          |> assign(:series_info, series_info)
-         |> assign(:metadata_form, form)
+         |> assign(:metadata_form, build_metadata_form(series_info))
          |> put_flash(:info, "Series metadata updated.")}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, "Failed to save: #{inspect(reason)}")}
-    end
-  end
-
-  def handle_event("open_add_volume", _params, socket) do
-    form =
-      %Volume{}
-      |> Volume.changeset(%{})
-      |> Map.put(:action, nil)
-      |> to_form(as: :volume)
-
-    {:noreply, assign(socket, :add_volume_form, form)}
-  end
-
-  def handle_event("close_add_volume", _params, socket) do
-    {:noreply, assign(socket, :add_volume_form, nil)}
-  end
-
-  def handle_event("create_volume", %{"volume" => params}, socket) do
-    series = Catalog.get_series!(socket.assigns.series_info.id)
-
-    case Catalog.create_volume(series, params) do
-      {:ok, _volume} ->
-        volumes = Catalog.list_volumes(series.id)
-
-        {:noreply,
-         socket
-         |> assign(:volumes, volumes)
-         |> assign(:add_volume_form, nil)
-         |> put_flash(:info, "Volume created.")}
-
-      {:error, changeset} ->
-        {:noreply, assign(socket, :add_volume_form, to_form(changeset, as: :volume))}
-    end
-  end
-
-  def handle_event("delete_volume", %{"id" => id_str}, socket) do
-    id = String.to_integer(id_str)
-
-    case Catalog.delete_volume(id) do
-      {:ok, _} ->
-        volumes = Catalog.list_volumes(socket.assigns.series_info.id)
-        {:noreply, assign(socket, :volumes, volumes) |> put_flash(:info, "Volume deleted.")}
-
-      {:error, _} ->
-        {:noreply, put_flash(socket, :error, "Could not delete volume.")}
     end
   end
 
@@ -179,7 +125,13 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
           Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
         end
 
-        job_entry = %{id: job.id, label: job_label("ScrapeSeriesPage"), log: [], status: :running}
+        job_entry = %{
+          id: job.id,
+          label: job_label("ScrapeSeriesPage"),
+          log: [],
+          status: :running
+        }
+
         selected = socket.assigns.selected_job_id || job.id
 
         {:noreply,
@@ -201,7 +153,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
         <.flash kind={:info} flash={@flash} />
         <.flash kind={:error} flash={@flash} />
 
-        <%!-- Header --%>
         <div class="mb-6">
           <.link
             navigate={~p"/admin/series"}
@@ -219,26 +170,26 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
         </div>
 
         <%= if @series_info do %>
-          <%!-- Log viewer --%>
           <%= if @active_jobs != [] do %>
-            <.job_log_viewer active_jobs={@active_jobs} selected_job_id={@selected_job_id} />
+            <.job_log_viewer
+              id="series-job-log"
+              active_jobs={@active_jobs}
+              selected_job_id={@selected_job_id}
+            />
           <% end %>
 
-          <%!-- Health section --%>
           <.health_section series_info={@series_info} />
-
-          <%!-- Metadata section --%>
           <.metadata_section metadata_form={@metadata_form} />
 
-          <%!-- Volumes section --%>
           <%= if @series_info.format == "volumed" do %>
-            <.volumes_section volumes={@volumes} add_volume_form={@add_volume_form} />
+            <.live_component
+              module={RpdReaderWeb.SeriesVolumesComponent}
+              id="series-volumes"
+              series_id={@series_info.id}
+            />
           <% end %>
 
-          <%!-- Operations stub --%>
           <.operations_stub />
-
-          <%!-- Danger zone --%>
           <.danger_zone series_info={@series_info} />
         <% end %>
       </div>
@@ -271,7 +222,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
           </button>
         <% end %>
       </div>
-
       <dl class="flex flex-wrap gap-4">
         <.health_metric label="Chapters" value={@series_info.chapter_count} color="default" />
         <.health_metric
@@ -299,23 +249,20 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   attr :color, :string, required: true
 
   defp health_metric(assigns) do
-    bg =
-      case assigns.color do
-        "red" -> "background-color: #fee2e2; color: #991b1b"
-        "yellow" -> "background-color: #fef9c3; color: #854d0e"
-        "orange" -> "background-color: #ffedd5; color: #c2410c"
-        _ -> "background-color: var(--reader-border); color: var(--reader-fg)"
-      end
-
-    assigns = assign(assigns, :bg, bg)
-
     ~H"""
-    <div class="flex flex-col items-center px-4 py-2 rounded-lg" style={@bg}>
+    <div class="flex flex-col items-center px-4 py-2 rounded-lg" style={health_metric_style(@color)}>
       <dt class="text-xs font-medium">{@label}</dt>
       <dd class="text-2xl font-bold">{@value}</dd>
     </div>
     """
   end
+
+  defp health_metric_style("red"), do: "background-color: #fee2e2; color: #991b1b"
+  defp health_metric_style("yellow"), do: "background-color: #fef9c3; color: #854d0e"
+  defp health_metric_style("orange"), do: "background-color: #ffedd5; color: #c2410c"
+
+  defp health_metric_style(_),
+    do: "background-color: var(--reader-border); color: var(--reader-fg)"
 
   attr :metadata_form, :any, required: true
 
@@ -357,100 +304,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
           </button>
         </div>
       </.form>
-    </section>
-    """
-  end
-
-  attr :volumes, :list, required: true
-  attr :add_volume_form, :any, required: true
-
-  defp volumes_section(assigns) do
-    ~H"""
-    <section
-      class="mb-6 rounded-lg p-5"
-      style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
-      aria-labelledby="volumes-heading"
-    >
-      <div class="flex items-center justify-between mb-4">
-        <h2 id="volumes-heading" class="text-lg font-semibold" style="color: var(--reader-fg)">
-          Volumes
-        </h2>
-        <button
-          phx-click="open_add_volume"
-          class="text-xs px-3 py-1.5 rounded transition-opacity hover:opacity-80"
-          style="background-color: var(--reader-accent); color: #fff"
-        >
-          + Add Volume
-        </button>
-      </div>
-
-      <%= if @volumes == [] do %>
-        <p class="text-sm" style="color: var(--reader-fg-muted)">No volumes yet.</p>
-      <% else %>
-        <ul class="space-y-2">
-          <%= for vol <- @volumes do %>
-            <li
-              class="flex items-center justify-between rounded px-3 py-2"
-              style="background-color: var(--reader-bg); border: 1px solid var(--reader-border)"
-            >
-              <span style="color: var(--reader-fg)">
-                Vol. {vol.number}{if vol.title, do: " — #{vol.title}"}
-              </span>
-              <button
-                phx-click="delete_volume"
-                phx-value-id={vol.id}
-                data-confirm={"Delete volume #{vol.number}?"}
-                class="text-xs px-2 py-1 rounded transition-opacity hover:opacity-70"
-                style="background-color: #fee2e2; color: #991b1b"
-              >
-                Delete
-              </button>
-            </li>
-          <% end %>
-        </ul>
-      <% end %>
-
-      <%= if @add_volume_form do %>
-        <div class="mt-4 pt-4" style="border-top: 1px solid var(--reader-border)">
-          <.form for={@add_volume_form} id="add-volume-form" phx-submit="create_volume">
-            <div class="flex items-end gap-3">
-              <div class="flex-1">
-                <.input
-                  field={@add_volume_form[:number]}
-                  type="number"
-                  label="Volume number"
-                  min="1"
-                />
-              </div>
-              <div class="flex-1">
-                <.input
-                  field={@add_volume_form[:title]}
-                  type="text"
-                  label="Title (optional)"
-                  placeholder="Volume 1"
-                />
-              </div>
-              <div class="flex gap-2 pb-2">
-                <button
-                  type="button"
-                  phx-click="close_add_volume"
-                  class="px-3 py-2 rounded text-sm transition-opacity hover:opacity-70"
-                  style="background-color: var(--reader-border); color: var(--reader-fg)"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  class="px-3 py-2 rounded text-sm transition-opacity hover:opacity-80"
-                  style="background-color: var(--reader-accent); color: #fff"
-                >
-                  Create
-                </button>
-              </div>
-            </div>
-          </.form>
-        </div>
-      <% end %>
     </section>
     """
   end
@@ -517,44 +370,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     """
   end
 
-  attr :active_jobs, :list, required: true
-  attr :selected_job_id, :any, required: true
-
-  defp job_log_viewer(assigns) do
-    selected = Enum.find(assigns.active_jobs, fn j -> j.id == assigns.selected_job_id end)
-
-    assigns =
-      assigns
-      |> assign(:selected_log, (selected && selected.log) || [])
-      |> assign(:selected_status, (selected && selected.status) || :idle)
-
-    ~H"""
-    <div
-      class="mb-6 rounded-lg p-4"
-      style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
-    >
-      <div class="flex items-center gap-3 mb-3">
-        <label class="text-sm font-medium shrink-0" style="color: var(--reader-fg)">
-          Active job:
-        </label>
-        <select
-          phx-change="select_job"
-          name="job_id"
-          class="text-sm rounded px-2 py-1 border"
-          style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
-        >
-          <%= for job <- @active_jobs do %>
-            <option value={job.id} selected={job.id == @selected_job_id}>
-              {job.label}
-            </option>
-          <% end %>
-        </select>
-      </div>
-      <.log_viewer id="series-job-log" log={@selected_log} status={@selected_status} />
-    </div>
-    """
-  end
-
   # ── Private helpers ────────────────────────────────────────────────────────
 
   @spec load_active_jobs(Phoenix.LiveView.Socket.t(), integer()) ::
@@ -579,19 +394,16 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     end
   end
 
-  @spec build_metadata_form(map(), map()) :: Phoenix.HTML.Form.t()
-  defp build_metadata_form(meta, series_info) do
-    title = meta["title_override"] || meta["title"] || series_info.title || ""
-    synopsis = meta["synopsis_override"] || meta["synopsis"] || ""
+  @spec build_metadata_form(map()) :: Phoenix.HTML.Form.t()
+  defp build_metadata_form(series_info) do
+    title = series_info.title_override || series_info.title || ""
+    synopsis = series_info.synopsis_override || series_info.synopsis || ""
     to_form(%{"title" => title, "synopsis" => synopsis}, as: :metadata)
   end
 
   @spec job_label(String.t()) :: String.t()
   defp job_label(worker) do
-    worker
-    |> String.split(".")
-    |> List.last()
-    |> then(&(&1 || worker))
+    worker |> String.split(".") |> List.last() |> then(&(&1 || worker))
   end
 
   @spec append_job_log(Phoenix.LiveView.Socket.t(), integer(), map()) ::
@@ -600,8 +412,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     jobs =
       Enum.map(socket.assigns.active_jobs, fn job ->
         if job.id == job_id do
-          log = Enum.take(job.log ++ [entry], -300)
-          %{job | log: log}
+          %{job | log: Enum.take(job.log ++ [entry], -300)}
         else
           job
         end
