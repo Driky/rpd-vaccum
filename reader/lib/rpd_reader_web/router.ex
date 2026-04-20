@@ -76,10 +76,9 @@ defmodule RpdReaderWeb.Router do
       live "/jobs", JobsLive, :index
       live "/jobs/:id", JobsLive, :show
       live "/invite-codes", InviteCodesLive, :index
-      live "/series-management", SeriesManagementLive, :index
-      live "/series-management/:series_id/import", PdfImportLive, :index
       live "/admin/series", SeriesAdminLive, :index
       live "/admin/series/:slug", SeriesAdminShowLive, :show
+      live "/admin/series/:slug/import", PdfImportLive, :import
     end
   end
 end

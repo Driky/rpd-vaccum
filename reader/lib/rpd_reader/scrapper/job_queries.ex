@@ -252,6 +252,27 @@ defmodule RpdReader.Scrapper.JobQueries do
     end
   end
 
+  @doc """
+  Returns active Oban jobs whose `args` contain `series_id` equal to the given value.
+
+  Active states: `available`, `executing`, `scheduled`, `retryable`.
+  Results are ordered by insertion time ascending.
+  """
+  @spec find_jobs_for_series(integer()) :: [
+          %{id: integer(), worker: String.t(), state: String.t()}
+        ]
+  def find_jobs_for_series(series_id) do
+    Repo.all(
+      from(j in "oban_jobs",
+        where:
+          fragment("(?->>'series_id')::integer", j.args) == ^series_id and
+            j.state in ~w(available executing scheduled retryable),
+        order_by: [asc: j.inserted_at],
+        select: %{id: j.id, worker: j.worker, state: j.state}
+      )
+    )
+  end
+
   @doc "Lists the 200 most recent Oban scrape jobs, ordered by insertion time descending."
   @spec list_jobs() :: [map()]
   def list_jobs do

@@ -292,6 +292,27 @@ defmodule RpdReader.Catalog do
   end
 
   @doc """
+  List all volumes for a series, ordered by number ascending.
+  """
+  @spec list_volumes(integer()) :: [Volume.t()]
+  def list_volumes(series_id) do
+    Repo.all(from(v in Volume, where: v.series_id == ^series_id, order_by: [asc: v.number]))
+  end
+
+  @doc """
+  Delete a volume by ID.
+
+  Returns `{:ok, volume}` on success, `{:error, :not_found}` if the ID does not exist.
+  """
+  @spec delete_volume(integer()) :: {:ok, Volume.t()} | {:error, :not_found}
+  def delete_volume(volume_id) do
+    case Repo.get(Volume, volume_id) do
+      nil -> {:error, :not_found}
+      volume -> Repo.delete(volume)
+    end
+  end
+
+  @doc """
   Create a new series.
 
   Returns `{:ok, series}` on success or `{:error, changeset}` on failure.
@@ -570,7 +591,8 @@ defmodule RpdReader.Catalog do
       |> maybe_put("title_override", title_override)
       |> maybe_put("synopsis_override", synopsis_override)
 
-    with {:ok, json} <- Jason.encode(updated, pretty: true) do
+    with {:ok, json} <- Jason.encode(updated, pretty: true),
+         :ok <- File.mkdir_p(Path.dirname(path)) do
       File.write(path, json)
     end
   end

@@ -3,6 +3,7 @@ defmodule RpdReaderWeb.AdminRoutingTest do
 
   import Phoenix.LiveViewTest
   import RpdReader.AccountsFixtures
+  import RpdReader.CatalogFixtures
 
   # ── 4.1 — /scrapper requires admin ───────────────────────────────────────
 
@@ -34,20 +35,10 @@ defmodule RpdReaderWeb.AdminRoutingTest do
       assert html =~ "Series Admin"
     end
 
-    test "admin user can access /admin/series/:slug", %{conn: conn} do
-      {:ok, _lv, html} = live(conn, ~p"/admin/series/some-series")
-      assert html =~ "some-series"
-    end
-  end
-
-  # ── 4.5 — /series-management redirects ───────────────────────────────────
-
-  describe "legacy URL redirects" do
-    test "/series-management redirects to /admin/series for admin user", %{conn: conn} do
-      conn = log_in_user(conn, admin_user_fixture())
-
-      assert {:error, {:live_redirect, %{to: "/admin/series"}}} =
-               live(conn, ~p"/series-management")
+    test "admin user can access /admin/series/:slug for known series", %{conn: conn} do
+      series = series_fixture(%{slug: "routing-test-series", title: "Routing Test Series"})
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "Routing Test Series"
     end
   end
 end

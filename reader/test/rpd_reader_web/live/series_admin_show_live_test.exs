@@ -41,7 +41,10 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
   describe "metadata update" do
     setup %{conn: conn} do
-      series = series_fixture(%{slug: "meta-series", title: "Meta Series"})
+      slug = "meta-series-#{System.unique_integer([:positive])}"
+      series = series_fixture(%{slug: slug, title: "Meta Series"})
+      chapters_dir = Application.get_env(:rpd_reader, :chapters_dir)
+      on_exit(fn -> File.rm_rf!(Path.join(chapters_dir, slug)) end)
       %{conn: admin_conn(conn), series: series}
     end
 

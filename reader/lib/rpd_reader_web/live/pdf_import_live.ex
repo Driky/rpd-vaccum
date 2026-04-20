@@ -2,7 +2,7 @@ defmodule RpdReaderWeb.PdfImportLive do
   @moduledoc """
   PDF chapter import page for a single series (admin only).
 
-  Receives `:series_id` via URL params. Allows uploading a PDF file which is
+  Receives `:slug` via URL params. Allows uploading a PDF file which is
   processed by `ImportPdfChapter`. Live log and status are streamed via PubSub
   on `"scrape:job:<id>"` while the job runs.
   """
@@ -29,22 +29,32 @@ defmodule RpdReaderWeb.PdfImportLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_params(%{"series_id" => series_id_str}, _uri, socket) do
-    series_id = String.to_integer(series_id_str)
-    series = Catalog.get_series!(series_id)
+  def handle_params(%{"slug" => slug}, _uri, socket) do
+    case Catalog.get_series_meta(slug) do
+      nil ->
+        {:noreply, push_navigate(socket, to: ~p"/admin/series")}
 
-    form =
-      to_form(%{"global_number" => "", "vol_number" => "", "volume_number" => ""}, as: :upload)
+      series_info ->
+        form =
+          to_form(%{"global_number" => "", "vol_number" => "", "volume_number" => ""},
+            as: :upload
+          )
 
-    {:noreply,
-     socket
-     |> assign(:page_title, "PDF Import — #{series.title}")
-     |> assign(:series, series)
-     |> assign(:upload_series_format, series.format)
-     |> assign(:upload_form, form)
-     |> assign(:pdf_job_id, nil)
-     |> assign(:pdf_log, [])
-     |> assign(:pdf_status, nil)}
+        {:noreply,
+         socket
+         |> assign(:page_title, "PDF Import — #{series_info.title}")
+         |> assign(:series, %{
+           id: series_info.id,
+           title: series_info.title,
+           format: series_info.format,
+           slug: series_info.slug
+         })
+         |> assign(:upload_series_format, series_info.format)
+         |> assign(:upload_form, form)
+         |> assign(:pdf_job_id, nil)
+         |> assign(:pdf_log, [])
+         |> assign(:pdf_status, nil)}
+    end
   end
 
   @impl Phoenix.LiveView
@@ -122,7 +132,7 @@ defmodule RpdReaderWeb.PdfImportLive do
         <%!-- Header --%>
         <div class="mb-8">
           <.link
-            navigate={~p"/series-management"}
+            navigate={~p"/admin/series/#{@series && @series.slug}"}
             class="text-sm hover:underline mb-3 inline-block"
             style="color: var(--reader-accent)"
           >
@@ -159,7 +169,7 @@ defmodule RpdReaderWeb.PdfImportLive do
             <% end %>
             <div class="flex justify-end">
               <.link
-                navigate={~p"/series-management"}
+                navigate={~p"/admin/series/#{@series && @series.slug}"}
                 class={[
                   "px-4 py-2 rounded-lg text-sm font-medium transition-opacity",
                   @pdf_status == :running && "opacity-50 pointer-events-none"
@@ -174,6 +184,7 @@ defmodule RpdReaderWeb.PdfImportLive do
               upload_form={@upload_form}
               upload_series_format={@upload_series_format}
               uploads={@uploads}
+              back_url={@series && ~p"/admin/series/#{@series.slug}"}
             />
           <% end %>
         </div>
@@ -187,6 +198,7 @@ defmodule RpdReaderWeb.PdfImportLive do
   attr :upload_form, :any, required: true
   attr :upload_series_format, :string, required: true
   attr :uploads, :map, required: true
+  attr :back_url, :string, default: "/admin/series"
 
   defp upload_form(assigns) do
     ~H"""
@@ -249,7 +261,7 @@ defmodule RpdReaderWeb.PdfImportLive do
       <% end %>
       <div class="flex justify-end gap-3">
         <.link
-          navigate={~p"/series-management"}
+          navigate={@back_url}
           class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-70"
           style="background-color: var(--reader-border); color: var(--reader-fg)"
         >
