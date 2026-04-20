@@ -8,7 +8,7 @@
 - [x] 2.1 RED: write test `FetchChapterList nil adapter_module returns {:error, "missing adapter_module"}, logs error, broadcasts :discarded`
 - [x] 2.2 GREEN: add nil guard at top of `FetchChapterList.perform/1`
 - [x] 2.3 RED: write test `FetchSeriesMeta nil adapter_module returns {:error, …}, logs error`
-- [ ] 2.4 GREEN: add nil guard at top of `FetchSeriesMeta.perform/1`
+- [x] 2.4 GREEN: add nil guard at top of `FetchSeriesMeta.perform/1`
 - [ ] 2.5 RED: write test `FetchCover nil adapter_module returns {:error, …}, logs error`
 - [ ] 2.6 GREEN: add nil guard at top of `FetchCover.perform/1`
 - [ ] 2.7 RED: write test `FetchChapterContent nil adapter_module returns {:error, …}, logs error`
