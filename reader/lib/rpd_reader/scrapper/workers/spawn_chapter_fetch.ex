@@ -1,10 +1,12 @@
 defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
   @moduledoc """
-  Oban worker that spawns `FetchChapterContent` jobs from a parsed chapter list.
+  Oban worker that spawns fetch/parse jobs from a parsed chapter list.
 
-  For each chapter entry in the parsed result, it checks whether a
-  `scrape_raw_results` row already exists for `(series_id, chapter_number)`.
-  Only missing chapters get a new `FetchChapterContent` job enqueued.
+  For each chapter entry in the parsed result, applies three-way routing:
+  1. Chapter already has a row in the `chapters` catalog table → skip
+  2. Chapter has a `scrape_raw_results` row but no `chapters` row → enqueue `ParseChapterContent`
+  3. Chapter has neither → enqueue `FetchChapterContent` (or store inline if content is present)
+
   Records parent–child relationships in `scrape_job_lineage`.
   """
 
@@ -12,10 +14,11 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
 
   import Ecto.Query
 
+  alias RpdReader.Catalog.Chapter
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
   alias RpdReader.Scrapper.WorkerHelper
-  alias RpdReader.Scrapper.Workers.{FetchChapterContent, StoreChapterContent}
+  alias RpdReader.Scrapper.Workers.{FetchChapterContent, ParseChapterContent, StoreChapterContent}
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
@@ -27,52 +30,106 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
     parsed = Repo.get!(ScrapeParsedResult, parsed_result_id)
     chapters = parsed.parsed_data["chapters"] || []
 
-    # Find chapter numbers that already have raw results
     all_numbers = Enum.map(chapters, & &1["chapter_number"])
 
-    existing_numbers =
+    catalog_numbers =
+      Repo.all(
+        from(c in Chapter,
+          where: c.series_id == ^series_id and c.global_number in ^all_numbers,
+          select: c.global_number
+        )
+      )
+
+    raw_by_number =
       Repo.all(
         from(r in ScrapeRawResult,
           where:
             r.series_id == ^series_id and
               r.artifact_type == "chapter_content" and
               r.chapter_number in ^all_numbers,
-          select: r.chapter_number
+          group_by: r.chapter_number,
+          select: %{chapter_number: r.chapter_number, raw_result_id: max(r.id)}
         )
       )
+      |> Map.new(fn %{chapter_number: n, raw_result_id: id} -> {n, id} end)
 
-    missing = chapters |> Enum.reject(fn c -> c["chapter_number"] in existing_numbers end)
+    reparse_numbers =
+      raw_by_number |> Map.keys() |> Enum.reject(&(&1 in catalog_numbers))
+
+    fetch_numbers = (all_numbers -- catalog_numbers) -- reparse_numbers
 
     WorkerHelper.log(
       job_id,
       "info",
-      "[Chapters] #{length(missing)} new, #{length(existing_numbers)} already exist — spawning #{length(missing)} jobs",
+      "[Chapters] #{length(fetch_numbers)} fetch, #{length(reparse_numbers)} reparse, #{length(catalog_numbers)} skip",
       coordinator_job_id
     )
 
-    Enum.each(missing, fn chapter ->
-      {:ok, oban_job} =
-        if Map.has_key?(chapter, "content") do
-          store_chapter_inline(
+    Enum.each(chapters, fn chapter ->
+      number = chapter["chapter_number"]
+
+      cond do
+        number in catalog_numbers ->
+          WorkerHelper.log(
             job_id,
-            series_id,
-            chapter,
-            adapter_module,
+            "info",
+            "[Chapter #{number}] Skip — already in catalog",
             coordinator_job_id
           )
-        else
-          FetchChapterContent.new(%{
-            "series_id" => series_id,
-            "chapter_number" => chapter["chapter_number"],
-            "chapter_url" => chapter["url"],
-            "chapter_title" => chapter["title"],
-            "adapter_module" => adapter_module,
-            "coordinator_job_id" => coordinator_job_id
-          })
-          |> Oban.insert()
-        end
 
-      record_lineage(job_id, oban_job.id)
+        raw_result_id = Map.get(raw_by_number, number) ->
+          WorkerHelper.log(
+            job_id,
+            "info",
+            "[Chapter #{number}] Reparse from existing raw result",
+            coordinator_job_id
+          )
+
+          {:ok, oban_job} =
+            ParseChapterContent.new(%{
+              "series_id" => series_id,
+              "chapter_number" => number,
+              "chapter_title" => chapter["title"],
+              "raw_result_id" => raw_result_id,
+              "coordinator_job_id" => coordinator_job_id
+            })
+            |> Oban.insert()
+
+          record_lineage(job_id, oban_job.id)
+
+        Map.has_key?(chapter, "content") ->
+          {:ok, oban_job} =
+            store_chapter_inline(
+              job_id,
+              series_id,
+              chapter,
+              adapter_module,
+              coordinator_job_id
+            )
+
+          record_lineage(job_id, oban_job.id)
+
+        true ->
+          WorkerHelper.log(
+            job_id,
+            "info",
+            "[Chapter #{number}] Fetch from source",
+            coordinator_job_id
+          )
+
+          {:ok, oban_job} =
+            FetchChapterContent.new(%{
+              "series_id" => series_id,
+              "chapter_number" => number,
+              "chapter_url" => chapter["url"],
+              "chapter_title" => chapter["title"],
+              "adapter_module" => adapter_module,
+              "coordinator_job_id" => coordinator_job_id
+            })
+            |> Oban.insert()
+
+          record_lineage(job_id, oban_job.id)
+      end
     end)
 
     WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
@@ -80,9 +137,6 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetch do
     :ok
   end
 
-  # Inline-store path: chapter content arrived in the chapter list (RAPID API).
-  # Insert raw + parsed DB rows, then enqueue StoreChapterContent directly,
-  # bypassing FetchChapterContent and ParseChapterContent.
   @spec store_chapter_inline(
           integer(),
           integer(),
