@@ -5,10 +5,15 @@ defmodule RpdReader.Scrapper.Workers.SpawnChapterFetchTest do
   import Ecto.Query
   import RpdReader.CatalogFixtures
 
-  alias RpdReader.Catalog.Chapter
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeParsedResult, ScrapeRawResult}
-  alias RpdReader.Scrapper.Workers.{FetchChapterContent, ParseChapterContent, SpawnChapterFetch, StoreChapterContent}
+
+  alias RpdReader.Scrapper.Workers.{
+    FetchChapterContent,
+    ParseChapterContent,
+    SpawnChapterFetch,
+    StoreChapterContent
+  }
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
 
