@@ -1,8 +1,6 @@
 defmodule RpdReader.Scrapper.ObanJobNotifierTest do
   use RpdReader.DataCase, async: false
 
-  alias RpdReader.Scrapper.ObanJobNotifier
-
   defp emit_oban_exception(job, state) do
     :telemetry.execute(
       [:oban, :job, :exception],
@@ -19,10 +17,7 @@ defmodule RpdReader.Scrapper.ObanJobNotifierTest do
     }
   end
 
-  setup do
-    {:ok, pid} = start_supervised(ObanJobNotifier)
-    {:ok, pid: pid}
-  end
+  # ObanJobNotifier is started by the Application; no setup needed
 
   describe "telemetry handler" do
     # task 3.1 scenario 1

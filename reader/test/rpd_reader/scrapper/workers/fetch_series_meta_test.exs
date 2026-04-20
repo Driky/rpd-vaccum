@@ -167,7 +167,9 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
 
       assert {:error, "missing adapter_module"} = FetchSeriesMeta.perform(job)
 
-      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+      logs =
+        Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+
       assert logs != []
     end
   end

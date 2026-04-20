@@ -160,7 +160,9 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterListTest do
 
       assert {:error, "missing adapter_module"} = FetchChapterList.perform(job)
 
-      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+      logs =
+        Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+
       assert logs != []
 
       assert_receive {:job_state, ^job_id, :discarded}

@@ -13,6 +13,7 @@ defmodule RpdReader.Application do
       {DNSCluster, query: Application.get_env(:rpd_reader, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: RpdReader.PubSub},
       {Oban, oban_config()},
+      RpdReader.Scrapper.ObanJobNotifier,
       {RpdReader.Backup, []},
       RpdReaderWeb.Endpoint
     ]

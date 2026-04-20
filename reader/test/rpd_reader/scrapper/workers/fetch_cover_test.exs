@@ -128,7 +128,9 @@ defmodule RpdReader.Scrapper.Workers.FetchCoverTest do
 
       assert {:error, "missing adapter_module"} = FetchCover.perform(job)
 
-      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+      logs =
+        Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+
       assert logs != []
     end
   end
