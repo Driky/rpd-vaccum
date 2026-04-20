@@ -65,6 +65,18 @@ defmodule RpdReader.Scrapper.WorkerHelper do
   end
 
   @doc """
+  Broadcast a series list change to all `"scrape:series_list"` subscribers.
+
+  Called after a series record is stored so that `SeriesAdminLive` refreshes
+  its list without needing to poll.
+  """
+  @spec broadcast_series_list() :: :ok
+  def broadcast_series_list do
+    Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:series_list", {:series_list_updated})
+    :ok
+  end
+
+  @doc """
   Record a parent → child edge in `scrape_job_lineage`.
 
   Used by pipeline workers to connect each enqueued child job back to the

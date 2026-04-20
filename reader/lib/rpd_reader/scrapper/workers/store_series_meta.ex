@@ -56,6 +56,7 @@ defmodule RpdReader.Scrapper.Workers.StoreSeriesMeta do
       coordinator_job_id
     )
 
+    RpdReader.Scrapper.WorkerHelper.broadcast_series_list()
     maybe_enqueue_fetch_cover(job_id, series_id, parsed, data, coordinator_job_id)
     RpdReader.Scrapper.WorkerHelper.broadcast_state(job_id, :completed, coordinator_job_id)
 
