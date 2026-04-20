@@ -21,16 +21,7 @@ defmodule RpdReaderWeb.SeriesManagementLive do
 
   @impl Phoenix.LiveView
   def mount(_params, _session, socket) do
-    {:ok,
-     socket
-     |> assign(:page_title, "Series Management")
-     |> assign(:series, Catalog.list_series())
-     |> assign(:editing_slug, nil)
-     |> assign(:edit_form, nil)
-     |> assign(:modal_dirty, false)
-     |> assign(:add_series_form, nil)
-     |> assign(:add_volume_form, nil)
-     |> assign(:add_volume_series_id, nil)}
+    {:ok, push_navigate(socket, to: ~p"/admin/series")}
   end
 
   @impl Phoenix.LiveView

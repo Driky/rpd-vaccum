@@ -69,21 +69,14 @@
             >
               Settings
             </.link>
-            <.link
-              navigate={~p"/scrapper"}
-              class="block px-4 py-2 text-sm hover:opacity-70"
-              style="color: var(--reader-fg)"
-            >
-              Scrapper
-            </.link>
-            <.link
-              navigate={~p"/series-management"}
-              class="block px-4 py-2 text-sm hover:opacity-70"
-              style="color: var(--reader-fg)"
-            >
-              Series Management
-            </.link>
             <%= if @current_scope && @current_scope.user.is_admin do %>
+              <.link
+                navigate={~p"/admin/series"}
+                class="block px-4 py-2 text-sm hover:opacity-70"
+                style="color: var(--reader-fg)"
+              >
+                Series Admin
+              </.link>
               <.link
                 navigate={~p"/invite-codes"}
                 class="block px-4 py-2 text-sm hover:opacity-70"

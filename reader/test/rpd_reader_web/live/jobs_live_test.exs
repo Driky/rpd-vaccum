@@ -9,7 +9,7 @@ defmodule RpdReaderWeb.JobsLiveTest do
   alias RpdReader.Scrapper.Schemas.ScrapeJobLog
   alias RpdReader.Scrapper.Workers.ScrapeSeriesPage
 
-  defp authenticated(conn), do: log_in_user(conn, user_fixture())
+  defp authenticated(conn), do: log_in_user(conn, admin_user_fixture())
 
   defp insert_oban_job(worker, args, state \\ "available") do
     now = DateTime.utc_now() |> DateTime.truncate(:second)

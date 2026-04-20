@@ -45,7 +45,9 @@ defmodule RpdReaderWeb.AdminRoutingTest do
   describe "legacy URL redirects" do
     test "/series-management redirects to /admin/series for admin user", %{conn: conn} do
       conn = log_in_user(conn, admin_user_fixture())
-      assert {:error, {:live_redirect, %{to: "/admin/series"}}} = live(conn, ~p"/series-management")
+
+      assert {:error, {:live_redirect, %{to: "/admin/series"}}} =
+               live(conn, ~p"/series-management")
     end
   end
 end

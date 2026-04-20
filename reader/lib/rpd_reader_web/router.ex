@@ -68,16 +68,18 @@ defmodule RpdReaderWeb.Router do
       live "/serie/:series/:chapter", ChapterLive, :show
       live "/serie/:series/volume/:vol/chapter/:ch", ChapterLive, :show
       live "/settings", SettingsLive, :index
-      live "/scrapper", ScrapperLive, :index
-      live "/jobs", JobsLive, :index
-      live "/jobs/:id", JobsLive, :show
     end
 
     live_session :require_admin_user,
       on_mount: [{RpdReaderWeb.UserAuth, :require_admin_user}] do
+      live "/scrapper", ScrapperLive, :index
+      live "/jobs", JobsLive, :index
+      live "/jobs/:id", JobsLive, :show
       live "/invite-codes", InviteCodesLive, :index
       live "/series-management", SeriesManagementLive, :index
       live "/series-management/:series_id/import", PdfImportLive, :index
+      live "/admin/series", SeriesAdminLive, :index
+      live "/admin/series/:slug", SeriesAdminShowLive, :show
     end
   end
 end

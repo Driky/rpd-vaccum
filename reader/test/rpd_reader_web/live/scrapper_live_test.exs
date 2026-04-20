@@ -15,7 +15,7 @@ defmodule RpdReaderWeb.ScrapperLiveTest do
 
   # ── Setup ────────────────────────────────────────────────────────────────
 
-  defp authenticated(conn), do: log_in_user(conn, user_fixture())
+  defp authenticated(conn), do: log_in_user(conn, admin_user_fixture())
 
   # ── Mount ────────────────────────────────────────────────────────────────
 
