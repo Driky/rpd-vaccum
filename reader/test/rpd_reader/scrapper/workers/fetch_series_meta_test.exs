@@ -151,5 +151,24 @@ defmodule RpdReader.Scrapper.Workers.FetchSeriesMetaTest do
 
       assert lineage_count == 1
     end
+
+    # task 2.3
+    test "nil adapter_module returns error and logs error", %{series: series} do
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "series_url" => "https://example.com",
+          "adapter_module" => nil
+        }
+      }
+
+      assert {:error, "missing adapter_module"} = FetchSeriesMeta.perform(job)
+
+      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+      assert logs != []
+    end
   end
 end
