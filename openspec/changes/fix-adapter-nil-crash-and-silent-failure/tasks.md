@@ -12,7 +12,7 @@
 - [x] 2.5 RED: write test `FetchCover nil adapter_module returns {:error, …}, logs error`
 - [x] 2.6 GREEN: add nil guard at top of `FetchCover.perform/1`
 - [x] 2.7 RED: write test `FetchChapterContent nil adapter_module returns {:error, …}, logs error`
-- [ ] 2.8 GREEN: add nil guard at top of `FetchChapterContent.perform/1`
+- [x] 2.8 GREEN: add nil guard at top of `FetchChapterContent.perform/1`
 
 ## 3. ObanJobNotifier — telemetry-driven discard broadcaster
 
