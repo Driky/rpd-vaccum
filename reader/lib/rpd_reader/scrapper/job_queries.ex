@@ -273,6 +273,37 @@ defmodule RpdReader.Scrapper.JobQueries do
     )
   end
 
+  # Maps UI panel artifact names to their corresponding DB artifact_type values.
+  @artifact_to_raw_type %{
+    "chapter_list" => "chapter_list",
+    "series_meta" => "series_meta",
+    "cover" => "cover",
+    "chapters" => "chapter_content"
+  }
+
+  @doc """
+  Returns the set of panel artifact names that have at least one raw result for the given series.
+
+  Artifact names use the panel form values: "chapter_list", "series_meta", "cover", "chapters".
+  """
+  @spec artifacts_with_raw(integer()) :: MapSet.t(String.t())
+  def artifacts_with_raw(series_id) do
+    raw_types =
+      Repo.all(
+        from(r in ScrapeRawResult,
+          where: r.series_id == ^series_id,
+          select: r.artifact_type,
+          distinct: true
+        )
+      )
+      |> MapSet.new()
+
+    @artifact_to_raw_type
+    |> Enum.filter(fn {_artifact, raw_type} -> MapSet.member?(raw_types, raw_type) end)
+    |> Enum.map(fn {artifact, _} -> artifact end)
+    |> MapSet.new()
+  end
+
   @doc "Lists the 200 most recent Oban scrape jobs, ordered by insertion time descending."
   @spec list_jobs() :: [map()]
   def list_jobs do

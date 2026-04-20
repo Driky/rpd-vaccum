@@ -4,7 +4,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
 
   Sections: health indicators, metadata editing (title/synopsis overrides),
   chapter list with delete controls, volumes management (via `SeriesVolumesComponent`),
-  danger zone (delete), series-scoped job log viewer, and an operations stub.
+  danger zone (delete), series-scoped job log viewer, and a configurable operations panel.
   """
 
   use RpdReaderWeb, :live_view
@@ -13,7 +13,9 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
 
   alias RpdReader.Catalog
   alias RpdReader.Reading
+  alias RpdReader.Scrapper.ChapterRange
   alias RpdReader.Scrapper.JobQueries
+  alias RpdReader.Scrapper.Workers.OperationDispatcher
   alias RpdReader.Scrapper.Workers.ScrapeSeriesPage
 
   @impl Phoenix.LiveView
@@ -27,7 +29,15 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
      |> assign(:deleting_chapter_id, nil)
      |> assign(:active_jobs, [])
      |> assign(:selected_job_id, nil)
-     |> assign(:metadata_form, nil)}
+     |> assign(:metadata_form, nil)
+     |> assign(:op_artifact, "chapter_list")
+     |> assign(:op_operation, "fetch")
+     |> assign(:op_scope, "all")
+     |> assign(:op_source_url, nil)
+     |> assign(:op_range, "")
+     |> assign(:range_error, nil)
+     |> assign(:op_range_chapters, nil)
+     |> assign(:artifacts_with_raw, MapSet.new())}
   end
 
   @impl Phoenix.LiveView
@@ -40,6 +50,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
 
       series_info ->
         {active_jobs, selected_id} = load_active_jobs(socket, series_info.id)
+        default_source_url = series_info.source_urls |> List.first() |> then(&(&1 && &1.url))
 
         {:noreply,
          socket
@@ -49,7 +60,9 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
          |> assign(:deleting_chapter_id, nil)
          |> assign(:active_jobs, active_jobs)
          |> assign(:selected_job_id, selected_id)
-         |> assign(:metadata_form, build_metadata_form(series_info))}
+         |> assign(:metadata_form, build_metadata_form(series_info))
+         |> assign(:op_source_url, default_source_url)
+         |> assign(:artifacts_with_raw, JobQueries.artifacts_with_raw(series_info.id))}
     end
   end
 
@@ -169,6 +182,91 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     {:noreply, assign(socket, :selected_job_id, String.to_integer(job_id_str))}
   end
 
+  def handle_event("op_change", params, socket) do
+    artifact = params["artifact"] || socket.assigns.op_artifact
+    operation = params["operation"] || socket.assigns.op_operation
+    scope = params["scope"] || socket.assigns.op_scope
+    source_url = params["source_url"] || socket.assigns.op_source_url
+    range = params["range"] || socket.assigns.op_range
+
+    operation =
+      if parse_disabled?(artifact, socket.assigns.artifacts_with_raw) and operation == "parse" do
+        "fetch"
+      else
+        operation
+      end
+
+    {range_error, op_range_chapters} =
+      if scope == "range",
+        do: {socket.assigns.range_error, socket.assigns.op_range_chapters},
+        else: {nil, nil}
+
+    {:noreply,
+     socket
+     |> assign(:op_artifact, artifact)
+     |> assign(:op_operation, operation)
+     |> assign(:op_scope, scope)
+     |> assign(:op_source_url, source_url)
+     |> assign(:op_range, range)
+     |> assign(:range_error, range_error)
+     |> assign(:op_range_chapters, op_range_chapters)}
+  end
+
+  def handle_event("range_blur", params, socket) do
+    value = params["range"] || ""
+    max = socket.assigns.series_info.last_chapter
+
+    {range_error, op_range_chapters} =
+      case ChapterRange.parse(value, max: max) do
+        {:ok, chapters} -> {nil, length(chapters)}
+        {:error, msg} -> {msg, nil}
+      end
+
+    {:noreply,
+     socket
+     |> assign(:op_range, value)
+     |> assign(:range_error, range_error)
+     |> assign(:op_range_chapters, op_range_chapters)}
+  end
+
+  def handle_event("run_operation", _params, socket) do
+    series_info = socket.assigns.series_info
+
+    chapter_numbers =
+      if socket.assigns.op_scope == "range" do
+        case ChapterRange.parse(socket.assigns.op_range, max: series_info.last_chapter) do
+          {:ok, nums} -> nums
+          _ -> []
+        end
+      else
+        nil
+      end
+
+    args = %{
+      "series_id" => series_info.id,
+      "artifact" => socket.assigns.op_artifact,
+      "operation" => socket.assigns.op_operation,
+      "scope" => socket.assigns.op_scope,
+      "source_url" => socket.assigns.op_source_url,
+      "chapter_numbers" => chapter_numbers
+    }
+
+    {:ok, job} = OperationDispatcher.new(args) |> Oban.insert()
+
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
+    end
+
+    job_entry = %{id: job.id, label: job_label("OperationDispatcher"), log: [], status: :running}
+    selected = socket.assigns.selected_job_id || job.id
+
+    {:noreply,
+     socket
+     |> assign(:active_jobs, [job_entry | socket.assigns.active_jobs])
+     |> assign(:selected_job_id, selected)
+     |> put_flash(:info, "Operation dispatched.")}
+  end
+
   @impl Phoenix.LiveView
   def render(assigns) do
     ~H"""
@@ -214,7 +312,17 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
             />
           <% end %>
 
-          <.operations_stub />
+          <.operations_panel
+            series_info={@series_info}
+            op_artifact={@op_artifact}
+            op_operation={@op_operation}
+            op_scope={@op_scope}
+            op_source_url={@op_source_url}
+            op_range={@op_range}
+            range_error={@range_error}
+            op_range_chapters={@op_range_chapters}
+            artifacts_with_raw={@artifacts_with_raw}
+          />
           <.danger_zone series_info={@series_info} />
         <% end %>
       </div>
@@ -451,17 +559,209 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     """
   end
 
-  defp operations_stub(assigns) do
+  attr :series_info, :map, required: true
+  attr :op_artifact, :string, required: true
+  attr :op_operation, :string, required: true
+  attr :op_scope, :string, required: true
+  attr :op_source_url, :string, default: nil
+  attr :op_range, :string, required: true
+  attr :range_error, :string, default: nil
+  attr :op_range_chapters, :integer, default: nil
+  attr :artifacts_with_raw, :any, required: true
+
+  defp operations_panel(assigns) do
     ~H"""
     <section
       class="mb-6 rounded-lg p-5"
       style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
       aria-labelledby="operations-heading"
     >
-      <h2 id="operations-heading" class="text-lg font-semibold mb-2" style="color: var(--reader-fg)">
+      <h2 id="operations-heading" class="text-lg font-semibold mb-4" style="color: var(--reader-fg)">
         Operations
       </h2>
-      <p class="text-sm" style="color: var(--reader-fg-muted)">Coming soon.</p>
+      <form id="operations-form" phx-change="op_change" phx-submit="run_operation">
+        <%!-- Artifact --%>
+        <fieldset class="mb-4">
+          <legend
+            class="text-xs font-semibold uppercase tracking-wider mb-2"
+            style="color: var(--reader-fg-muted)"
+          >
+            Artifact
+          </legend>
+          <div class="flex flex-wrap gap-2">
+            <%= for {label, value} <- [
+                  {"Chapter list", "chapter_list"},
+                  {"Series meta", "series_meta"},
+                  {"Cover", "cover"},
+                  {"Chapters", "chapters"}
+                ] do %>
+              <label
+                class={[
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors",
+                  if(@op_artifact == value,
+                    do: "font-medium",
+                    else: "opacity-60 hover:opacity-90"
+                  )
+                ]}
+                style={
+                  if(@op_artifact == value,
+                    do: "background-color: var(--reader-border); color: var(--reader-fg)",
+                    else: "color: var(--reader-fg)"
+                  )
+                }
+              >
+                <input
+                  type="radio"
+                  name="artifact"
+                  value={value}
+                  checked={@op_artifact == value}
+                  class="sr-only"
+                /> {label}
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+        <%!-- Operation --%>
+        <fieldset class="mb-4">
+          <legend
+            class="text-xs font-semibold uppercase tracking-wider mb-2"
+            style="color: var(--reader-fg-muted)"
+          >
+            Operation
+          </legend>
+          <div class="flex flex-wrap gap-2">
+            <%= for {label, value} <- [{"Fetch", "fetch"}, {"Parse", "parse"}, {"Full", "full"}] do %>
+              <% is_disabled = value == "parse" and parse_disabled?(@op_artifact, @artifacts_with_raw) %>
+              <label
+                class={[
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors",
+                  if(is_disabled,
+                    do: "opacity-30 cursor-not-allowed",
+                    else: "cursor-pointer"
+                  ),
+                  if(@op_operation == value and not is_disabled,
+                    do: "font-medium",
+                    else: "opacity-60 hover:opacity-90"
+                  )
+                ]}
+                style={
+                  if(@op_operation == value and not is_disabled,
+                    do: "background-color: var(--reader-border); color: var(--reader-fg)",
+                    else: "color: var(--reader-fg)"
+                  )
+                }
+              >
+                <input
+                  type="radio"
+                  name="operation"
+                  value={value}
+                  checked={@op_operation == value}
+                  disabled={is_disabled}
+                  class="sr-only"
+                /> {label}
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+        <%!-- Scope --%>
+        <fieldset class="mb-4">
+          <legend
+            class="text-xs font-semibold uppercase tracking-wider mb-2"
+            style="color: var(--reader-fg-muted)"
+          >
+            Scope
+          </legend>
+          <div class="flex flex-wrap gap-2">
+            <%= for {label, value} <- [
+                  {"All", "all"},
+                  {missing_label(@op_operation), "missing"},
+                  {"Range", "range"}
+                ] do %>
+              <label
+                class={[
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors",
+                  if(@op_scope == value,
+                    do: "font-medium",
+                    else: "opacity-60 hover:opacity-90"
+                  )
+                ]}
+                style={
+                  if(@op_scope == value,
+                    do: "background-color: var(--reader-border); color: var(--reader-fg)",
+                    else: "color: var(--reader-fg)"
+                  )
+                }
+              >
+                <input
+                  type="radio"
+                  name="scope"
+                  value={value}
+                  checked={@op_scope == value}
+                  class="sr-only"
+                /> {label}
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+        <%!-- Range input --%>
+        <%= if @op_scope == "range" do %>
+          <div class="mb-4">
+            <input
+              id="range-input"
+              type="text"
+              name="range"
+              value={@op_range}
+              phx-debounce="blur"
+              phx-blur="range_blur"
+              placeholder="e.g. 1-10, 15, 20-25"
+              class="w-full px-3 py-2 rounded-lg text-sm border"
+              style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+            />
+            <%= cond do %>
+              <% @range_error != nil -> %>
+                <p id="range-error" class="mt-1 text-xs" style="color: #dc2626">{@range_error}</p>
+              <% @op_range_chapters != nil -> %>
+                <p id="range-feedback" class="mt-1 text-xs" style="color: var(--reader-fg-muted)">
+                  {@op_range_chapters} chapters
+                </p>
+              <% true -> %>
+            <% end %>
+          </div>
+        <% end %>
+        <%!-- Source URL selector --%>
+        <%= if @op_operation in ["fetch", "full"] and @series_info.source_urls != [] do %>
+          <div class="mb-4">
+            <label
+              class="block text-xs font-semibold uppercase tracking-wider mb-2"
+              style="color: var(--reader-fg-muted)"
+            >
+              Source URL
+            </label>
+            <select
+              id="source-url-select"
+              name="source_url"
+              class="w-full px-3 py-2 rounded-lg text-sm border"
+              style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+            >
+              <%= for src <- @series_info.source_urls do %>
+                <option value={src.url} selected={@op_source_url == src.url}>{src.url}</option>
+              <% end %>
+            </select>
+          </div>
+        <% end %>
+        <%!-- Run button --%>
+        <div class="flex justify-end">
+          <button
+            id="run-operation-btn"
+            type="submit"
+            disabled={run_disabled?(@op_scope, @range_error)}
+            class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-30 disabled:cursor-not-allowed"
+            style="background-color: var(--reader-accent); color: #fff"
+          >
+            Run
+          </button>
+        </div>
+      </form>
     </section>
     """
   end
@@ -512,6 +812,22 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     </section>
     """
   end
+
+  # ── Operations helpers ─────────────────────────────────────────────────────
+
+  @spec parse_disabled?(String.t(), MapSet.t()) :: boolean()
+  defp parse_disabled?("cover", _artifacts_with_raw), do: true
+
+  defp parse_disabled?(artifact, artifacts_with_raw),
+    do: not MapSet.member?(artifacts_with_raw, artifact)
+
+  @spec missing_label(String.t()) :: String.t()
+  defp missing_label("fetch"), do: "without raw data"
+  defp missing_label(_operation), do: "not in catalog"
+
+  @spec run_disabled?(String.t(), String.t() | nil) :: boolean()
+  defp run_disabled?("range", range_error) when not is_nil(range_error), do: true
+  defp run_disabled?(_scope, _range_error), do: false
 
   # ── Private helpers ────────────────────────────────────────────────────────
 

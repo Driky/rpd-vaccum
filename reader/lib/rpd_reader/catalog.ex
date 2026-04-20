@@ -138,8 +138,9 @@ defmodule RpdReader.Catalog do
           ) || 0
 
         missing_chapter_count = compute_missing_chapter_count(series)
+        source_urls = list_source_urls(slug)
 
-        build_series_info(series, count, [], 0, [], reparse_count, missing_chapter_count)
+        build_series_info(series, count, source_urls, 0, [], reparse_count, missing_chapter_count)
     end
   end
 

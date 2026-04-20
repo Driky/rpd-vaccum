@@ -237,7 +237,11 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
       view
       |> form("#operations-form")
-      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "range"})
+      |> render_change(%{
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "range"
+      })
 
       assert has_element?(view, "#range-input")
     end
@@ -249,9 +253,20 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
       view
       |> form("#operations-form")
-      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "range"})
+      |> render_change(%{
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "range"
+      })
 
-      view |> element("#range-input") |> render_blur(%{"range" => "1-3", "artifact" => "chapter_list", "operation" => "fetch", "scope" => "range"})
+      view
+      |> element("#range-input")
+      |> render_blur(%{
+        "range" => "1-3",
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "range"
+      })
 
       assert has_element?(view, "#range-feedback", "3 chapters")
       refute has_element?(view, "#run-operation-btn[disabled]")
@@ -263,9 +278,20 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
       view
       |> form("#operations-form")
-      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "range"})
+      |> render_change(%{
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "range"
+      })
 
-      view |> element("#range-input") |> render_blur(%{"range" => "abc", "artifact" => "chapter_list", "operation" => "fetch", "scope" => "range"})
+      view
+      |> element("#range-input")
+      |> render_blur(%{
+        "range" => "abc",
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "range"
+      })
 
       assert has_element?(view, "#range-error")
       assert has_element?(view, "#run-operation-btn[disabled]")
@@ -277,7 +303,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
       series: series
     } do
       source_url_fixture(series)
-      series = Catalog.get_series_meta(series.slug)
+      raw_result_fixture(series, "chapter_list")
       {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
 
       assert has_element?(view, "#source-url-select")
@@ -293,11 +319,18 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
     test "form submission inserts OperationDispatcher job", %{conn: conn, series: series} do
       {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
 
-      view |> form("#operations-form") |> render_submit(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+      view
+      |> form("#operations-form")
+      |> render_submit(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
 
       assert_enqueued(
         worker: OperationDispatcher,
-        args: %{"series_id" => series.id, "artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"}
+        args: %{
+          "series_id" => series.id,
+          "artifact" => "chapter_list",
+          "operation" => "fetch",
+          "scope" => "all"
+        }
       )
     end
 
@@ -305,7 +338,9 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
     test "submitted job appears in log viewer selector", %{conn: conn, series: series} do
       {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
 
-      view |> form("#operations-form") |> render_submit(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+      view
+      |> form("#operations-form")
+      |> render_submit(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
 
       assert has_element?(view, "#series-job-log")
     end
