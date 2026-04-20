@@ -181,282 +181,37 @@ defmodule RpdReaderWeb.SeriesLiveTest do
     end
   end
 
-  # ── Admin assign ───────────────────────────────────────────────────────────
+  # ── Delete controls (task 4.2) ────────────────────────────────────────────
 
-  describe "SeriesLive :show — is_admin assign" do
-    test "assigns is_admin: true for admin users", %{conn: conn} do
+  describe "SeriesLive :show — no delete controls" do
+    test "admin user sees no delete controls on reader page", %{conn: conn} do
       admin = admin_user_fixture()
       conn = log_in_user(conn, admin)
 
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "admin-assign-#{System.unique_integer([:positive])}",
-            title: "S",
-            format: "flat"
-          })
-        )
-
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      assert lv |> render() =~ ~r/.*/
-      assert :sys.get_state(lv.pid).socket.assigns.is_admin == true
-    end
-
-    test "assigns is_admin: false for regular users", %{conn: conn} do
-      user = user_fixture()
-      conn = log_in_user(conn, user)
-
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "regular-assign-#{System.unique_integer([:positive])}",
-            title: "S",
-            format: "flat"
-          })
-        )
-
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      assert :sys.get_state(lv.pid).socket.assigns.is_admin == false
-    end
-  end
-
-  # ── Delete controls visibility ─────────────────────────────────────────────
-
-  describe "SeriesLive :show — delete controls" do
-    test "chapter list renders a delete button per row when is_admin is true", %{conn: conn} do
-      admin = admin_user_fixture()
-      conn = log_in_user(conn, admin)
-
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "del-vis-#{System.unique_integer([:positive])}",
-            title: "S",
-            format: "flat"
-          })
-        )
-
-      chapter =
-        Repo.insert!(
-          Chapter.changeset(%Chapter{}, %{
-            series_id: series.id,
-            global_number: 1,
-            title: "Ch 1",
-            content: "c",
-            content_html: "<p>c</p>"
-          })
-        )
+      series = flat_series_fixture("admin-no-del-#{System.unique_integer([:positive])}")
+      flat_chapter_fixture(series, 1)
 
       {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
 
-      assert html =~ "phx-click=\"delete_chapter\""
-      assert html =~ "phx-value-chapter-id=\"#{chapter.id}\""
+      refute html =~ "confirm_delete_chapter"
+      refute html =~ "delete_chapter"
     end
 
-    test "chapter list renders no delete buttons when is_admin is false", %{conn: conn} do
+    test "regular user sees no delete controls on reader page", %{conn: conn} do
       user = user_fixture()
       conn = log_in_user(conn, user)
 
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "del-no-vis-#{System.unique_integer([:positive])}",
-            title: "S",
-            format: "flat"
-          })
-        )
-
-      Repo.insert!(
-        Chapter.changeset(%Chapter{}, %{
-          series_id: series.id,
-          global_number: 1,
-          title: "Ch 1",
-          content: "c",
-          content_html: "<p>c</p>"
-        })
-      )
+      series = flat_series_fixture("user-no-del-#{System.unique_integer([:positive])}")
+      flat_chapter_fixture(series, 1)
 
       {:ok, _lv, html} = live(conn, ~p"/serie/#{series.slug}")
 
-      refute html =~ "phx-click=\"delete_chapter\""
+      refute html =~ "confirm_delete_chapter"
+      refute html =~ "delete_chapter"
     end
   end
 
-  # ── Inline confirmation state ───────────────────────────────────────────────
-
-  describe "SeriesLive :show — inline confirmation" do
-    setup %{conn: conn} do
-      admin = admin_user_fixture()
-      conn = log_in_user(conn, admin)
-
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "confirm-#{System.unique_integer([:positive])}",
-            title: "S",
-            format: "flat"
-          })
-        )
-
-      ch1 =
-        Repo.insert!(
-          Chapter.changeset(%Chapter{}, %{
-            series_id: series.id,
-            global_number: 1,
-            title: "Ch 1",
-            content: "c",
-            content_html: "<p>c</p>"
-          })
-        )
-
-      ch2 =
-        Repo.insert!(
-          Chapter.changeset(%Chapter{}, %{
-            series_id: series.id,
-            global_number: 2,
-            title: "Ch 2",
-            content: "c",
-            content_html: "<p>c</p>"
-          })
-        )
-
-      %{conn: conn, series: series, ch1: ch1, ch2: ch2}
-    end
-
-    test "clicking delete button sets confirm_delete_id to that chapter's id", %{
-      conn: conn,
-      series: series,
-      ch1: ch1
-    } do
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      lv
-      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
-      |> render_click()
-
-      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
-    end
-
-    test "clicking delete button for one chapter does not affect other rows' confirm state", %{
-      conn: conn,
-      series: series,
-      ch1: ch1,
-      ch2: ch2
-    } do
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      lv
-      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
-      |> render_click()
-
-      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
-      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id != ch2.id
-    end
-
-    test "chapter row renders inline Cancel and Confirm Delete controls when confirm_delete_id matches",
-         %{conn: conn, series: series, ch1: ch1} do
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      html =
-        lv
-        |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
-        |> render_click()
-
-      assert html =~ "phx-click=\"delete_chapter_cancel\""
-      assert html =~ "phx-click=\"delete_chapter_confirm\""
-    end
-
-    test "clicking Cancel clears confirm_delete_id and row returns to normal", %{
-      conn: conn,
-      series: series,
-      ch1: ch1
-    } do
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      # First click trash to set confirm_delete_id
-      lv
-      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch1.id}']")
-      |> render_click()
-
-      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == ch1.id
-
-      # Then click Cancel
-      html =
-        lv
-        |> element("[phx-click='delete_chapter_cancel']")
-        |> render_click()
-
-      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == nil
-      assert html =~ "phx-click=\"delete_chapter\""
-      refute html =~ "phx-click=\"delete_chapter_cancel\""
-    end
-  end
-
-  # ── Confirm delete ─────────────────────────────────────────────────────────
-
-  describe "SeriesLive :show — confirm delete" do
-    setup %{conn: conn} do
-      admin = admin_user_fixture()
-      conn = log_in_user(conn, admin)
-
-      series =
-        Repo.insert!(
-          Series.changeset(%Series{}, %{
-            slug: "del-confirm-#{System.unique_integer([:positive])}",
-            title: "S",
-            format: "flat"
-          })
-        )
-
-      ch =
-        Repo.insert!(
-          Chapter.changeset(%Chapter{}, %{
-            series_id: series.id,
-            global_number: 1,
-            title: "Ch 1",
-            content: "c",
-            content_html: "<p>c</p>"
-          })
-        )
-
-      %{conn: conn, series: series, ch: ch}
-    end
-
-    test "confirming delete calls Catalog.delete_chapter/1 and chapter no longer appears in list",
-         %{conn: conn, series: series, ch: ch} do
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      lv
-      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch.id}']")
-      |> render_click()
-
-      html =
-        lv
-        |> element("[phx-click='delete_chapter_confirm'][phx-value-chapter-id='#{ch.id}']")
-        |> render_click()
-
-      assert RpdReader.Repo.get(Chapter, ch.id) == nil
-      refute html =~ ch.title
-    end
-
-    test "after deletion confirm_delete_id is reset to nil", %{conn: conn, series: series, ch: ch} do
-      {:ok, lv, _html} = live(conn, ~p"/serie/#{series.slug}")
-
-      lv
-      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{ch.id}']")
-      |> render_click()
-
-      lv
-      |> element("[phx-click='delete_chapter_confirm'][phx-value-chapter-id='#{ch.id}']")
-      |> render_click()
-
-      assert :sys.get_state(lv.pid).socket.assigns.confirm_delete_id == nil
-    end
-  end
-
-  # ── Missing chapter placeholders ───────────────────────────────────────────
+  # ── Missing chapter placeholders (task 4.5) ────────────────────────────────
 
   describe "SeriesLive :show — missing chapter placeholders" do
     setup %{conn: conn} do
