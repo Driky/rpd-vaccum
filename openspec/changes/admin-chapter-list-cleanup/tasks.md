@@ -14,15 +14,15 @@
 
 ## 3. Clean Up SeriesShowLive
 
-- [ ] 3.1 Remove `@is_admin` assign and all admin-conditional rendering from `SeriesShowLive`
-- [ ] 3.2 Remove delete chapter event handlers from `SeriesShowLive`
-- [ ] 3.3 Switch `SeriesShowLive` to use `Catalog.list_chapters_with_gaps/1` for the reader chapter list
-- [ ] 3.4 Render gap placeholder rows (grayed out, no link, no read toggle)
+- [x] 3.1 Remove `@is_admin` assign and all admin-conditional rendering from `SeriesShowLive`
+- [x] 3.2 Remove delete chapter event handlers from `SeriesShowLive`
+- [x] 3.3 Switch `SeriesShowLive` to use `Catalog.list_chapters_with_gaps/1` for the reader chapter list
+- [x] 3.4 Render gap placeholder rows (grayed out, no link, no read toggle)
 
 ## 4. Tests
 
 - [x] 4.1 Test admin sees delete controls on `/admin/series/:slug` chapter list
-- [ ] 4.2 Test no delete controls on reader `/serie/:series` page
+- [x] 4.2 Test no delete controls on reader `/serie/:series` page
 - [x] 4.3 Test inline confirmation appears on click, disappears on cancel
 - [x] 4.4 Test confirmed deletion removes chapter and refreshes list
-- [ ] 4.5 Test gap placeholders render in reader chapter list
+- [x] 4.5 Test gap placeholders render in reader chapter list
