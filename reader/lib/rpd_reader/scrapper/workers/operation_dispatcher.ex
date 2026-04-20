@@ -34,29 +34,30 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
     ParseSeriesMeta
   }
 
+  defstruct [:scope, :chapter_numbers, :source_url, :adapter_module, :coordinator_job_id]
+
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
-    route(
-      job_id,
-      args["series_id"],
-      args["artifact"],
-      args["operation"],
-      args["scope"],
-      args["chapter_numbers"],
-      args["source_url"],
-      args["adapter_module"]
-    )
+    opts = %__MODULE__{
+      scope: args["scope"],
+      chapter_numbers: args["chapter_numbers"],
+      source_url: args["source_url"],
+      adapter_module: args["adapter_module"],
+      coordinator_job_id: args["coordinator_job_id"] || job_id
+    }
+
+    route(job_id, args["series_id"], args["artifact"], args["operation"], opts)
   end
 
   # ── Route dispatch ───────────────────────────────────────────────────────────
 
-  defp route(job_id, series_id, "chapter_list", "fetch", _scope, _nums, source_url, adapter) do
+  defp route(job_id, series_id, "chapter_list", "fetch", opts) do
     {:ok, child} =
       FetchChapterList.new(%{
         "series_id" => series_id,
-        "series_url" => source_url,
-        "adapter_module" => adapter,
-        "coordinator_job_id" => job_id
+        "series_url" => opts.source_url,
+        "adapter_module" => opts.adapter_module,
+        "coordinator_job_id" => opts.coordinator_job_id
       })
       |> Oban.insert()
 
@@ -64,13 +65,13 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
     :ok
   end
 
-  defp route(job_id, series_id, "series_meta", "fetch", _scope, _nums, source_url, adapter) do
+  defp route(job_id, series_id, "series_meta", "fetch", opts) do
     {:ok, child} =
       FetchSeriesMeta.new(%{
         "series_id" => series_id,
-        "series_url" => source_url,
-        "adapter_module" => adapter,
-        "coordinator_job_id" => job_id
+        "series_url" => opts.source_url,
+        "adapter_module" => opts.adapter_module,
+        "coordinator_job_id" => opts.coordinator_job_id
       })
       |> Oban.insert()
 
@@ -78,10 +79,16 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
     :ok
   end
 
-  defp route(job_id, series_id, "series_meta", "parse", _scope, _nums, _url, _adapter) do
+  defp route(job_id, series_id, "series_meta", "parse", opts) do
     case latest_raw(series_id, "series_meta") do
       nil ->
-        WorkerHelper.log(job_id, "warn", "[series_meta] No raw result found", nil)
+        WorkerHelper.log(
+          job_id,
+          "warn",
+          "[series_meta] No raw result found",
+          opts.coordinator_job_id
+        )
+
         {:error, "no raw series_meta result"}
 
       raw ->
@@ -89,7 +96,7 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
           ParseSeriesMeta.new(%{
             "series_id" => series_id,
             "raw_result_id" => raw.id,
-            "coordinator_job_id" => job_id
+            "coordinator_job_id" => opts.coordinator_job_id
           })
           |> Oban.insert()
 
@@ -98,10 +105,10 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
     end
   end
 
-  defp route(job_id, series_id, "cover", "fetch", _scope, _nums, _url, adapter) do
+  defp route(job_id, series_id, "cover", "fetch", opts) do
     case latest_parsed_meta(series_id) do
       nil ->
-        WorkerHelper.log(job_id, "warn", "[cover] No parsed meta found", nil)
+        WorkerHelper.log(job_id, "warn", "[cover] No parsed meta found", opts.coordinator_job_id)
         {:error, "no parsed series_meta result"}
 
       %{parsed_data: data} ->
@@ -111,8 +118,8 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
           FetchCover.new(%{
             "series_id" => series_id,
             "cover_url" => cover_url,
-            "adapter_module" => adapter,
-            "coordinator_job_id" => job_id
+            "adapter_module" => opts.adapter_module,
+            "coordinator_job_id" => opts.coordinator_job_id
           })
           |> Oban.insert()
 
@@ -121,30 +128,30 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
     end
   end
 
-  defp route(_job_id, _series_id, "cover", "parse", _scope, _nums, _url, _adapter) do
+  defp route(_job_id, _series_id, "cover", "parse", _opts) do
     {:error, "unsupported: cover has no parse step"}
   end
 
-  defp route(job_id, series_id, "chapters", "fetch", scope, chapter_numbers, _url, _adapter) do
-    fetch_chapters(job_id, series_id, scope, chapter_numbers)
+  defp route(job_id, series_id, "chapters", "fetch", opts) do
+    fetch_chapters(job_id, series_id, opts)
   end
 
-  defp route(job_id, series_id, "chapters", "parse", scope, chapter_numbers, _url, _adapter) do
-    parse_chapters(job_id, series_id, scope, chapter_numbers)
+  defp route(job_id, series_id, "chapters", "parse", opts) do
+    parse_chapters(job_id, series_id, opts)
   end
 
   # ── Chapter fetch helpers ────────────────────────────────────────────────────
 
-  defp fetch_chapters(job_id, series_id, "all", _nums) do
+  defp fetch_chapters(job_id, series_id, %{scope: "all"} = opts) do
     with %{parsed_data: data, adapter_module: adapter} <- latest_chapter_list(series_id) do
       (data["chapters"] || [])
-      |> Enum.each(&enqueue_fetch(job_id, series_id, &1, adapter))
+      |> Enum.each(&enqueue_fetch(job_id, series_id, &1, adapter, opts.coordinator_job_id))
     end
 
     :ok
   end
 
-  defp fetch_chapters(job_id, series_id, "missing", _nums) do
+  defp fetch_chapters(job_id, series_id, %{scope: "missing"} = opts) do
     with %{parsed_data: data, adapter_module: adapter} <- latest_chapter_list(series_id) do
       chapters = data["chapters"] || []
       all_numbers = Enum.map(chapters, & &1["chapter_number"])
@@ -162,23 +169,27 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
 
       chapters
       |> Enum.reject(fn c -> c["chapter_number"] in existing end)
-      |> Enum.each(&enqueue_fetch(job_id, series_id, &1, adapter))
+      |> Enum.each(&enqueue_fetch(job_id, series_id, &1, adapter, opts.coordinator_job_id))
     end
 
     :ok
   end
 
-  defp fetch_chapters(job_id, series_id, "range", chapter_numbers) do
+  defp fetch_chapters(
+         job_id,
+         series_id,
+         %{scope: "range", chapter_numbers: chapter_numbers} = opts
+       ) do
     with %{parsed_data: data, adapter_module: adapter} <- latest_chapter_list(series_id) do
       (data["chapters"] || [])
       |> Enum.filter(fn c -> c["chapter_number"] in chapter_numbers end)
-      |> Enum.each(&enqueue_fetch(job_id, series_id, &1, adapter))
+      |> Enum.each(&enqueue_fetch(job_id, series_id, &1, adapter, opts.coordinator_job_id))
     end
 
     :ok
   end
 
-  defp enqueue_fetch(job_id, series_id, chapter, adapter) do
+  defp enqueue_fetch(job_id, series_id, chapter, adapter, coordinator_job_id) do
     {:ok, child} =
       FetchChapterContent.new(%{
         "series_id" => series_id,
@@ -186,7 +197,7 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
         "chapter_url" => chapter["url"],
         "chapter_title" => chapter["title"],
         "adapter_module" => adapter,
-        "coordinator_job_id" => job_id
+        "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
 
@@ -195,7 +206,7 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
 
   # ── Chapter parse helpers ────────────────────────────────────────────────────
 
-  defp parse_chapters(job_id, series_id, "all", _nums) do
+  defp parse_chapters(job_id, series_id, %{scope: "all"} = opts) do
     titles = chapter_titles(series_id)
 
     Repo.all(
@@ -209,13 +220,20 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
       )
     )
     |> Enum.each(fn %{chapter_number: num, raw_result_id: raw_id} ->
-      enqueue_parse(job_id, series_id, num, raw_id, Map.get(titles, num, "Chapter #{num}"))
+      enqueue_parse(
+        job_id,
+        series_id,
+        num,
+        raw_id,
+        Map.get(titles, num, "Chapter #{num}"),
+        opts.coordinator_job_id
+      )
     end)
 
     :ok
   end
 
-  defp parse_chapters(job_id, series_id, "missing", _nums) do
+  defp parse_chapters(job_id, series_id, %{scope: "missing"} = opts) do
     titles = chapter_titles(series_id)
 
     Repo.all(
@@ -232,13 +250,24 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
       )
     )
     |> Enum.each(fn %{chapter_number: num, raw_result_id: raw_id} ->
-      enqueue_parse(job_id, series_id, num, raw_id, Map.get(titles, num, "Chapter #{num}"))
+      enqueue_parse(
+        job_id,
+        series_id,
+        num,
+        raw_id,
+        Map.get(titles, num, "Chapter #{num}"),
+        opts.coordinator_job_id
+      )
     end)
 
     :ok
   end
 
-  defp parse_chapters(job_id, series_id, "range", chapter_numbers) do
+  defp parse_chapters(
+         job_id,
+         series_id,
+         %{scope: "range", chapter_numbers: chapter_numbers} = opts
+       ) do
     titles = chapter_titles(series_id)
 
     raw_by_number =
@@ -261,25 +290,32 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
             job_id,
             "warn",
             "[Chapter #{num}] No raw result — skipping parse",
-            nil
+            opts.coordinator_job_id
           )
 
         raw_id ->
-          enqueue_parse(job_id, series_id, num, raw_id, Map.get(titles, num, "Chapter #{num}"))
+          enqueue_parse(
+            job_id,
+            series_id,
+            num,
+            raw_id,
+            Map.get(titles, num, "Chapter #{num}"),
+            opts.coordinator_job_id
+          )
       end
     end)
 
     :ok
   end
 
-  defp enqueue_parse(job_id, series_id, chapter_number, raw_result_id, title) do
+  defp enqueue_parse(job_id, series_id, chapter_number, raw_result_id, title, coordinator_job_id) do
     {:ok, child} =
       ParseChapterContent.new(%{
         "series_id" => series_id,
         "chapter_number" => chapter_number,
         "chapter_title" => title,
         "raw_result_id" => raw_result_id,
-        "coordinator_job_id" => job_id
+        "coordinator_job_id" => coordinator_job_id
       })
       |> Oban.insert()
 
