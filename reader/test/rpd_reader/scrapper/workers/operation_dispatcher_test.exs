@@ -6,13 +6,12 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcherTest do
 
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
+
   alias RpdReader.Scrapper.Workers.{
     FetchChapterContent,
     FetchChapterList,
-    FetchSeriesMeta,
     OperationDispatcher,
-    ParseChapterContent,
-    ParseSeriesMeta
+    ParseChapterContent
   }
 
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
