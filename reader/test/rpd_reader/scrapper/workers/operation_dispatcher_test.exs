@@ -14,6 +14,8 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcherTest do
     ParseChapterContent
   }
 
+  alias RpdReader.Scrapper.Adapters.Rapid
+
   @test_adapter "Elixir.RpdReader.Scrapper.TestAdapter"
 
   defp chapter_entry(num) do
@@ -185,6 +187,26 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcherTest do
       result = OperationDispatcher.perform(dispatcher_job(series.id, "cover", "parse"))
 
       assert {:error, "unsupported: cover has no parse step"} = result
+    end
+
+    # task 1.1
+    test "chapter_list + fetch without adapter_module resolves adapter from source_url" do
+      series = series_fixture(%{slug: "od-cl-no-adapter"})
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "artifact" => "chapter_list",
+          "operation" => "fetch",
+          "source_url" => "https://example.com/series"
+        }
+      }
+
+      :ok = OperationDispatcher.perform(job)
+
+      [enqueued] = all_enqueued(worker: FetchChapterList)
+      assert enqueued.args["adapter_module"] == to_string(Rapid)
     end
   end
 end

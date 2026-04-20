@@ -1,7 +1,7 @@
 ## 1. OperationDispatcher — adapter resolution
 
-- [ ] 1.1 RED: write test `OperationDispatcher chapter_list + fetch without adapter_module resolves adapter from source_url`
-- [ ] 1.2 GREEN: in `OperationDispatcher.perform/1`, resolve `adapter_module` from `source_url` via `AdapterRegistry.for_url/1 |> to_string()` when `args["adapter_module"]` is nil
+- [x] 1.1 RED: write test `OperationDispatcher chapter_list + fetch without adapter_module resolves adapter from source_url`
+- [x] 1.2 GREEN: in `OperationDispatcher.perform/1`, resolve `adapter_module` from `source_url` via `AdapterRegistry.for_url/1 |> to_string()` when `args["adapter_module"]` is nil
 
 ## 2. Fetch worker nil guards
 

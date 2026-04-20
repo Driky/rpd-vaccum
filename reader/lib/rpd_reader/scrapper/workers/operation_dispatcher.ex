@@ -25,6 +25,8 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
   alias RpdReader.Scrapper.WorkerHelper
 
+  alias RpdReader.Scrapper.AdapterRegistry
+
   alias RpdReader.Scrapper.Workers.{
     FetchChapterContent,
     FetchChapterList,
@@ -38,11 +40,15 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
 
   @impl Oban.Worker
   def perform(%Oban.Job{id: job_id, args: args}) do
+    adapter_module =
+      args["adapter_module"] ||
+        (args["source_url"] |> AdapterRegistry.for_url() |> to_string())
+
     opts = %__MODULE__{
       scope: args["scope"],
       chapter_numbers: args["chapter_numbers"],
       source_url: args["source_url"],
-      adapter_module: args["adapter_module"],
+      adapter_module: adapter_module,
       coordinator_job_id: args["coordinator_job_id"] || job_id
     }
 
