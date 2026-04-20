@@ -121,5 +121,26 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContentTest do
 
       assert lineage_count == 1
     end
+
+    # task 2.7
+    test "nil adapter_module returns error and logs error", %{series: series} do
+      job_id = System.unique_integer([:positive])
+
+      job = %Oban.Job{
+        id: job_id,
+        args: %{
+          "series_id" => series.id,
+          "chapter_number" => 1,
+          "chapter_url" => "https://example.com/chapter-1",
+          "chapter_title" => "Chapter 1",
+          "adapter_module" => nil
+        }
+      }
+
+      assert {:error, "missing adapter_module"} = FetchChapterContent.perform(job)
+
+      logs = Repo.all(from(l in ScrapeJobLog, where: l.oban_job_id == ^job_id and l.level == "error"))
+      assert logs != []
+    end
   end
 end
