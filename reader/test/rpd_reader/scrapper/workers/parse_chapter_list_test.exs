@@ -91,7 +91,7 @@ defmodule RpdReader.Scrapper.Workers.ParseChapterListTest do
 
       :ok = ParseChapterList.perform(job)
 
-      assert_receive {:job_state, ^job_id, :completed}
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
 
     test "logs parsed chapter count at success level", %{series: series, raw: raw} do

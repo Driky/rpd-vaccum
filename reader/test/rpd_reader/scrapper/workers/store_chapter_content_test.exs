@@ -113,7 +113,7 @@ defmodule RpdReader.Scrapper.Workers.StoreChapterContentTest do
 
       :ok = StoreChapterContent.perform(job)
 
-      assert_receive {:job_state, ^job_id, :completed}
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
   end
 end

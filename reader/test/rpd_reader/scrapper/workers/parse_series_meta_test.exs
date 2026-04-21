@@ -104,7 +104,7 @@ defmodule RpdReader.Scrapper.Workers.ParseSeriesMetaTest do
 
       :ok = ParseSeriesMeta.perform(job)
 
-      assert_receive {:job_state, ^job_id, :completed}
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
 
     test "logs parsed title at success level", %{series: series, raw: raw} do

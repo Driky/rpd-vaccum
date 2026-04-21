@@ -63,7 +63,7 @@ defmodule RpdReader.Scrapper.Workers.FetchCoverTest do
 
       :ok = FetchCover.perform(job)
 
-      assert_received {:scrape_log, ^job_id, %{message: _}}
+      assert_received {:scrape_log, ^coordinator_id, %{message: _}}
     end
 
     test "StoreCover child job carries coordinator_job_id", %{series: series} do
@@ -94,7 +94,7 @@ defmodule RpdReader.Scrapper.Workers.FetchCoverTest do
 
       :ok = FetchCover.perform(job)
 
-      assert_receive {:job_state, ^job_id, :completed}
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
 
     test "broadcasts :discarded to coordinator topic on fetch error (15.6)", %{series: series} do
@@ -110,7 +110,7 @@ defmodule RpdReader.Scrapper.Workers.FetchCoverTest do
 
       {:error, _} = FetchCover.perform(job)
 
-      assert_receive {:job_state, ^job_id, :discarded}
+      assert_receive {:job_state, ^coordinator_id, :discarded}
     end
 
     # task 2.5

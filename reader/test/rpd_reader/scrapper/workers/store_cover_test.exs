@@ -102,7 +102,7 @@ defmodule RpdReader.Scrapper.Workers.StoreCoverTest do
       series_dir = Path.join(@chapters_dir, series.slug)
       on_exit(fn -> File.rm_rf(series_dir) end)
 
-      assert_receive {:job_state, ^job_id, :completed}
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
   end
 end

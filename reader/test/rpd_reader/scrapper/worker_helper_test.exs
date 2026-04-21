@@ -23,7 +23,7 @@ defmodule RpdReader.Scrapper.WorkerHelperTest do
 
       WorkerHelper.log(job_id, "info", "from child", coordinator_id)
 
-      assert_receive {:scrape_log, ^job_id, %{message: "from child"}}
+      assert_receive {:scrape_log, ^coordinator_id, %{message: "from child"}}
     end
 
     test "coordinator-channel payload uses coordinator_job_id as job_id" do
@@ -77,7 +77,7 @@ defmodule RpdReader.Scrapper.WorkerHelperTest do
 
       WorkerHelper.broadcast_state(job_id, :completed, coordinator_id)
 
-      assert_receive {:job_state, ^job_id, :completed}
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
 
     test "coordinator-channel payload uses coordinator_job_id as job_id" do

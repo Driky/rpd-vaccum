@@ -80,7 +80,7 @@ defmodule RpdReader.Scrapper.Workers.FetchChapterContentTest do
 
       :ok = FetchChapterContent.perform(job)
 
-      assert_received {:scrape_log, ^job_id, %{message: _}}
+      assert_received {:scrape_log, ^coordinator_id, %{message: _}}
     end
 
     test "ParseChapterContent job includes coordinator_job_id", %{series: series} do

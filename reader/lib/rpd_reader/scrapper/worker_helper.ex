@@ -37,7 +37,14 @@ defmodule RpdReader.Scrapper.WorkerHelper do
     Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:job:#{job_id}", payload)
 
     if coordinator_job_id && coordinator_job_id != job_id do
-      Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:job:#{coordinator_job_id}", payload)
+      coordinator_payload =
+        {:scrape_log, coordinator_job_id, %{level: level, message: message, logged_at: now}}
+
+      Phoenix.PubSub.broadcast(
+        RpdReader.PubSub,
+        "scrape:job:#{coordinator_job_id}",
+        coordinator_payload
+      )
     end
 
     :ok
@@ -58,7 +65,11 @@ defmodule RpdReader.Scrapper.WorkerHelper do
     Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:job:#{job_id}", payload)
 
     if coordinator_job_id && coordinator_job_id != job_id do
-      Phoenix.PubSub.broadcast(RpdReader.PubSub, "scrape:job:#{coordinator_job_id}", payload)
+      Phoenix.PubSub.broadcast(
+        RpdReader.PubSub,
+        "scrape:job:#{coordinator_job_id}",
+        {:job_state, coordinator_job_id, state}
+      )
     end
 
     :ok
