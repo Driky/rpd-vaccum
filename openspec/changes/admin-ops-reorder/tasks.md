@@ -10,4 +10,4 @@
 ## 3. Verify
 
 - [x] 3.1 Run `mix precommit` — compile, format, credo, tests all pass
-- [ ] 3.2 Visually confirm: operations panel appears before chapter list; import link appears in operations panel and is absent from danger zone
+- [x] 3.2 Visually confirm: operations panel appears before chapter list; import link appears in operations panel and is absent from danger zone
