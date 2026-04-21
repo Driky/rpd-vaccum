@@ -302,16 +302,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
 
           <.health_section series_info={@series_info} />
           <.metadata_section metadata_form={@metadata_form} />
-          <.chapter_list_section chapters={@chapters} deleting_chapter_id={@deleting_chapter_id} />
-
-          <%= if @series_info.format == "volumed" do %>
-            <.live_component
-              module={RpdReaderWeb.SeriesVolumesComponent}
-              id="series-volumes"
-              series_id={@series_info.id}
-            />
-          <% end %>
-
           <.operations_panel
             series_info={@series_info}
             op_artifact={@op_artifact}
@@ -323,6 +313,16 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
             op_range_chapters={@op_range_chapters}
             artifacts_with_raw={@artifacts_with_raw}
           />
+
+          <.chapter_list_section chapters={@chapters} deleting_chapter_id={@deleting_chapter_id} />
+
+          <%= if @series_info.format == "volumed" do %>
+            <.live_component
+              module={RpdReaderWeb.SeriesVolumesComponent}
+              id="series-volumes"
+              series_id={@series_info.id}
+            />
+          <% end %>
           <.danger_zone series_info={@series_info} />
         <% end %>
       </div>
@@ -762,6 +762,15 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
           </button>
         </div>
       </form>
+      <div class="mt-3 flex justify-end">
+        <.link
+          navigate={~p"/admin/series/#{@series_info.slug}/import"}
+          class="text-xs transition-opacity hover:opacity-70"
+          style="color: var(--reader-fg-muted)"
+        >
+          + Import chapter from PDF
+        </.link>
+      </div>
     </section>
     """
   end
@@ -781,13 +790,6 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
       <p class="text-sm mb-4" style="color: var(--reader-fg)">
         Delete this series and all its chapters and reading progress. This cannot be undone.
       </p>
-      <.link
-        navigate={~p"/admin/series/#{@series_info.slug}/import"}
-        class="inline-block mb-5 px-3 py-1.5 rounded text-sm font-medium transition-opacity hover:opacity-70"
-        style="background-color: var(--reader-border); color: var(--reader-fg)"
-      >
-        + Import chapter from PDF
-      </.link>
       <form id="delete-form" phx-submit="delete_series">
         <label class="block text-sm mb-1" style="color: var(--reader-fg)">
           Type <strong>{@series_info.slug}</strong> to confirm:
