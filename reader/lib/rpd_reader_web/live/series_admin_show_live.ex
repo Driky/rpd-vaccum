@@ -3,7 +3,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   Per-series admin detail page at `/admin/series/:slug`.
 
   Sections: health indicators, metadata editing (title/synopsis overrides),
-  chapter list with delete controls, volumes management (via `SeriesVolumesComponent`),
+  chapter list with delete controls, unified chapters/volumes section,
   danger zone (delete), series-scoped job log viewer, and a configurable operations panel.
   """
 
@@ -12,6 +12,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   import RpdReaderWeb.AdminComponents
 
   alias RpdReader.Catalog
+  alias RpdReader.Catalog.Volume
   alias RpdReader.Reading
   alias RpdReader.Scrapper.ChapterRange
   alias RpdReader.Scrapper.JobQueries
@@ -26,7 +27,10 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
      socket
      |> assign(:series_info, nil)
      |> assign(:chapters, [])
+     |> assign(:volumes, [])
      |> assign(:deleting_chapter_id, nil)
+     |> assign(:deleting_volume_id, nil)
+     |> assign(:add_volume_form, nil)
      |> assign(:active_jobs, [])
      |> assign(:selected_job_id, nil)
      |> assign(:metadata_form, nil)
@@ -57,7 +61,10 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
          |> assign(:page_title, "Admin — #{series_info.title}")
          |> assign(:series_info, series_info)
          |> assign(:chapters, Catalog.list_chapters_with_gaps(series_info.slug))
+         |> assign(:volumes, Catalog.list_volumes(series_info.id))
          |> assign(:deleting_chapter_id, nil)
+         |> assign(:deleting_volume_id, nil)
+         |> assign(:add_volume_form, nil)
          |> assign(:active_jobs, active_jobs)
          |> assign(:selected_job_id, selected_id)
          |> assign(:metadata_form, build_metadata_form(series_info))
@@ -144,6 +151,60 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
      socket
      |> assign(:chapters, Catalog.list_chapters_with_gaps(series_slug))
      |> assign(:deleting_chapter_id, nil)}
+  end
+
+  def handle_event("open_add_volume", _params, socket) do
+    form =
+      %Volume{}
+      |> Volume.changeset(%{})
+      |> Map.put(:action, nil)
+      |> to_form(as: :volume)
+
+    {:noreply, assign(socket, :add_volume_form, form)}
+  end
+
+  def handle_event("close_add_volume", _params, socket) do
+    {:noreply, assign(socket, :add_volume_form, nil)}
+  end
+
+  def handle_event("create_volume", %{"volume" => params}, socket) do
+    series = Catalog.get_series!(socket.assigns.series_info.id)
+
+    case Catalog.create_volume(series, params) do
+      {:ok, _volume} ->
+        {:noreply,
+         socket
+         |> assign(:volumes, Catalog.list_volumes(series.id))
+         |> assign(:add_volume_form, nil)
+         |> put_flash(:info, "Volume created.")}
+
+      {:error, changeset} ->
+        {:noreply, assign(socket, :add_volume_form, to_form(changeset, as: :volume))}
+    end
+  end
+
+  def handle_event("confirm_delete_volume", %{"volume-id" => id_str}, socket) do
+    {:noreply, assign(socket, :deleting_volume_id, String.to_integer(id_str))}
+  end
+
+  def handle_event("cancel_delete_volume", _params, socket) do
+    {:noreply, assign(socket, :deleting_volume_id, nil)}
+  end
+
+  def handle_event("delete_volume", %{"volume-id" => id_str}, socket) do
+    volume_id = String.to_integer(id_str)
+
+    case Catalog.delete_volume(volume_id) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> assign(:volumes, Catalog.list_volumes(socket.assigns.series_info.id))
+         |> assign(:deleting_volume_id, nil)
+         |> put_flash(:info, "Volume deleted.")}
+
+      {:error, _} ->
+        {:noreply, put_flash(socket, :error, "Could not delete volume.")}
+    end
   end
 
   def handle_event("fetch_chapter_list", _params, socket) do
@@ -314,15 +375,14 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
             artifacts_with_raw={@artifacts_with_raw}
           />
 
-          <.chapter_list_section chapters={@chapters} deleting_chapter_id={@deleting_chapter_id} />
-
-          <%= if @series_info.format == "volumed" do %>
-            <.live_component
-              module={RpdReaderWeb.SeriesVolumesComponent}
-              id="series-volumes"
-              series_id={@series_info.id}
-            />
-          <% end %>
+          <.unified_chapters_section
+            chapters={@chapters}
+            volumes={@volumes}
+            series_info={@series_info}
+            deleting_chapter_id={@deleting_chapter_id}
+            deleting_volume_id={@deleting_volume_id}
+            add_volume_form={@add_volume_form}
+          />
           <.danger_zone series_info={@series_info} />
         <% end %>
       </div>
@@ -333,35 +393,224 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   # ── Function components ────────────────────────────────────────────────────
 
   attr :chapters, :list, required: true
+  attr :volumes, :list, required: true
+  attr :series_info, :map, required: true
+  attr :deleting_chapter_id, :integer, default: nil
+  attr :deleting_volume_id, :integer, default: nil
+  attr :add_volume_form, :any, default: nil
+
+  defp unified_chapters_section(assigns) do
+    ~H"""
+    <%= if @series_info.format == "flat" do %>
+      <.flat_chapters_details chapters={@chapters} deleting_chapter_id={@deleting_chapter_id} />
+    <% else %>
+      <.volumed_chapters_details
+        chapters={@chapters}
+        volumes={@volumes}
+        deleting_chapter_id={@deleting_chapter_id}
+        deleting_volume_id={@deleting_volume_id}
+        add_volume_form={@add_volume_form}
+      />
+    <% end %>
+    """
+  end
+
+  attr :chapters, :list, required: true
   attr :deleting_chapter_id, :integer, default: nil
 
-  defp chapter_list_section(assigns) do
-    ~H"""
-    <section
-      class="mb-6 rounded-lg p-5"
-      style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
-      aria-labelledby="chapters-heading"
-    >
-      <h2 id="chapters-heading" class="text-lg font-semibold mb-4" style="color: var(--reader-fg)">
-        Chapters
-      </h2>
-      <%= if @chapters == [] do %>
-        <p class="text-sm" style="color: var(--reader-fg-muted)">No chapters found.</p>
-      <% else %>
-        <div>
-          <%= for chapter <- @chapters do %>
-            <%= cond do %>
-              <% Map.get(chapter, :missing) -> %>
-                <.admin_missing_chapter_row chapter={chapter} />
-              <% @deleting_chapter_id == chapter.id -> %>
-                <.admin_chapter_delete_confirm_row chapter={chapter} />
-              <% true -> %>
-                <.admin_chapter_row chapter={chapter} />
+  defp flat_chapters_details(assigns) do
+    real_count = Enum.count(assigns.chapters, &(not Map.get(&1, :missing, false)))
+
+    assign(assigns, :real_count, real_count)
+    |> then(fn assigns ->
+      ~H"""
+      <section
+        class="mb-6 rounded-lg p-5"
+        style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+        aria-labelledby="chapters-heading"
+      >
+        <details>
+          <summary
+            id="chapters-heading"
+            class="text-lg font-semibold cursor-pointer"
+            style="color: var(--reader-fg)"
+          >
+            {@real_count} Chapters
+          </summary>
+          <div class="mt-4">
+            <%= if @chapters == [] do %>
+              <p class="text-sm" style="color: var(--reader-fg-muted)">No chapters found.</p>
+            <% else %>
+              <div>
+                <%= for chapter <- @chapters do %>
+                  <%= cond do %>
+                    <% Map.get(chapter, :missing) -> %>
+                      <.admin_missing_chapter_row chapter={chapter} />
+                    <% @deleting_chapter_id == chapter.id -> %>
+                      <.admin_chapter_delete_confirm_row chapter={chapter} />
+                    <% true -> %>
+                      <.admin_chapter_row chapter={chapter} />
+                  <% end %>
+                <% end %>
+              </div>
             <% end %>
+          </div>
+        </details>
+      </section>
+      """
+    end)
+  end
+
+  attr :chapters, :list, required: true
+  attr :volumes, :list, required: true
+  attr :deleting_chapter_id, :integer, default: nil
+  attr :deleting_volume_id, :integer, default: nil
+  attr :add_volume_form, :any, default: nil
+
+  defp volumed_chapters_details(assigns) do
+    total = length(assigns.chapters)
+
+    assign(assigns, :total_chapter_count, total)
+    |> then(fn assigns ->
+      ~H"""
+      <section
+        class="mb-6 rounded-lg p-5"
+        style="background-color: var(--reader-surface); border: 1px solid var(--reader-border)"
+        aria-labelledby="volumes-heading"
+      >
+        <details>
+          <summary
+            id="volumes-heading"
+            class="text-lg font-semibold cursor-pointer"
+            style="color: var(--reader-fg)"
+          >
+            {length(@volumes)} Volumes ({@total_chapter_count} chapters)
+          </summary>
+          <div class="mt-4">
+            <% chapters_by_volume = Enum.group_by(@chapters, & &1.volume_number) %>
+            <%= for vol <- @volumes do %>
+              <% vol_chapters = Map.get(chapters_by_volume, vol.number, []) %>
+              <.volume_details
+                vol={vol}
+                vol_chapters={vol_chapters}
+                deleting_chapter_id={@deleting_chapter_id}
+                deleting_volume_id={@deleting_volume_id}
+              />
+            <% end %>
+            <.add_volume_form_section add_volume_form={@add_volume_form} />
+          </div>
+        </details>
+      </section>
+      """
+    end)
+  end
+
+  attr :vol, :map, required: true
+  attr :vol_chapters, :list, required: true
+  attr :deleting_chapter_id, :integer, default: nil
+  attr :deleting_volume_id, :integer, default: nil
+
+  defp volume_details(assigns) do
+    ~H"""
+    <details class="mb-3">
+      <summary class="cursor-pointer text-sm font-medium py-2" style="color: var(--reader-fg)">
+        Vol. {@vol.number}{if @vol.title, do: " — #{@vol.title}"} ({length(@vol_chapters)} chapters)
+      </summary>
+      <div class="mt-2 ml-4">
+        <%= for chapter <- @vol_chapters do %>
+          <%= cond do %>
+            <% @deleting_chapter_id == chapter.id -> %>
+              <.admin_chapter_delete_confirm_row chapter={chapter} />
+            <% true -> %>
+              <.admin_chapter_row chapter={chapter} />
+          <% end %>
+        <% end %>
+        <div class="mt-3 pt-3" style="border-top: 1px solid var(--reader-border)">
+          <%= if @deleting_volume_id == @vol.id do %>
+            <div class="flex items-center gap-3">
+              <span class="text-sm flex-1" style="color: var(--reader-fg)">
+                Delete Vol. {@vol.number} and all its chapters? This cannot be undone.
+              </span>
+              <button
+                phx-click="cancel_delete_volume"
+                class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
+                style="background-color: var(--reader-surface); color: var(--reader-fg); border: 1px solid var(--reader-border)"
+              >
+                Cancel
+              </button>
+              <button
+                phx-click="delete_volume"
+                phx-value-volume-id={@vol.id}
+                class="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-70"
+                style="background-color: #fca5a5; color: #7f1d1d"
+              >
+                Delete
+              </button>
+            </div>
+          <% else %>
+            <button
+              phx-click="confirm_delete_volume"
+              phx-value-volume-id={@vol.id}
+              class="text-xs px-3 py-1.5 rounded transition-opacity hover:opacity-70"
+              style="background-color: #fee2e2; color: #991b1b"
+            >
+              Delete Volume
+            </button>
           <% end %>
         </div>
+      </div>
+    </details>
+    """
+  end
+
+  attr :add_volume_form, :any, default: nil
+
+  defp add_volume_form_section(assigns) do
+    ~H"""
+    <div class="mt-4 pt-4" style="border-top: 1px solid var(--reader-border)">
+      <%= if @add_volume_form do %>
+        <.form for={@add_volume_form} id="add-volume-form" phx-submit="create_volume">
+          <div class="flex items-end gap-3">
+            <div class="flex-1">
+              <.input field={@add_volume_form[:number]} type="number" label="Volume number" min="1" />
+            </div>
+            <div class="flex-1">
+              <.input
+                field={@add_volume_form[:title]}
+                type="text"
+                label="Title (optional)"
+                placeholder="Volume 1"
+              />
+            </div>
+            <div class="flex gap-2 pb-2">
+              <button
+                type="button"
+                phx-click="close_add_volume"
+                class="px-3 py-2 rounded text-sm transition-opacity hover:opacity-70"
+                style="background-color: var(--reader-border); color: var(--reader-fg)"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="px-3 py-2 rounded text-sm transition-opacity hover:opacity-80"
+                style="background-color: var(--reader-accent); color: #fff"
+              >
+                Create
+              </button>
+            </div>
+          </div>
+        </.form>
+      <% else %>
+        <button
+          phx-click="open_add_volume"
+          class="text-xs px-3 py-1.5 rounded transition-opacity hover:opacity-80"
+          style="background-color: var(--reader-accent); color: #fff"
+        >
+          + Add Volume
+        </button>
       <% end %>
-    </section>
+    </div>
     """
   end
 

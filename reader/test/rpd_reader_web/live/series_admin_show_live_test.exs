@@ -181,7 +181,12 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
   describe "unified chapter section — flat series" do
     setup %{conn: conn} do
-      series = series_fixture(%{slug: "flat-unified-#{System.unique_integer([:positive])}", format: "flat"})
+      series =
+        series_fixture(%{
+          slug: "flat-unified-#{System.unique_integer([:positive])}",
+          format: "flat"
+        })
+
       chapter = chapter_fixture(series, %{global_number: 1, title: "Chapter One"})
       %{conn: admin_conn(conn), series: series, chapter: chapter}
     end
@@ -236,12 +241,12 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
   # ── Unified chapters section — volumed series (6.2) ───────────────────────────
 
-  defp volume_fixture(series, attrs \\ %{}) do
+  defp volume_fixture(series, attrs) do
     defaults = %{number: System.unique_integer([:positive]), series_id: series.id}
     Repo.insert!(Volume.changeset(%Volume{}, Map.merge(defaults, attrs)))
   end
 
-  defp volumed_chapter_fixture(series, volume, attrs \\ %{}) do
+  defp volumed_chapter_fixture(series, volume, attrs) do
     defaults = %{
       "series_id" => series.id,
       "volume_id" => volume.id,
@@ -253,17 +258,47 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
     }
 
     string_attrs = Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
-    Repo.insert!(RpdReader.Catalog.Chapter.changeset(%RpdReader.Catalog.Chapter{}, Map.merge(defaults, string_attrs)))
+
+    Repo.insert!(
+      RpdReader.Catalog.Chapter.changeset(
+        %RpdReader.Catalog.Chapter{},
+        Map.merge(defaults, string_attrs)
+      )
+    )
   end
 
   describe "unified chapter section — volumed series" do
     setup %{conn: conn} do
-      series = series_fixture(%{slug: "vol-unified-#{System.unique_integer([:positive])}", format: "volumed"})
+      series =
+        series_fixture(%{
+          slug: "vol-unified-#{System.unique_integer([:positive])}",
+          format: "volumed"
+        })
+
       vol1 = volume_fixture(series, %{number: 1, title: "The Beginning"})
       vol2 = volume_fixture(series, %{number: 2, title: nil})
-      ch1 = volumed_chapter_fixture(series, vol1, %{"volume_number" => 1, "global_number" => 1, "title" => "Vol1 Ch1"})
-      ch2 = volumed_chapter_fixture(series, vol1, %{"volume_number" => 2, "global_number" => 2, "title" => "Vol1 Ch2"})
-      _ch3 = volumed_chapter_fixture(series, vol2, %{"volume_number" => 1, "global_number" => 3, "title" => "Vol2 Ch1"})
+
+      ch1 =
+        volumed_chapter_fixture(series, vol1, %{
+          "volume_number" => 1,
+          "global_number" => 1,
+          "title" => "Vol1 Ch1"
+        })
+
+      ch2 =
+        volumed_chapter_fixture(series, vol1, %{
+          "volume_number" => 2,
+          "global_number" => 2,
+          "title" => "Vol1 Ch2"
+        })
+
+      _ch3 =
+        volumed_chapter_fixture(series, vol2, %{
+          "volume_number" => 1,
+          "global_number" => 3,
+          "title" => "Vol2 Ch1"
+        })
+
       %{conn: admin_conn(conn), series: series, vol1: vol1, vol2: vol2, ch1: ch1, ch2: ch2}
     end
 
