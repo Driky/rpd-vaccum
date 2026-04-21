@@ -26,6 +26,17 @@ defmodule RpdReader.Scrapper.WorkerHelperTest do
       assert_receive {:scrape_log, ^job_id, %{message: "from child"}}
     end
 
+    test "coordinator-channel payload uses coordinator_job_id as job_id" do
+      job_id = System.unique_integer([:positive])
+      coordinator_id = System.unique_integer([:positive])
+
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      WorkerHelper.log(job_id, "info", "from child", coordinator_id)
+
+      assert_receive {:scrape_log, ^coordinator_id, %{message: "from child"}}
+    end
+
     test "still broadcasts on own channel when coordinator_job_id differs" do
       job_id = System.unique_integer([:positive])
       coordinator_id = System.unique_integer([:positive])
@@ -67,6 +78,17 @@ defmodule RpdReader.Scrapper.WorkerHelperTest do
       WorkerHelper.broadcast_state(job_id, :completed, coordinator_id)
 
       assert_receive {:job_state, ^job_id, :completed}
+    end
+
+    test "coordinator-channel payload uses coordinator_job_id as job_id" do
+      job_id = System.unique_integer([:positive])
+      coordinator_id = System.unique_integer([:positive])
+
+      Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{coordinator_id}")
+
+      WorkerHelper.broadcast_state(job_id, :completed, coordinator_id)
+
+      assert_receive {:job_state, ^coordinator_id, :completed}
     end
 
     test "still broadcasts on own channel when coordinator_job_id differs (task 15.5)" do
