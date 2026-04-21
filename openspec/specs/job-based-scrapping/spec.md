@@ -129,23 +129,23 @@ adapter's `fetch_queue`.
 - **THEN** only 20 `FetchChapterContent` jobs are enqueued
 
 ### Requirement: SpawnChapterFetch determines which chapters need fetching
-The system SHALL spawn `FetchChapterContent` jobs only for chapters where no
-`scrape_raw_results` row exists for `(series_id, chapter_number)` with
-`artifact_type = 'chapter_content'`. Chapters that already have a raw result SHALL be
-skipped, regardless of whether they have been stored to the `chapters` catalog table.
+The system SHALL use three-way routing when determining what to do for each chapter in the parsed chapter list:
+1. Chapter already has a row in the `chapters` catalog table → **skip** (no job enqueued)
+2. Chapter has a `scrape_raw_results` row (`artifact_type = 'chapter_content'`) but no `chapters` row → **enqueue `ParseChapterContent`** (re-parse from existing raw)
+3. Chapter has neither a raw result nor a catalog row → **enqueue `FetchChapterContent`**
 
-> **Note**: The behaviour of skipping chapters with existing raw results (even if not yet
-> stored to `chapters`) is intentional and unchanged. Recovery of such chapters is handled
-> by the Re-parse action (see `reparse-missing-chapters` spec). A smarter routing strategy
-> (raw-but-not-stored → reparse; stored → skip; neither → fetch) is deferred to the series
-> management redesign.
+This replaces the previous behavior of checking only `scrape_raw_results` and treating raw-result presence as "done".
 
-#### Scenario: Chapter with existing raw result is skipped by SpawnChapterFetch
-- **WHEN** `SpawnChapterFetch` runs for a series and chapter N already has a `scrape_raw_results` row
-- **THEN** no `FetchChapterContent` job is enqueued for chapter N
+#### Scenario: Chapter already in catalog is skipped
+- **WHEN** `SpawnChapterFetch` runs and chapter N has a row in the `chapters` table
+- **THEN** no job is enqueued for chapter N
 
-#### Scenario: Chapter without raw result gets a fetch job
-- **WHEN** `SpawnChapterFetch` runs for a series and chapter N has no `scrape_raw_results` row
+#### Scenario: Chapter with raw but not stored gets re-parsed
+- **WHEN** `SpawnChapterFetch` runs and chapter N has a `scrape_raw_results` row but no `chapters` row
+- **THEN** a `ParseChapterContent` job is enqueued for chapter N (not FetchChapterContent)
+
+#### Scenario: Chapter with neither gets fetched
+- **WHEN** `SpawnChapterFetch` runs and chapter N has no raw result and no catalog row
 - **THEN** a `FetchChapterContent` job is enqueued for chapter N
 
 ### Requirement: Fetch workers retry with exponential backoff up to a maximum
