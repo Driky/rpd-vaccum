@@ -86,9 +86,20 @@ mount, streamed live via PubSub while executing), the full Oban error list from
 When any scrape Oban worker appends a log line, it SHALL:
 1. Insert a row into `scrape_job_logs`.
 2. Broadcast `{:scrape_log, job_id, %{message: m, level: l, logged_at: t}}` on PubSub
-   topic `"scrape:job:#{job_id}"`.
-When a job transitions state (executing → completed, retryable, discarded), the system
-SHALL broadcast `{:job_state, job_id, new_state}` on the same topic.
+   topic `"scrape:job:#{job_id}"` where `job_id` is the worker's own Oban job ID.
+3. When a `coordinator_job_id` is provided and differs from the worker's own `job_id`,
+   additionally broadcast `{:scrape_log, coordinator_job_id, %{message: m, level: l, logged_at: t}}`
+   on PubSub topic `"scrape:job:#{coordinator_job_id}"` — using `coordinator_job_id` as the
+   `job_id` field in the payload so that coordinator-channel subscribers can route the
+   event to the correct job entry by ID.
+
+When a job transitions state, the system SHALL broadcast
+`{:job_state, job_id, new_state}` on topic `"scrape:job:#{job_id}"`. When a
+`coordinator_job_id` is provided and differs, additionally broadcast
+`{:job_state, coordinator_job_id, new_state}` on topic
+`"scrape:job:#{coordinator_job_id}"` — again using `coordinator_job_id` as the
+`job_id` field in the coordinator-channel payload.
+
 The `level` field in the broadcast payload SHALL be one of `info | success | warn | error`.
 
 #### Scenario: Log broadcast matches DB write
@@ -102,6 +113,18 @@ The `level` field in the broadcast payload SHALL be one of `info | success | war
 #### Scenario: Broadcast payload includes level
 - **WHEN** a worker logs a success message
 - **THEN** the PubSub payload `%{level: "success", message: …}` is received by subscribers
+
+#### Scenario: Coordinator-channel log payload uses coordinator ID
+- **WHEN** a child worker with `job_id=42` and `coordinator_job_id=10` calls `WorkerHelper.log/4`
+- **THEN** the broadcast on `"scrape:job:10"` carries `{:scrape_log, 10, %{…}}` (not `{:scrape_log, 42, …}`)
+
+#### Scenario: Coordinator-channel state payload uses coordinator ID
+- **WHEN** a child worker with `job_id=42` and `coordinator_job_id=10` calls `WorkerHelper.broadcast_state/3`
+- **THEN** the broadcast on `"scrape:job:10"` carries `{:job_state, 10, state}` (not `{:job_state, 42, state}`)
+
+#### Scenario: Own-topic broadcast unaffected
+- **WHEN** a child worker with `job_id=42` and `coordinator_job_id=10` calls `WorkerHelper.log/4`
+- **THEN** the broadcast on `"scrape:job:42"` still carries `{:scrape_log, 42, %{…}}`
 
 ### Requirement: Manual retry re-enqueues a discarded job
 The detail view SHALL expose a "Retry" button for jobs in `discarded` state. Clicking it
