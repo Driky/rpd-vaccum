@@ -7,6 +7,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
   import RpdReader.CatalogFixtures
 
   alias RpdReader.Catalog
+  alias RpdReader.Catalog.Volume
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.ScrapeRawResult
   alias RpdReader.Scrapper.Workers.OperationDispatcher
@@ -173,6 +174,183 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
       assert Repo.get(RpdReader.Catalog.Chapter, chapter.id) == nil
       refute html =~ "Chapter One"
+    end
+  end
+
+  # ── Unified chapters section — flat series (6.1) ─────────────────────────────
+
+  describe "unified chapter section — flat series" do
+    setup %{conn: conn} do
+      series = series_fixture(%{slug: "flat-unified-#{System.unique_integer([:positive])}", format: "flat"})
+      chapter = chapter_fixture(series, %{global_number: 1, title: "Chapter One"})
+      %{conn: admin_conn(conn), series: series, chapter: chapter}
+    end
+
+    test "section renders as details element", %{conn: conn, series: series} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      doc = Floki.parse_document!(html)
+      assert Floki.find(doc, "details") != []
+    end
+
+    test "summary shows chapter count", %{conn: conn, series: series} do
+      chapter_fixture(series, %{global_number: 2, title: "Chapter Two"})
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "2 Chapters"
+    end
+
+    test "chapter rows render inside the section", %{conn: conn, series: series, chapter: chapter} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ chapter.title
+    end
+
+    test "gap placeholder renders for missing chapters", %{conn: conn, series: series} do
+      chapter_fixture(series, %{global_number: 3, title: "Chapter Three"})
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "Missing"
+    end
+
+    test "delete chapter works through unified section", %{
+      conn: conn,
+      series: series,
+      chapter: chapter
+    } do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> element("[phx-click='confirm_delete_chapter'][phx-value-chapter-id='#{chapter.id}']")
+      |> render_click()
+
+      view
+      |> element("[phx-click='delete_chapter'][phx-value-chapter-id='#{chapter.id}']")
+      |> render_click()
+
+      assert Repo.get(RpdReader.Catalog.Chapter, chapter.id) == nil
+    end
+
+    test "no volume UI rendered for flat series", %{conn: conn, series: series} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      refute html =~ "Add Volume"
+      refute html =~ "phx-click=\"confirm_delete_volume\""
+    end
+  end
+
+  # ── Unified chapters section — volumed series (6.2) ───────────────────────────
+
+  defp volume_fixture(series, attrs \\ %{}) do
+    defaults = %{number: System.unique_integer([:positive]), series_id: series.id}
+    Repo.insert!(Volume.changeset(%Volume{}, Map.merge(defaults, attrs)))
+  end
+
+  defp volumed_chapter_fixture(series, volume, attrs \\ %{}) do
+    defaults = %{
+      "series_id" => series.id,
+      "volume_id" => volume.id,
+      "volume_number" => 1,
+      "global_number" => System.unique_integer([:positive]),
+      "title" => "Volumed Chapter",
+      "content" => "content",
+      "content_html" => "<p>content</p>"
+    }
+
+    string_attrs = Map.new(attrs, fn {k, v} -> {to_string(k), v} end)
+    Repo.insert!(RpdReader.Catalog.Chapter.changeset(%RpdReader.Catalog.Chapter{}, Map.merge(defaults, string_attrs)))
+  end
+
+  describe "unified chapter section — volumed series" do
+    setup %{conn: conn} do
+      series = series_fixture(%{slug: "vol-unified-#{System.unique_integer([:positive])}", format: "volumed"})
+      vol1 = volume_fixture(series, %{number: 1, title: "The Beginning"})
+      vol2 = volume_fixture(series, %{number: 2, title: nil})
+      ch1 = volumed_chapter_fixture(series, vol1, %{"volume_number" => 1, "global_number" => 1, "title" => "Vol1 Ch1"})
+      ch2 = volumed_chapter_fixture(series, vol1, %{"volume_number" => 2, "global_number" => 2, "title" => "Vol1 Ch2"})
+      _ch3 = volumed_chapter_fixture(series, vol2, %{"volume_number" => 1, "global_number" => 3, "title" => "Vol2 Ch1"})
+      %{conn: admin_conn(conn), series: series, vol1: vol1, vol2: vol2, ch1: ch1, ch2: ch2}
+    end
+
+    test "outer summary shows N Volumes (M chapters)", %{conn: conn, series: series} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "2 Volumes (3 chapters)"
+    end
+
+    test "per-volume summary shows volume label and chapter count", %{conn: conn, series: series} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "Vol. 1 — The Beginning (2 chapters)"
+    end
+
+    test "per-volume summary omits title when blank", %{conn: conn, series: series} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "Vol. 2 (1 chapters)"
+    end
+
+    test "volume chapters are listed", %{conn: conn, series: series, ch1: ch1, ch2: ch2} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ ch1.title
+      assert html =~ ch2.title
+    end
+
+    test "delete volume confirmation flow", %{conn: conn, series: series, vol1: vol1} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> element("[phx-click='confirm_delete_volume'][phx-value-volume-id='#{vol1.id}']")
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "phx-click=\"cancel_delete_volume\""
+      assert html =~ "phx-click=\"delete_volume\""
+
+      view
+      |> element("[phx-click='cancel_delete_volume']")
+      |> render_click()
+
+      html = render(view)
+      assert html =~ "phx-click=\"confirm_delete_volume\""
+      refute html =~ "phx-click=\"cancel_delete_volume\""
+    end
+
+    test "confirmed delete removes volume", %{conn: conn, series: series, vol2: vol2} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> element("[phx-click='confirm_delete_volume'][phx-value-volume-id='#{vol2.id}']")
+      |> render_click()
+
+      view
+      |> element("[phx-click='delete_volume'][phx-value-volume-id='#{vol2.id}']")
+      |> render_click()
+
+      assert Repo.get(Volume, vol2.id) == nil
+      html = render(view)
+      refute html =~ "Vol. 2"
+    end
+
+    test "add volume button is present", %{conn: conn, series: series} do
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+      assert html =~ "Add Volume"
+    end
+
+    test "clicking Add Volume shows inline form", %{conn: conn, series: series} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> element("[phx-click='open_add_volume']")
+      |> render_click()
+
+      assert has_element?(view, "#add-volume-form")
+    end
+
+    test "submitting add volume form creates a volume", %{conn: conn, series: series} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> element("[phx-click='open_add_volume']")
+      |> render_click()
+
+      view
+      |> form("#add-volume-form")
+      |> render_submit(%{"volume" => %{"number" => "10", "title" => "New Volume"}})
+
+      assert Repo.get_by(Volume, series_id: series.id, number: 10) != nil
     end
   end
 
