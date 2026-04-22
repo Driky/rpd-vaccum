@@ -585,5 +585,24 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
 
       assert html =~ "race condition crash message"
     end
+
+    # 5.10 — discard keeps log viewer open so error is visible
+    test "job_state :discarded keeps log viewer open with logs", %{conn: conn, series: series} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_submit(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      assert has_element?(view, "#series-job-log")
+
+      [job] = all_enqueued(worker: OperationDispatcher)
+
+      send(view.pid(), {:scrape_log, job.id, %{level: "error", message: "crash details"}})
+      send(view.pid(), {:job_state, job.id, :discarded})
+
+      assert has_element?(view, "#series-job-log")
+      assert render(view) =~ "crash details"
+    end
   end
 end
