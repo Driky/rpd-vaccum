@@ -9,7 +9,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
   alias RpdReader.Catalog
   alias RpdReader.Catalog.Volume
   alias RpdReader.Repo
-  alias RpdReader.Scrapper.Schemas.ScrapeRawResult
+  alias RpdReader.Scrapper.Schemas.{ScrapeJobLog, ScrapeRawResult}
   alias RpdReader.Scrapper.Workers.OperationDispatcher
 
   defp admin_conn(conn), do: log_in_user(conn, admin_user_fixture())
@@ -556,6 +556,34 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
       |> render_submit(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
 
       assert has_element?(view, "#series-job-log")
+    end
+
+    # 5.9 — race condition: job crashes before LiveView subscribes
+    test "log viewer shows DB logs written before subscription (race condition)", %{
+      conn: conn,
+      series: series
+    } do
+      {:ok, job} =
+        OperationDispatcher.new(%{
+          "series_id" => series.id,
+          "artifact" => "chapter_list",
+          "operation" => "fetch",
+          "scope" => "all",
+          "adapter_module" => "Elixir.RpdReader.Scrapper.TestAdapter",
+          "source_url" => "https://example.com/series"
+        })
+        |> Oban.insert()
+
+      Repo.insert!(%ScrapeJobLog{
+        oban_job_id: job.id,
+        level: "error",
+        message: "race condition crash message",
+        logged_at: DateTime.utc_now()
+      })
+
+      {:ok, _lv, html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      assert html =~ "race condition crash message"
     end
   end
 end
