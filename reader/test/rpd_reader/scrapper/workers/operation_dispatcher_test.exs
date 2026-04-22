@@ -213,6 +213,23 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcherTest do
       assert enqueued.args["adapter_module"] == to_string(Rapid)
     end
 
+    # task 1.1 (source-url-toggle) — nil source_url with parse operation does not crash
+    test "parse operation with nil source_url and no adapter_module does not crash" do
+      series = series_fixture(%{slug: "od-nil-parse-#{System.unique_integer([:positive])}"})
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "artifact" => "chapters",
+          "operation" => "parse",
+          "scope" => "all"
+        }
+      }
+
+      assert :ok = OperationDispatcher.perform(job)
+    end
+
     # task 2.1 — unplanned exception writes log row before reraise
     test "unplanned exception writes log row and reraises" do
       series = series_fixture(%{slug: "od-rescue-test"})
