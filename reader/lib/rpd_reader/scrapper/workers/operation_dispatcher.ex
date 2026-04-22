@@ -53,6 +53,10 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
     }
 
     route(job_id, args["series_id"], args["artifact"], args["operation"], opts)
+  rescue
+    e ->
+      WorkerHelper.log(job_id, "error", Exception.message(e))
+      reraise e, __STACKTRACE__
   end
 
   # ── Route dispatch ───────────────────────────────────────────────────────────
