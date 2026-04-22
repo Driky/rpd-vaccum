@@ -38,6 +38,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
      |> assign(:op_operation, "fetch")
      |> assign(:op_scope, "all")
      |> assign(:op_source_url, nil)
+     |> assign(:op_url_mode, "saved")
      |> assign(:op_range, "")
      |> assign(:range_error, nil)
      |> assign(:op_range_chapters, nil)
@@ -54,6 +55,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
 
       series_info ->
         {active_jobs, selected_id} = load_active_jobs(socket, series_info.id)
+        url_mode = if series_info.source_urls == [], do: "new", else: "saved"
         default_source_url = series_info.source_urls |> List.first() |> then(&(&1 && &1.url))
 
         {:noreply,
@@ -68,6 +70,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
          |> assign(:active_jobs, active_jobs)
          |> assign(:selected_job_id, selected_id)
          |> assign(:metadata_form, build_metadata_form(series_info))
+         |> assign(:op_url_mode, url_mode)
          |> assign(:op_source_url, default_source_url)
          |> assign(:artifacts_with_raw, JobQueries.artifacts_with_raw(series_info.id))}
     end
@@ -247,8 +250,9 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     artifact = params["artifact"] || socket.assigns.op_artifact
     operation = params["operation"] || socket.assigns.op_operation
     scope = params["scope"] || socket.assigns.op_scope
-    source_url = params["source_url"] || socket.assigns.op_source_url
     range = params["range"] || socket.assigns.op_range
+
+    {url_mode, source_url} = resolve_url_state(params, socket.assigns)
 
     operation =
       if parse_disabled?(artifact, socket.assigns.artifacts_with_raw) and operation == "parse" do
@@ -268,6 +272,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
      |> assign(:op_operation, operation)
      |> assign(:op_scope, scope)
      |> assign(:op_source_url, source_url)
+     |> assign(:op_url_mode, url_mode)
      |> assign(:op_range, range)
      |> assign(:range_error, range_error)
      |> assign(:op_range_chapters, op_range_chapters)}
@@ -375,6 +380,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
             op_operation={@op_operation}
             op_scope={@op_scope}
             op_source_url={@op_source_url}
+            op_url_mode={@op_url_mode}
             op_range={@op_range}
             range_error={@range_error}
             op_range_chapters={@op_range_chapters}
@@ -819,6 +825,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   attr :op_operation, :string, required: true
   attr :op_scope, :string, required: true
   attr :op_source_url, :string, default: nil
+  attr :op_url_mode, :string, required: true
   attr :op_range, :string, required: true
   attr :range_error, :string, default: nil
   attr :op_range_chapters, :integer, default: nil
@@ -983,8 +990,8 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
             <% end %>
           </div>
         <% end %>
-        <%!-- Source URL selector --%>
-        <%= if @op_operation in ["fetch", "full"] and @series_info.source_urls != [] do %>
+        <%!-- Source URL section (fetch/full only) --%>
+        <%= if @op_operation in ["fetch", "full"] do %>
           <div class="mb-4">
             <label
               class="block text-xs font-semibold uppercase tracking-wider mb-2"
@@ -992,29 +999,111 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
             >
               Source URL
             </label>
-            <select
-              id="source-url-select"
-              name="source_url"
-              class="w-full px-3 py-2 rounded-lg text-sm border"
-              style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
-            >
-              <%= for src <- @series_info.source_urls do %>
-                <option value={src.url} selected={@op_source_url == src.url}>{src.url}</option>
+            <%= if @series_info.source_urls != [] do %>
+              <%!-- Toggle --%>
+              <div id="url-mode-toggle" class="flex gap-3 mb-3">
+                <label
+                  class={[
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors",
+                    if(@op_url_mode == "saved",
+                      do: "font-medium",
+                      else: "opacity-60 hover:opacity-90"
+                    )
+                  ]}
+                  style={
+                    if(@op_url_mode == "saved",
+                      do: "background-color: var(--reader-border); color: var(--reader-fg)",
+                      else: "color: var(--reader-fg)"
+                    )
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="url_mode"
+                    value="saved"
+                    checked={@op_url_mode == "saved"}
+                    class="sr-only"
+                  /> Use saved URL
+                </label>
+                <label
+                  class={[
+                    "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors",
+                    if(@op_url_mode == "new",
+                      do: "font-medium",
+                      else: "opacity-60 hover:opacity-90"
+                    )
+                  ]}
+                  style={
+                    if(@op_url_mode == "new",
+                      do: "background-color: var(--reader-border); color: var(--reader-fg)",
+                      else: "color: var(--reader-fg)"
+                    )
+                  }
+                >
+                  <input
+                    type="radio"
+                    name="url_mode"
+                    value="new"
+                    checked={@op_url_mode == "new"}
+                    class="sr-only"
+                  /> Enter new URL
+                </label>
+              </div>
+              <%= if @op_url_mode == "saved" do %>
+                <select
+                  id="source-url-select"
+                  name="source_url"
+                  class="w-full px-3 py-2 rounded-lg text-sm border"
+                  style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+                >
+                  <%= for src <- @series_info.source_urls do %>
+                    <option value={src.url} selected={@op_source_url == src.url}>{src.url}</option>
+                  <% end %>
+                </select>
+              <% else %>
+                <input
+                  id="source-url-input"
+                  type="text"
+                  name="source_url"
+                  value={@op_source_url || ""}
+                  placeholder="https://..."
+                  class="w-full px-3 py-2 rounded-lg text-sm border"
+                  style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+                />
               <% end %>
-            </select>
+            <% else %>
+              <%!-- No saved URLs --%>
+              <p class="text-xs mb-2" style="color: var(--reader-fg-muted)">
+                No URL saved for this series.
+              </p>
+              <input
+                id="source-url-input"
+                type="text"
+                name="source_url"
+                value={@op_source_url || ""}
+                placeholder="https://..."
+                class="w-full px-3 py-2 rounded-lg text-sm border"
+                style="background-color: var(--reader-bg); color: var(--reader-fg); border-color: var(--reader-border)"
+              />
+            <% end %>
           </div>
         <% end %>
         <%!-- Run button --%>
-        <div class="flex justify-end">
+        <div class="flex flex-col items-end gap-1">
           <button
             id="run-operation-btn"
             type="submit"
-            disabled={run_disabled?(@op_scope, @range_error)}
+            disabled={run_disabled?(@op_scope, @range_error, {@op_operation, @op_source_url})}
             class="px-4 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-80 disabled:opacity-30 disabled:cursor-not-allowed"
             style="background-color: var(--reader-accent); color: #fff"
           >
             Run
           </button>
+          <%= if url_hint_needed?(@op_operation, @op_source_url) do %>
+            <p id="run-url-hint" class="text-xs" style="color: #dc2626">
+              A source URL is required.
+            </p>
+          <% end %>
         </div>
       </form>
       <div class="mt-3 flex justify-end">
@@ -1082,9 +1171,36 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
   defp missing_label("fetch"), do: "without raw data"
   defp missing_label(_operation), do: "not in catalog"
 
-  @spec run_disabled?(String.t(), String.t() | nil) :: boolean()
-  defp run_disabled?("range", range_error) when not is_nil(range_error), do: true
-  defp run_disabled?(_scope, _range_error), do: false
+  @spec run_disabled?(String.t(), String.t() | nil, {String.t(), String.t() | nil}) :: boolean()
+  defp run_disabled?(scope, range_error, {operation, source_url}) do
+    url_missing? = operation in ["fetch", "full"] and (is_nil(source_url) or source_url == "")
+    range_issue? = scope == "range" and not is_nil(range_error)
+    url_missing? or range_issue?
+  end
+
+  @spec url_hint_needed?(String.t(), String.t() | nil) :: boolean()
+  defp url_hint_needed?(operation, source_url) do
+    operation in ["fetch", "full"] and (is_nil(source_url) or source_url == "")
+  end
+
+  @spec resolve_url_state(map(), map()) :: {String.t(), String.t() | nil}
+  defp resolve_url_state(params, assigns) do
+    new_mode = params["url_mode"]
+    current_mode = assigns.op_url_mode
+
+    cond do
+      new_mode == "saved" and new_mode != current_mode ->
+        first_url = assigns.series_info.source_urls |> List.first() |> then(&(&1 && &1.url))
+        {"saved", first_url}
+
+      new_mode == "new" and new_mode != current_mode ->
+        {"new", nil}
+
+      true ->
+        source_url = params["source_url"] || assigns.op_source_url
+        {current_mode, source_url}
+    end
+  end
 
   # ── Private helpers ────────────────────────────────────────────────────────
 

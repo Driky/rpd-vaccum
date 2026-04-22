@@ -462,6 +462,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
     # 5.4
     test "valid range shows chapter count and enables Run", %{conn: conn, series: series} do
       chapter_fixture(series, %{global_number: 5, title: "Ch5"})
+      source_url_fixture(series)
       {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
 
       view
