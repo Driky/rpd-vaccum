@@ -39,5 +39,5 @@
 ## 7. Verify
 
 - [x] 7.1 Run `mix precommit` — compile, format, credo, tests all pass
-- [ ] 7.2 Visually confirm flat series: collapsible chapter list, no volume UI
-- [ ] 7.3 Visually confirm volumed series: nested collapse, volume CRUD works, delete confirmation works
+- [x] 7.2 Visually confirm flat series: collapsible chapter list, no volume UI
+- [x] 7.3 Visually confirm volumed series: nested collapse, volume CRUD works, delete confirmation works
