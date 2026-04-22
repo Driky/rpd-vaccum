@@ -9,10 +9,10 @@
 
 ## 2. OperationDispatcher — rescue belt-and-suspenders
 
-- [ ] 2.1 Write failing test: unplanned exception in `perform/2` writes a log row before Oban sees the failure
-- [ ] 2.2 Wrap `perform/2` body in `rescue e -> WorkerHelper.log(...); reraise e, __STACKTRACE__`
-- [ ] 2.3 Run tests green; run `mix precommit`
+- [x] 2.1 Write failing test: unplanned exception in `perform/2` writes a log row before Oban sees the failure
+- [x] 2.2 Wrap `perform/2` body in `rescue e -> WorkerHelper.log(...); reraise e, __STACKTRACE__`
+- [x] 2.3 Run tests green; run `mix precommit`
 
 ## 3. Update spec
 
-- [ ] 3.1 Sync `openspec/specs/oban-discard-notifier/spec.md` with the delta spec (apply MODIFIED + ADDED requirements)
+- [x] 3.1 Sync `openspec/specs/oban-discard-notifier/spec.md` with the delta spec (apply MODIFIED + ADDED requirements)
