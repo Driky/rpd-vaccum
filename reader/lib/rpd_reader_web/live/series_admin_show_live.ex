@@ -226,7 +226,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
         job_entry = %{
           id: job.id,
           label: job_label("ScrapeSeriesPage"),
-          log: [],
+          log: JobQueries.load_job_logs(job.id),
           status: :running
         }
 
@@ -318,7 +318,13 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
       Phoenix.PubSub.subscribe(RpdReader.PubSub, "scrape:job:#{job.id}")
     end
 
-    job_entry = %{id: job.id, label: job_label("OperationDispatcher"), log: [], status: :running}
+    job_entry = %{
+      id: job.id,
+      label: job_label("OperationDispatcher"),
+      log: JobQueries.load_job_logs(job.id),
+      status: :running
+    }
+
     selected = socket.assigns.selected_job_id || job.id
 
     {:noreply,
@@ -1094,7 +1100,12 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
 
       entries =
         Enum.map(jobs, fn j ->
-          %{id: j.id, label: job_label(j.worker), log: [], status: :running}
+          %{
+            id: j.id,
+            label: job_label(j.worker),
+            log: JobQueries.load_job_logs(j.id),
+            status: :running
+          }
         end)
 
       selected = entries |> List.first() |> then(&(&1 && &1.id))
