@@ -586,6 +586,152 @@ defmodule RpdReaderWeb.SeriesAdminShowLiveTest do
       assert html =~ "race condition crash message"
     end
 
+    # task 2.1 — op_url_mode defaults to "saved" when source URLs exist
+    test "saved mode active and select shown when series has source URLs", %{
+      conn: conn,
+      series: series
+    } do
+      source_url_fixture(series)
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      assert has_element?(view, "#source-url-select")
+      refute has_element?(view, "#source-url-input")
+    end
+
+    # task 2.1 — op_url_mode defaults to "new" when source URLs empty
+    test "new mode active and text input shown when series has no source URLs", %{
+      conn: conn,
+      series: series
+    } do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      refute has_element?(view, "#source-url-select")
+      assert has_element?(view, "#source-url-input")
+    end
+
+    # task 3.1 — Run disabled for fetch when op_source_url is nil
+    test "Run disabled for fetch when no source URL", %{conn: conn, series: series} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      assert has_element?(view, "#run-operation-btn[disabled]")
+    end
+
+    # task 3.1 — Run enabled when URL present
+    test "Run enabled for fetch when source URL is present", %{conn: conn, series: series} do
+      source_url_fixture(series)
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      refute has_element?(view, "#run-operation-btn[disabled]")
+    end
+
+    # task 3.1 — Run always enabled for parse
+    test "Run always enabled for parse regardless of source URL", %{conn: conn, series: series} do
+      raw_result_fixture(series, "chapter_list")
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "parse", "scope" => "all"})
+
+      refute has_element?(view, "#run-operation-btn[disabled]")
+    end
+
+    # task 4.1 — toggle rendered when saved URLs exist
+    test "URL mode toggle shown when series has source URLs", %{conn: conn, series: series} do
+      source_url_fixture(series)
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      assert has_element?(view, "#url-mode-toggle")
+    end
+
+    # task 4.1 — no toggle + note when no saved URLs
+    test "no URL mode toggle and note shown when series has no source URLs", %{
+      conn: conn,
+      series: series
+    } do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      refute has_element?(view, "#url-mode-toggle")
+      assert render(view) =~ "No URL saved for this series."
+    end
+
+    # task 4.1 — select shown in saved mode
+    test "select shown and input hidden when url_mode switches to saved", %{
+      conn: conn,
+      series: series
+    } do
+      source_url_fixture(series)
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "all",
+        "url_mode" => "saved"
+      })
+
+      assert has_element?(view, "#source-url-select")
+      refute has_element?(view, "#source-url-input")
+    end
+
+    # task 4.1 — text input shown in new mode
+    test "input shown and select hidden when url_mode switches to new", %{
+      conn: conn,
+      series: series
+    } do
+      source_url_fixture(series)
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{
+        "artifact" => "chapter_list",
+        "operation" => "fetch",
+        "scope" => "all",
+        "url_mode" => "new"
+      })
+
+      refute has_element?(view, "#source-url-select")
+      assert has_element?(view, "#source-url-input")
+    end
+
+    # task 4.1 / 4.6 — red hint shown below Run when disabled due to missing URL
+    test "red hint shown below Run when URL required but missing", %{conn: conn, series: series} do
+      {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
+
+      view
+      |> form("#operations-form")
+      |> render_change(%{"artifact" => "chapter_list", "operation" => "fetch", "scope" => "all"})
+
+      assert has_element?(view, "#run-url-hint")
+    end
+
     # 5.10 — discard keeps log viewer open so error is visible
     test "job_state :discarded keeps log viewer open with logs", %{conn: conn, series: series} do
       {:ok, view, _html} = live(conn, ~p"/admin/series/#{series.slug}")
