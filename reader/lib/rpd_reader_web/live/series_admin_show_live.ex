@@ -84,7 +84,7 @@ defmodule RpdReaderWeb.SeriesAdminShowLive do
     {:noreply, append_job_log(socket, job_id, %{level: level, message: message})}
   end
 
-  def handle_info({:job_state, job_id, state}, socket) when state in [:completed, :discarded] do
+  def handle_info({:job_state, job_id, :completed}, socket) do
     {:noreply, remove_finished_job(socket, job_id)}
   end
 
