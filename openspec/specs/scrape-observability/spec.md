@@ -281,6 +281,7 @@ handlers is required — the broadcast payload format matches existing `{:scrape
 - **WHEN** a child pipeline job returns `{:error, reason}` on every attempt and is finally discarded by Oban
 - **THEN** the coordinator's log viewer displays an error entry for the discard event
 
-#### Scenario: Discard entry does not appear for jobs without a coordinator
-- **WHEN** an Oban job in `discard` state has no `coordinator_job_id` in its args
-- **THEN** no additional PubSub message is broadcast; no log viewer is affected
+#### Scenario: Discard entry appears on coordinator-level jobs' own channel
+- **WHEN** an Oban job in `discard` state has no `coordinator_job_id` in its args (i.e. it IS the coordinator)
+- **THEN** `ObanJobNotifier` broadcasts the error log and `:discarded` state to the job's own PubSub channel (`"scrape:job:#{job.id}"`)
+- **AND** the admin log viewer for that job displays the error entry

@@ -54,16 +54,28 @@ A delete action SHALL require inline confirmation. On confirmation, the series r
 - **WHEN** admin confirms deletion
 - **THEN** the series is removed and admin is redirected to `/admin/series`
 
-### Requirement: Series-scoped log viewer shows active jobs for this series
-The log viewer SHALL be visible when any Oban jobs scoped to this series are active. A `<select>` SHALL list active jobs. Hidden when no active jobs.
+### Requirement: Series-scoped log viewer shows jobs and persists on discard
+The log viewer SHALL be visible when any tracked Oban jobs are in the `active_jobs` list. A `<select>` SHALL list tracked jobs. Hidden when `active_jobs` is empty.
 
-#### Scenario: Log viewer hidden when no active jobs
-- **WHEN** no jobs are active for the series
+When a job is added to the log viewer (via form submit or on page load), the LiveView SHALL subscribe to the job's PubSub channel and immediately load any existing `scrape_job_logs` rows from the database. This ensures errors written before the subscription was established (race condition: job crashes before subscribe completes) are always displayed.
+
+When a tracked job transitions to `:completed`, it SHALL be removed from `active_jobs` (log viewer hides if no jobs remain). When a tracked job transitions to `:discarded`, it SHALL remain in `active_jobs` with status `:discarded` so the error logs remain visible.
+
+#### Scenario: Log viewer hidden when no jobs are tracked
+- **WHEN** no jobs are in the active_jobs list
 - **THEN** the log viewer is not rendered
 
 #### Scenario: Log viewer visible when series job is active
 - **WHEN** a scrape job for this series is active
 - **THEN** the log viewer renders with the job in the selector
+
+#### Scenario: Historical DB logs shown on subscribe
+- **WHEN** a job crashes before the LiveView subscribes to its PubSub channel
+- **THEN** the log viewer still shows the error because logs are loaded from DB on subscribe
+
+#### Scenario: Log viewer stays open on discard
+- **WHEN** a tracked job is discarded (job_state :discarded received)
+- **THEN** the log viewer remains visible with the error logs so the admin can see what failed
 
 ### Requirement: Operations stub renders without error
 The page SHALL render an operations placeholder section that does not produce an error.
