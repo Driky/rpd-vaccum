@@ -1,7 +1,7 @@
 ## 1. Worker defensive fix
 
-- [ ] 1.1 Write a failing test: `OperationDispatcher` dispatched with `source_url: nil` and a parse operation does not crash
-- [ ] 1.2 Guard `AdapterRegistry.for_url/1` in `OperationDispatcher.perform/1` — only call it when `source_url` is non-nil
+- [x] 1.1 Write a failing test: `OperationDispatcher` dispatched with `source_url: nil` and a parse operation does not crash
+- [x] 1.2 Guard `AdapterRegistry.for_url/1` in `OperationDispatcher.perform/1` — only call it when `source_url` is non-nil
 
 ## 2. LiveView state — `op_url_mode` assign
 
