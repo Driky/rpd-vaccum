@@ -3,11 +3,14 @@ defmodule RpdReader.Scrapper.ObanJobNotifier do
   GenServer that forwards Oban job discard events to coordinator PubSub channels.
 
   Attaches a telemetry handler for `[:oban, :job, :exception]` on startup.
-  When a job reaches `:discard` state and has a `coordinator_job_id` in its args,
-  broadcasts `:scrape_log` and `:job_state` to the coordinator's PubSub topic.
+  When a job reaches `:discard` state, determines the target channel as
+  `coordinator_job_id || job.id`, writes a `scrape_job_log` row via
+  `WorkerHelper.log/4`, and broadcasts `:job_state` to the target topic.
   """
 
   use GenServer
+
+  alias RpdReader.Scrapper.WorkerHelper
 
   @handler_id "rpd-reader-oban-job-notifier"
   @event [:oban, :job, :exception]
@@ -24,30 +27,27 @@ defmodule RpdReader.Scrapper.ObanJobNotifier do
   end
 
   @doc false
-  def handle_oban_exception(_event, _measurements, %{job: job, state: :discard}, _config) do
-    case job.args["coordinator_job_id"] do
-      nil ->
-        :ok
+  def handle_oban_exception(
+        _event,
+        _measurements,
+        %{job: job, state: :discard, reason: reason},
+        _config
+      ) do
+    target_id = job.args["coordinator_job_id"] || job.id
+    short_name = job.worker |> String.split(".") |> List.last()
 
-      coordinator_id ->
-        short_name = job.worker |> String.split(".") |> List.last()
-        attempt = job.attempt || 1
+    reason_msg =
+      if is_exception(reason), do: Exception.message(reason), else: inspect(reason)
 
-        message =
-          "[#{short_name}] job #{job.id} discarded after #{attempt} attempt(s)"
+    message = "[#{short_name}] job #{job.id} discarded: #{reason_msg}"
 
-        Phoenix.PubSub.broadcast(
-          RpdReader.PubSub,
-          "scrape:job:#{coordinator_id}",
-          {:scrape_log, coordinator_id, %{level: "error", message: message}}
-        )
+    WorkerHelper.log(target_id, "error", message)
 
-        Phoenix.PubSub.broadcast(
-          RpdReader.PubSub,
-          "scrape:job:#{coordinator_id}",
-          {:job_state, job.id, :discarded}
-        )
-    end
+    Phoenix.PubSub.broadcast(
+      RpdReader.PubSub,
+      "scrape:job:#{target_id}",
+      {:job_state, job.id, :discarded}
+    )
   end
 
   def handle_oban_exception(_event, _measurements, _metadata, _config), do: :ok
