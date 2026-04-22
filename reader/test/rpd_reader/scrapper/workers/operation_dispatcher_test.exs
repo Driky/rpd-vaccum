@@ -7,6 +7,10 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcherTest do
   alias RpdReader.Repo
   alias RpdReader.Scrapper.Schemas.{ScrapeParsedResult, ScrapeRawResult}
 
+  import Ecto.Query
+
+  alias RpdReader.Scrapper.Schemas.ScrapeJobLog
+
   alias RpdReader.Scrapper.Workers.{
     FetchChapterContent,
     FetchChapterList,
@@ -207,6 +211,29 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcherTest do
 
       [enqueued] = all_enqueued(worker: FetchChapterList)
       assert enqueued.args["adapter_module"] == to_string(Rapid)
+    end
+
+    # task 2.1 — unplanned exception writes log row before reraise
+    test "unplanned exception writes log row and reraises" do
+      series = series_fixture(%{slug: "od-rescue-test"})
+
+      job = %Oban.Job{
+        id: System.unique_integer([:positive]),
+        args: %{
+          "series_id" => series.id,
+          "artifact" => "unknown_artifact",
+          "operation" => "unknown_op",
+          "adapter_module" => @test_adapter,
+          "source_url" => "https://example.com/series"
+        }
+      }
+
+      assert_raise FunctionClauseError, fn -> OperationDispatcher.perform(job) end
+
+      log_count =
+        Repo.aggregate(from(l in ScrapeJobLog, where: l.oban_job_id == ^job.id), :count)
+
+      assert log_count == 1
     end
   end
 end
