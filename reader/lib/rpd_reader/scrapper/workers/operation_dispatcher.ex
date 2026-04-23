@@ -42,7 +42,7 @@ defmodule RpdReader.Scrapper.Workers.OperationDispatcher do
   def perform(%Oban.Job{id: job_id, args: args}) do
     adapter_module =
       args["adapter_module"] ||
-        (args["source_url"] && (args["source_url"] |> AdapterRegistry.for_url() |> to_string()))
+        (args["source_url"] && args["source_url"] |> AdapterRegistry.for_url() |> to_string())
 
     opts = %__MODULE__{
       scope: args["scope"],
