@@ -108,25 +108,32 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
 
       nil ->
         # Fallback: no bold tag — use first non-blank plain-text line as title
-        case html |> strip_tags() |> String.split(~r/\n+/, trim: true) do
-          [] ->
-            nil
-
-          [first | _] ->
-            title = String.trim(first)
-
-            if title == "" do
-              nil
-            else
-              body =
-                html
-                |> String.replace(title, "", global: false)
-                |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
-
-              {title, body}
-            end
-        end
+        split_title_plain_text(html)
     end
+  end
+
+  # Extract title from the first non-blank plain-text line when no <b> tag exists.
+  @spec split_title_plain_text(String.t()) :: {String.t(), String.t()} | nil
+  defp split_title_plain_text(html) do
+    case html |> strip_tags() |> String.split(~r/\n+/, trim: true) do
+      [] ->
+        nil
+
+      [first | _] ->
+        build_plain_title(html, String.trim(first))
+    end
+  end
+
+  @spec build_plain_title(String.t(), String.t()) :: {String.t(), String.t()} | nil
+  defp build_plain_title(_html, ""), do: nil
+
+  defp build_plain_title(html, title) do
+    body =
+      html
+      |> String.replace(title, "", global: false)
+      |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
+
+    {title, body}
   end
 
   @spec strip_tags(String.t()) :: String.t()
