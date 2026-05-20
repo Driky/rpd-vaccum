@@ -404,6 +404,21 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
       assert content =~ ~s(**"Hello world"**)
     end
 
+    # ── Plain-text title fallback (no <b> tag) ──
+
+    test "extracts title from first plain-text line when no <b> tag is present" do
+      html = "<html><body>\nChapter 54 (2,545 words)\nBody text here.\n</body></html>"
+
+      tsv =
+        build_tsv([
+          tsv_word(1, 1, 1, 1, 100, 14, "Body"),
+          tsv_word(1, 1, 1, 2, 100, 14, "text"),
+          tsv_word(1, 1, 1, 3, 100, 14, "here.")
+        ])
+
+      assert {:ok, %{title: "Chapter 54 (2,545 words)"}} = HtmlAware.process(%{html: html, tsv: tsv})
+    end
+
     # ── Bug F integration: fixture-based test for chapter 34 ──
 
     test "fixture: chapter_34 produces correct title, content structure, and word count" do
