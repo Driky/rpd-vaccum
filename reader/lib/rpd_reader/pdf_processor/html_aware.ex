@@ -6,7 +6,8 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
   Input is a `%{html: String.t(), tsv: String.t()}` map produced by
   `RpdReader.PdfExtractor.Pdftohtml`.
 
-  Title is extracted from the first `<b>...</b>` element. Body `<b>` tags
+  Title is extracted from the first `<b>...</b>` element; when no bold tag is
+  present the first non-blank plain-text line is used instead. Body `<b>` tags
   become `**...**`, `<i>` tags become `*...*`. TSV word bounding-boxes drive
   paragraph detection: a vertical gap between consecutive lines greater than
   the line height inserts a blank line; a smaller gap joins lines with a space.
@@ -91,6 +92,7 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
   end
 
   # Find first <b>...</b>, return {title_text, body_html_without_title}.
+  # Falls back to the first non-blank plain-text line when no <b> tag is present.
   @spec split_title_and_body(String.t()) :: {String.t(), String.t()} | nil
   defp split_title_and_body(html) do
     case Regex.run(~r/<b>(.*?)<\/b>/si, html) do
@@ -105,7 +107,25 @@ defmodule RpdReader.PdfProcessor.HtmlAware do
         {title, body}
 
       nil ->
-        nil
+        # Fallback: no bold tag — use first non-blank plain-text line as title
+        case html |> strip_tags() |> String.split(~r/\n+/, trim: true) do
+          [] ->
+            nil
+
+          [first | _] ->
+            title = String.trim(first)
+
+            if title == "" do
+              nil
+            else
+              body =
+                html
+                |> String.replace(title, "", global: false)
+                |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
+
+              {title, body}
+            end
+        end
     end
   end
 
