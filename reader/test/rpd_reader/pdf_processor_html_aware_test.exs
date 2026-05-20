@@ -416,7 +416,8 @@ defmodule RpdReader.PdfProcessor.HtmlAwareTest do
           tsv_word(1, 1, 1, 3, 100, 14, "here.")
         ])
 
-      assert {:ok, %{title: "Chapter 54 (2,545 words)"}} = HtmlAware.process(%{html: html, tsv: tsv})
+      assert {:ok, %{title: "Chapter 54 (2,545 words)"}} =
+               HtmlAware.process(%{html: html, tsv: tsv})
     end
 
     test "plain-text title is excluded from content when no <b> tag is present" do
