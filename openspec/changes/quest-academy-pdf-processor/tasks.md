@@ -1,14 +1,14 @@
 ## 1. Migration
 
-- [ ] 1.1 Generate an Ecto migration that sets `pdf_processor = "RpdReader.PdfProcessor.QuestAcademy"` on the `quest-academy` series row
-- [ ] 1.2 Run the migration locally and verify the series row is updated
+- [x] 1.1 Generate an Ecto migration that sets `pdf_processor = "RpdReader.PdfProcessor.QuestAcademy"` on the `quest-academy` series row
+- [x] 1.2 Run the migration locally and verify the series row is updated
 
 ## 2. QuestAcademy Processor — test shell
 
-- [ ] 2.1 Create `test/rpd_reader/pdf_processor/quest_academy_test.exs` with `describe "process/1"` block and failing tests for: blank input, non-map input
-- [ ] 2.2 Add failing tests for bold-title (old format): `<b>Chapter 30 (2,554 words)<br/></b>` → title correct, body starts after bold tag
-- [ ] 2.3 Add failing tests for plain-text title (new format): `Chapter 61 (2,167 words)<br/>` → title correct, body does not include title
-- [ ] 2.4 Add failing tests for body content: italic → `*...*`, bold body span → `**...**`, paragraph separation, soft-wrap joining, anchor/hr stripping
+- [x] 2.1 Create `test/rpd_reader/pdf_processor/quest_academy_test.exs` with `describe "process/1"` block and failing tests for: blank input, non-map input
+- [x] 2.2 Add failing tests for bold-title (old format): `<b>Chapter 30 (2,554 words)<br/></b>` → title correct, body starts after bold tag
+- [x] 2.3 Add failing tests for plain-text title (new format): `Chapter 61 (2,167 words)<br/>` → title correct, body does not include title
+- [x] 2.4 Add failing tests for body content: italic → `*...*`, bold body span → `**...**`, paragraph separation, soft-wrap joining, anchor/hr stripping
 
 ## 3. QuestAcademy Processor — implementation
 
