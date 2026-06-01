@@ -24,31 +24,46 @@ defmodule RpdReader.PdfProcessor.QuestAcademyTest do
 
     test "extracts title from first <b>...</b> tag (old format)" do
       html = "<html><body><b>Chapter 30 (2,554 words)<br/></b>\nBody text here.\n</body></html>"
-      assert {:ok, %{title: "Chapter 30 (2,554 words)"}} = QuestAcademy.process(%{html: html, tsv: ""})
+
+      assert {:ok, %{title: "Chapter 30 (2,554 words)"}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
     end
 
     test "body does not contain title when title is in bold tag" do
       html = "<html><body><b>Chapter 30 (2,554 words)<br/></b>\nBody text here.\n</body></html>"
-      assert {:ok, %{title: title, content: content}} = QuestAcademy.process(%{html: html, tsv: ""})
+
+      assert {:ok, %{title: title, content: content}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
+
       assert title == "Chapter 30 (2,554 words)"
       refute content =~ "Chapter 30"
     end
 
     test "title with &#160; non-breaking spaces decoded (old format)" do
-      html = "<html><body><b>Chapter&#160;40&#160;(2,132&#160;words)<br/></b>\nBody.\n</body></html>"
-      assert {:ok, %{title: "Chapter 40 (2,132 words)"}} = QuestAcademy.process(%{html: html, tsv: ""})
+      html =
+        "<html><body><b>Chapter&#160;40&#160;(2,132&#160;words)<br/></b>\nBody.\n</body></html>"
+
+      assert {:ok, %{title: "Chapter 40 (2,132 words)"}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
     end
 
     # ── New format: plain-text title (no <b> tag) ──
 
     test "extracts title from first plain-text line when no <b> tag (new format)" do
-      html = "<a name=1></a>Chapter 61 (2,167 words)<br/>First paragraph line one<br/>\nline two<br/>"
-      assert {:ok, %{title: "Chapter 61 (2,167 words)"}} = QuestAcademy.process(%{html: html, tsv: ""})
+      html =
+        "<a name=1></a>Chapter 61 (2,167 words)<br/>First paragraph line one<br/>\nline two<br/>"
+
+      assert {:ok, %{title: "Chapter 61 (2,167 words)"}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
     end
 
     test "plain-text title does not include body content (new format)" do
-      html = "<a name=1></a>Chapter 61 (2,167 words)<br/>First paragraph line one<br/>\nline two<br/>"
-      assert {:ok, %{title: title, content: content}} = QuestAcademy.process(%{html: html, tsv: ""})
+      html =
+        "<a name=1></a>Chapter 61 (2,167 words)<br/>First paragraph line one<br/>\nline two<br/>"
+
+      assert {:ok, %{title: title, content: content}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
+
       assert title == "Chapter 61 (2,167 words)"
       refute content =~ "Chapter 61"
     end
@@ -56,7 +71,9 @@ defmodule RpdReader.PdfProcessor.QuestAcademyTest do
     # ── Body content formatting ──
 
     test "converts <i>...</i> to *...*" do
-      html = "<html><body><b>Title</b><br/>\n<i>You don't need to do this.</i><br/>\n</body></html>"
+      html =
+        "<html><body><b>Title</b><br/>\n<i>You don't need to do this.</i><br/>\n</body></html>"
+
       assert {:ok, %{content: content}} = QuestAcademy.process(%{html: html, tsv: ""})
       assert content =~ "*You don't need to do this.*"
     end
@@ -103,9 +120,15 @@ defmodule RpdReader.PdfProcessor.QuestAcademyTest do
     # ── Word count ──
 
     test "word_count excludes asterisk markers" do
-      html = "<html><body><b>Title</b><br/>\n<i>italic text</i> <b>bold text</b><br/>\n</body></html>"
-      assert {:ok, %{content: content, word_count: word_count}} = QuestAcademy.process(%{html: html, tsv: ""})
-      clean_words = content |> String.replace(~r/\*+/, "") |> String.split(~r/\s+/, trim: true) |> length()
+      html =
+        "<html><body><b>Title</b><br/>\n<i>italic text</i> <b>bold text</b><br/>\n</body></html>"
+
+      assert {:ok, %{content: content, word_count: word_count}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
+
+      clean_words =
+        content |> String.replace(~r/\*+/, "") |> String.split(~r/\s+/, trim: true) |> length()
+
       assert word_count == clean_words
     end
   end

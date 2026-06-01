@@ -12,16 +12,16 @@
 
 ## 3. QuestAcademy Processor — implementation
 
-- [ ] 3.1 Create `lib/rpd_reader/pdf_processor/quest_academy.ex` implementing `RpdReader.PdfProcessor`
-- [ ] 3.2 Implement `preprocess_html/1`: decode `&#160;`/`&nbsp;` → space, decode `&#NNN;` entities, strip `<head>`, strip `<style>`, replace `<br/>` → `"\n"`, strip `\f`, strip `<a name=…>` anchors, strip `<hr/>`
-- [ ] 3.3 Implement `split_title_and_body/1`: try first `<b>...</b>` match; if none, take text before first `\n` from plain-text content
-- [ ] 3.4 Implement `build_content/1`: `<i>` → `*...*`, `<b>` → `**...**`, strip remaining tags, join continuation lines (single `\n`) with space, preserve double `\n` as paragraph breaks, trim
-- [ ] 3.5 Implement `count_words/1`: strip `*` markers, split on whitespace
-- [ ] 3.6 Run tests — all green
+- [x] 3.1 Create `lib/rpd_reader/pdf_processor/quest_academy.ex` implementing `RpdReader.PdfProcessor`
+- [x] 3.2 Implement `preprocess_html/1`: decode `&#160;`/`&nbsp;` → space, decode `&#NNN;` entities, strip `<head>`, strip `<style>`, replace `<br/>` → `"\n"`, strip `\f`, strip `<a name=…>` anchors, strip `<hr/>`
+- [x] 3.3 Implement `split_title_and_body/1`: try first `<b>...</b>` match; if none, take text before first `\n` from plain-text content
+- [x] 3.4 Implement `build_content/1`: `<i>` → `*...*`, `<b>` → `**...**`, strip remaining tags, join continuation lines (single `\n`) with space, preserve double `\n` as paragraph breaks, trim
+- [x] 3.5 Implement `count_words/1`: strip `*` markers, split on whitespace
+- [x] 3.6 Run tests — all green
 
 ## 4. Wire-up and verification
 
-- [ ] 4.1 Run `mix precommit` (compile + format + credo + test) — all pass
-- [ ] 4.2 Commit migration and processor together
+- [x] 4.1 Run `mix precommit` (compile + format + credo + test) — all pass
+- [x] 4.2 Commit migration and processor together
 - [ ] 4.3 Deploy to server (`docker compose pull && docker compose up -d`)
 - [ ] 4.4 Re-upload Chapter 61 via the admin PDF import UI and confirm success
