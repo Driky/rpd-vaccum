@@ -25,3 +25,4 @@
 - [x] 4.2 Commit migration and processor together
 - [ ] 4.3 Deploy to server (`docker compose pull && docker compose up -d`)
 - [ ] 4.4 Re-upload Chapter 61 via the admin PDF import UI and confirm success
+
