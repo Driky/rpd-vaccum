@@ -4,14 +4,14 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
 
   Consumes `%{html: String.t(), tsv: String.t()}` produced by
   `RpdReader.PdfExtractor.Pdftohtml`. Unlike `HtmlAware`, this processor
-  replaces `<br/>` with `"\\n"` before splitting the title, which is the
-  key fix for chapters 61+ where no `<b>` title tag is present and the
-  missing `\\n` boundary caused the plain-text title extractor to
-  concatenate the title with the full first paragraph, exceeding the
-  `varchar(255)` title column limit.
+  handles the pdftohtml 0.36 paragraph structure correctly: each HTML line
+  is one paragraph, and `<br/>` tags within a line are soft-wraps (joined
+  with a space). The `<br/>\\n` at the end of each line marks the paragraph
+  boundary and becomes `\\n\\n` in the output.
 
-  Paragraph detection is based on blank lines (double `\\n`) in the HTML
-  output rather than TSV bounding-box gap analysis.
+  This is the key fix for chapters 61+ where no `<b>` title tag is present:
+  the title is extracted as the text before the first `<br/>`, not from the
+  first newline-separated plain-text line.
   """
 
   @behaviour RpdReader.PdfProcessor
@@ -38,6 +38,8 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
 
   @spec do_process(String.t()) :: {:ok, map()} | {:error, atom()}
   defp do_process(html) do
+    # preprocess_html does NOT touch <br/> — title extraction and paragraph
+    # detection both depend on their position relative to \n.
     preprocessed = preprocess_html(html)
 
     case split_title_and_body(preprocessed) do
@@ -45,12 +47,17 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
         {:error, :blank_input}
 
       {title, body_html} ->
-        content = build_content(body_html) |> String.trim()
+        # convert_br_tags must run AFTER title extraction so we can still see
+        # <br/> positions when splitting the title from the body.
+        body = convert_br_tags(body_html)
+        content = build_content(body) |> String.trim()
         {:ok, %{title: title, content: content, word_count: count_words(content)}}
     end
   end
 
-  @doc false
+  # Normalise raw pdftohtml output. Intentionally does NOT replace <br/> here —
+  # those are needed for title extraction (split_title_plain_text) and paragraph
+  # detection (convert_br_tags).
   @spec preprocess_html(String.t()) :: String.t()
   defp preprocess_html(html) do
     html
@@ -60,7 +67,6 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
     |> String.replace(~r/<!DOCTYPE[^>]*>/i, "")
     |> String.replace(~r/<head>.*?<\/head>/si, "")
     |> String.replace(~r/<style[^>]*>.*?<\/style>/si, "")
-    |> String.replace(~r/<br\s*\/?>\n?/, "\n")
     |> String.replace("\f", "")
     |> String.replace(~r/<a\s[^>]*name=[^>]*>(\s*<\/a>)?/i, "")
     |> String.replace(~r/<hr\s*\/?>/, "")
@@ -74,18 +80,23 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
     end)
   end
 
-  # Try first <b>...</b>; fall back to first non-blank line from plain text.
+  # Convert <br/> tags based on their position relative to newlines:
+  #   <br/>\n  →  \n\n   (end of HTML line = paragraph break)
+  #   <br/>    →  " "    (within HTML line = soft-wrap join)
+  @spec convert_br_tags(String.t()) :: String.t()
+  defp convert_br_tags(html) do
+    html
+    |> String.replace(~r/<br\s*\/?>(\n)/, "\n\n")
+    |> String.replace(~r/<br\s*\/?>/, " ")
+  end
+
+  # Try first <b>...</b>; fall back to text before the first <br/> tag.
   @spec split_title_and_body(String.t()) :: {String.t(), String.t()} | nil
   defp split_title_and_body(html) do
     case Regex.run(~r/<b>(.*?)<\/b>/si, html) do
       [full_match, inner] ->
         title = inner |> strip_tags() |> String.trim()
-
-        body =
-          html
-          |> String.replace(full_match, "", global: false)
-          |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
-
+        body = html |> String.replace(full_match, "", global: false) |> strip_wrapper_tags()
         {title, body}
 
       nil ->
@@ -93,29 +104,38 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
     end
   end
 
+  # Extract title as the text before the first <br/> tag.
+  # pdftohtml 0.36 puts the title and first paragraph on the same HTML line,
+  # separated by <br/>. This is the only reliable delimiter for new-format chapters.
   @spec split_title_plain_text(String.t()) :: {String.t(), String.t()} | nil
   defp split_title_plain_text(html) do
-    plain = strip_tags(html)
+    case Regex.run(~r/\A(.*?)<br\s*\/?>/si, html) do
+      [full_match, before_br] ->
+        title = before_br |> strip_tags() |> String.trim()
+        body = html |> String.replace(full_match, "", global: false) |> strip_wrapper_tags()
+        make_title_body(title, body)
 
-    case String.split(plain, ~r/\n+/, trim: true) do
-      [] ->
-        nil
+      nil ->
+        # No <br/> found — fall back to first non-blank plain-text line
+        case html |> strip_tags() |> String.split(~r/\n+/, trim: true) do
+          [] ->
+            nil
 
-      [first | _] ->
-        title = String.trim(first)
-
-        if title == "" do
-          nil
-        else
-          body =
-            html
-            |> String.replace(title, "", global: false)
-            |> String.replace(~r/<\/?(html|body|head|title)[^>]*>/i, "")
-
-          {title, body}
+          [first | _] ->
+            title = String.trim(first)
+            body = html |> String.replace(title, "", global: false) |> strip_wrapper_tags()
+            make_title_body(title, body)
         end
     end
   end
+
+  @spec make_title_body(String.t(), String.t()) :: {String.t(), String.t()} | nil
+  defp make_title_body("", _body), do: nil
+  defp make_title_body(title, body), do: {title, body}
+
+  @spec strip_wrapper_tags(String.t()) :: String.t()
+  defp strip_wrapper_tags(html),
+    do: String.replace(html, ~r/<\/?(html|body|head|title)[^>]*>/i, "")
 
   @spec strip_tags(String.t()) :: String.t()
   defp strip_tags(str), do: Regex.replace(~r/<[^>]+>/, str, "")
@@ -123,7 +143,6 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
   @doc false
   @spec build_content(String.t()) :: String.t()
   defp build_content(html) do
-    # Apply <i> and <b> markdown conversion before stripping tags.
     formatted =
       html
       |> then(
@@ -134,12 +153,14 @@ defmodule RpdReader.PdfProcessor.QuestAcademy do
       )
       |> strip_tags()
 
-    # Split on double newlines (paragraph breaks), join single newlines (soft-wraps) with space.
+    # Split on paragraph breaks, then join soft-wrapped lines within each paragraph.
     formatted
     |> String.split(~r/\n{2,}/, trim: false)
     |> Enum.map(fn paragraph ->
       paragraph
       |> String.split("\n", trim: true)
+      |> Enum.map(&String.trim/1)
+      |> Enum.reject(&(&1 == ""))
       |> Enum.join(" ")
     end)
     |> Enum.reject(&(String.trim(&1) == ""))

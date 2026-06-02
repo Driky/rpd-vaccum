@@ -84,24 +84,55 @@ defmodule RpdReader.PdfProcessor.QuestAcademyTest do
       assert content =~ "**Jackal (Drone)**"
     end
 
-    test "separates paragraphs by blank lines (double newline)" do
+    test "separates paragraphs that are on different HTML lines" do
+      # pdftohtml 0.36: each HTML line = one paragraph; <br/>\n at end of line = paragraph break
       html =
         "<html><body><b>Title</b><br/>\n" <>
-          "First paragraph line.<br/>\n\n" <>
-          "Second paragraph.<br/>\n</body></html>"
+          "First paragraph line.<br/>\n" <>
+          "Second paragraph.<br/>\n" <>
+          "</body></html>"
 
       assert {:ok, %{content: content}} = QuestAcademy.process(%{html: html, tsv: ""})
       assert content =~ "First paragraph line.\n\nSecond paragraph."
     end
 
-    test "joins soft-wrapped lines (single <br/>) within a paragraph with a space" do
+    test "joins soft-wrapped lines within a paragraph with a space" do
+      # pdftohtml 0.36: soft-wraps within a paragraph are <br/> NOT followed by \n
       html =
         "<html><body><b>Title</b><br/>\n" <>
-          "Line one<br/>\nLine two<br/>\n</body></html>"
+          "Line one<br/>Line two<br/>\n" <>
+          "</body></html>"
 
       assert {:ok, %{content: content}} = QuestAcademy.process(%{html: html, tsv: ""})
       assert content =~ "Line one Line two"
       refute content =~ "Line one\n\nLine two"
+    end
+
+    test "real pdftohtml 0.36 structure: multi-br within line = one paragraph, each line = separate paragraph" do
+      # Real structure from pdftohtml 0.36 for Quest Academy chapters:
+      # <title><br/>para1word1<br/>para1word2<br/>\npara2word1<br/>para2word2<br/>\n
+      html =
+        "Chapter 61 (2,167 words)<br/>" <>
+          "Maybe it was because of how close it was to graduation, but the stands were practically filled with third-<br/>" <>
+          "year students. Seeing two Saviours fighting<br/>" <>
+          "each other would definitely highlight their strengths and weaknesses.<br/>\n" <>
+          "Maxine stood at the centre of the amphitheatre stage.<br/>\n"
+
+      assert {:ok, %{title: title, content: content}} =
+               QuestAcademy.process(%{html: html, tsv: ""})
+
+      assert title == "Chapter 61 (2,167 words)"
+
+      # First paragraph: all soft-wrapped lines joined with space
+      assert content =~
+               "Maybe it was because of how close it was to graduation, but the stands were practically filled with third- year students. Seeing two Saviours fighting each other would definitely highlight their strengths and weaknesses."
+
+      # Second paragraph is separate
+      assert content =~ "Maxine stood at the centre of the amphitheatre stage."
+
+      # They are separated by a paragraph break, not merged
+      assert content =~
+               "weaknesses.\n\nMaxine stood"
     end
 
     test "strips <a name=N> anchor tags" do
