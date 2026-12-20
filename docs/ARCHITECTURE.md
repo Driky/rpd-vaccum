@@ -41,7 +41,7 @@
 | Language | Elixir 1.18 / OTP 27 |
 | Framework | Phoenix 1.8.5 |
 | Real-time UI | Phoenix LiveView 1.1.0 |
-| Database | SQLite via `ecto_sqlite3` |
+| Database | Postgres 16 via `postgrex` |
 | HTTP server | Bandit |
 | Markdown | Earmark 1.4+ |
 | Auth (passkeys) | Wax 0.7 |
@@ -275,7 +275,7 @@ Each chapter is written as `chapters/{slug}/chapter-{nnnn}.md` with a YAML-like 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `SECRET_KEY_BASE` | Prod only | — | Cookie/session signing key — generate with `mix phx.gen.secret` |
-| `DATABASE_PATH` | Prod only | — | Absolute path to the SQLite database file |
+| `DATABASE_URL` | Prod only | — | Postgres connection URL, `ecto://user:password@host/database` |
 | `PHX_HOST` | Prod only | `example.com` | Public hostname — used for URL generation and WebAuthn RP ID |
 | `PORT` | No | `4000` | HTTP port the Phoenix server binds to |
 | `PHX_SERVER` | No | — | Set to `true` to start the HTTP server in a Mix release |
@@ -292,12 +292,7 @@ Each chapter is written as `chapters/{slug}/chapter-{nnnn}.md` with a YAML-like 
 |----------|----------|---------|-------------|
 | `FLARESOLVERR_URL` | No | — | FlareSolverr base URL (e.g. `http://localhost:8191`) for Cloudflare bypass |
 
-### Production server (deploy `.env`)
-
-In addition to the reader vars above, the server `.env` also contains:
-
-| Variable | Description |
-|----------|-------------|
+----------|-------------|
 | `HOST_PORT` | Host port Docker maps to the container (documentation only — hardcoded in the systemd unit) |
 | `GHCR_USER` | GitHub username for GHCR image pull |
 | `GHCR_TOKEN` | Classic PAT with `read:packages` scope |
@@ -328,15 +323,12 @@ Triggered on every push to `main` and on pull requests.
 
 Triggered when CI completes successfully on `main`.
 
-1. Build Docker image from repo root `Dockerfile`
-2. Push to GHCR: `ghcr.io/driky/rpd-vaccum:latest` + SHA tag
-3. SSH to server → `sudo systemctl restart rpd-vaccum`
-4. Verify container is running (`docker inspect`)
+1. Ask Coolify to deploy `main`
+2. Coolify builds the image and starts the new container, which runs the migrations
+3. Wait until the deployment has finished and `/health` answers on the public address
 
 ---
 
 ## Production deployment
 
-See [`deploy/HOWTO.md`](../deploy/HOWTO.md) for step-by-step server setup (nginx, Let's Encrypt, systemd, deploy user, GitHub Actions secrets).
-
-Current server state (hosts, ports, volumes, env keys): [`deploy/SERVER_STATE.md`](../deploy/SERVER_STATE.md).
+See [`deploy/HOWTO.md`](../deploy/HOWTO.md) for the Coolify settings, the mount, the environment variables and rollback.
