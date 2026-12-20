@@ -4,7 +4,7 @@ Personal webnovel reader with built-in chapter scraper — Phoenix LiveView read
 
 ## Features
 
-- **Reader** — clean reading UI with 5 themes, 5 fonts, adjustable font size and line-height; per-series reading progress tracked in SQLite
+- **Reader** — clean reading UI with 5 themes, 5 fonts, adjustable font size and line-height; per-series reading progress tracked in Postgres
 - **Scraper UI** — trigger chapter downloads from the Settings page without leaving the browser
 - **Passkeys / WebAuthn** — passwordless login via discoverable credentials (Wax library); email + password also supported
 - **Google Drive backup** — one-click backup: DB + all chapters bundled into a `.tar.gz` and uploaded to Google Drive via OAuth 2.0
@@ -16,7 +16,7 @@ Personal webnovel reader with built-in chapter scraper — Phoenix LiveView read
 | `scrapper/` | Python 3.11, uv | CLI to scrape chapters from RAPID |
 | `reader/` | Phoenix 1.8.5, LiveView 1.1.0 | Browser reader app |
 | `chapters/` | Markdown files | Downloaded chapter content |
-| `deploy/` | Shell, systemd | Server setup scripts and state docs |
+| `deploy/` | Markdown | Production deployment guide |
 
 ## Quick start (development)
 
@@ -46,20 +46,21 @@ Chapters land in `chapters/{series-slug}/`. The reader picks them up automatical
 
 ## Running in Docker
 
+The app needs a Postgres 16 database. The container runs the migrations, then starts the server.
+
 ```bash
+docker build -t rpd-vaccum .
 docker run -d \
   --name rpd-vaccum \
-  -p 4000:4000 \
-  -v /path/to/data:/app/data \
+  -p 127.0.0.1:4000:4000 \
   -v /path/to/chapters:/app/chapters \
   -e SECRET_KEY_BASE=<64-char-secret> \
-  -e DATABASE_PATH=/app/data/rpd_reader.db \
+  -e DATABASE_URL=ecto://user:password@host/database \
   -e PHX_HOST=yourdomain.com \
-  -e PHX_SERVER=true \
-  ghcr.io/driky/rpd-vaccum:latest
+  rpd-vaccum
 ```
 
-See `deploy/HOWTO.md` for the full production setup with nginx, systemd, and GitHub Actions CD.
+See `deploy/HOWTO.md` for the production setup on Coolify.
 
 ## Technical documentation
 

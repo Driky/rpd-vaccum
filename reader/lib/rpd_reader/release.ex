@@ -2,7 +2,7 @@ defmodule RpdReader.Release do
   @moduledoc """
   Release tasks for production deployments.
 
-  The systemd service calls `migrate/0` as an `ExecStartPre` step:
+  The image's start command runs `migrate/0` before it starts the server:
 
       ./bin/rpd_reader eval "RpdReader.Release.migrate()"
 
