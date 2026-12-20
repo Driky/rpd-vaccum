@@ -14,6 +14,11 @@ defmodule RpdReaderWeb.Router do
     plug RpdReaderWeb.Plugs.RequireBootstrap
   end
 
+  # ── Health check (no pipeline: no session, no login, no /setup redirect) ────
+  scope "/", RpdReaderWeb do
+    get "/health", HealthController, :show
+  end
+
   # ── Bootstrap (no auth, no redirect_if_authenticated) ──────────────────────
   scope "/", RpdReaderWeb do
     pipe_through :browser

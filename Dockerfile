@@ -37,8 +37,10 @@ RUN cd reader && mix release
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM debian:bookworm-slim AS runtime
 
+# curl: Coolify runs its health check inside the container with it
 RUN apt-get update -y && \
     apt-get install -y --no-install-recommends \
+      curl \
       libssl3 \
       libncurses6 \
       locales \
@@ -63,9 +65,11 @@ COPY --from=elixir-builder --chown=rpd-reader:rpd-reader /app/reader/_build/prod
 USER rpd-reader
 
 # PHX_SERVER=true tells runtime.exs to start the HTTP server.
-# SECRET_KEY_BASE, PHX_HOST, DATABASE_URL must be supplied via --env-file.
+# SECRET_KEY_BASE, PHX_HOST, DATABASE_URL must be provided at runtime (see deploy/HOWTO.md).
 ENV PHX_SERVER=true
 
 EXPOSE 4000
 
-CMD ["./bin/rpd_reader", "start"]
+# A failed migration ends the container before it listens, so it never turns
+# healthy and the previous one keeps serving. exec lets SIGTERM reach the BEAM.
+CMD ["sh", "-c", "./bin/rpd_reader eval 'RpdReader.Release.migrate()' && exec ./bin/rpd_reader start"]
