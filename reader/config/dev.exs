@@ -65,12 +65,6 @@ config :rpd_reader, RpdReader.Repo,
   password: "postgres",
   pool_size: 10
 
-config :rpd_reader, :backup,
-  gdrive_oauth_client_id:
-    "805628326624-4m93ckum4d99trqkpqfm51au4av5h0q9.apps.googleusercontent.com",
-  gdrive_oauth_client_secret: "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",
-  gdrive_folder_id: System.get_env("GDRIVE_FOLDER_ID")
-
 config :rpd_reader, RpdReader.Mailer, adapter: Swoosh.Adapters.Local
 config :swoosh, :api_client, false
 
